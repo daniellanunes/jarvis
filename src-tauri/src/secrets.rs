@@ -32,6 +32,8 @@ pub const KNOWN_KEYS: &[&str] = &[
     "spotify-refresh-token",
     "google-calendar-refresh-token",
     "google-calendar-email",
+    "trello-key",
+    "trello-token",
 ];
 
 /// The keychain service before the app was renamed from Coucou: secrets saved
