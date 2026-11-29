@@ -553,7 +553,10 @@ mod tests {
   "jarvisListenChime": "soft",
   "jarvisAutoDnd": false,
   "jarvisSeason": "natal",
-  "jarvisBirthday": "07/08"
+  "jarvisBirthday": "07/08",
+  "jarvisTrelloWatch": ["b1", "b2"],
+  "jarvisTrelloDefaultBoard": "b1",
+  "jarvisTrelloSummary": false
 }"##;
 
     fn custom() -> Value {
@@ -993,6 +996,9 @@ mod tests {
                 "jarvisAutoDnd",
                 "jarvisSeason",
                 "jarvisBirthday",
+                "jarvisTrelloWatch",
+                "jarvisTrelloDefaultBoard",
+                "jarvisTrelloSummary",
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);
