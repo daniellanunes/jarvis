@@ -384,12 +384,31 @@ Pronto: “começa a gravar”, “pausa a gravação”, “para de gravar”, 
 
 O Jarvis acompanha suas pendências do Trello: lista por voz, cria e conclui cards e avisa no notch quando algo está vencendo. A conexão é **uma única vez** — a chave e o token ficam no **Cofre de Credenciais do Windows**, nunca em arquivo.
 
-**Conectar:**
+**1. Criar o app no Trello (pega a API key):**
 
-1. Abra [trello.com/power-ups/admin](https://trello.com/power-ups/admin) com a sua conta Trello. Se não tiver um Power-Up, clique **New → Create new Power-Up** (nome livre, ex.: “Jarvis”), depois abra a aba **API key → Generate a new API key** e copie a **API key**.
-2. No Jarvis: Ajustes → **IA & Voz** → **Pastas e integrações** → card **Trello**. Cole a **API key** e clique **Gerar token**.
-3. O navegador abre a tela do Trello pedindo autorização (leitura e escrita, sem expirar). Clique **Allow** e **copie o token** que aparece.
-4. Volte ao Jarvis, cole o **token** no segundo campo e clique **Conectar**. Aparece **“Conectado como @você”**.
+1. Abra [trello.com/power-ups/admin](https://trello.com/power-ups/admin) com a sua conta Trello e clique **Novo**.
+2. Preencha o formulário:
+
+   | Campo | O que colocar |
+   |---|---|
+   | **Especificações do aplicativo** | Marque **“Meu aplicativo não usa recursos de Power-up”** (assim não pede URL de iframe) |
+   | **Nome do app** | `Jarvis` (ou o que quiser) |
+   | **Área de trabalho** | Qualquer uma das suas áreas de trabalho do Trello |
+   | **E-mail** | Seu e-mail |
+   | **Entrar em contato com o suporte** | Pode repetir o seu e-mail |
+   | **Autor(a)** | Seu nome |
+
+   Clique **Criar**.
+3. No menu à esquerda do app, em **Autorização**, clique **Autenticação do Trello** (⚠️ **não** a aba *OAuth 2.0* — o Jarvis não usa ela; não precisa preencher URL de retorno nem scopes).
+4. Copie a **Chave de API** (o primeiro campo). Pode ignorar **Origens permitidas** (deixe em branco) e o **Segredo** (o Jarvis não usa — só não compartilhe).
+
+**2. Conectar no Jarvis:**
+
+1. Ajustes → **IA & Voz** → **Pastas e integrações** → card **Trello**. Cole a **Chave de API** e clique **Gerar token**.
+2. O navegador abre a tela do Trello pedindo para autorizar o “Jarvis” (leitura e escrita, sem expirar). Clique **Permitir** e **copie o token** que aparece na tela.
+3. Volte ao Jarvis, cole o **token** no segundo campo e clique **Conectar**. Aparece **“Conectado como @você”**.
+
+> Requer a versão **0.1.15 ou mais nova** (na 0.1.14 o “Gerar token” dava *unknown key trello-key*).
 
 **Configurar (no mesmo card):**
 
