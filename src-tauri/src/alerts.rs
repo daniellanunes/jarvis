@@ -81,12 +81,15 @@ pub fn spawn(app: AppHandle) {
                 }
                 for ev in &events {
                     let Some(start) = event_start(ev) else { continue };
-                    for &m in &ev.reminders {
+                    let alarm = is_alarm(&ev.title, &ev.description);
+                    // An alarm with no reminder set still rings, at the start.
+                    let mins: Vec<i64> = if ev.reminders.is_empty() && alarm { vec![0] } else { ev.reminders.clone() };
+                    for m in mins {
                         let key = format!("{}|{}|{}", ev.key, ev.start, m);
                         if !fired.contains(&key) && due(start - chrono::Duration::minutes(m), now) {
                             fired.insert(key);
                             let when = if ev.all_day { "hoje".to_string() } else { format!("{} · {}", lead_text(m), start.format("%H:%M")) };
-                            alerts.push(Alert { title: ev.title.clone(), body: when, alarm: is_alarm(&ev.title, &ev.description) });
+                            alerts.push(Alert { title: ev.title.clone(), body: when, alarm });
                         }
                     }
                 }

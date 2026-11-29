@@ -1922,10 +1922,14 @@ async fn run_calendar_tool(name: &str, args: &serde_json::Value) -> Result<Strin
         }
         "calendar_create" => {
             // An alarm is marked in the description: the PC rings for it.
-            let alarm_desc = args["alarm"].as_bool().unwrap_or(false).then(|| match s("description") {
+            let is_alarm = args["alarm"].as_bool().unwrap_or(false);
+            let alarm_desc = is_alarm.then(|| match s("description") {
                 Some(d) => format!("{d}\n{}", crate::alerts::ALARM_MARK),
                 None => crate::alerts::ALARM_MARK.to_string(),
             });
+            // An alarm must have a fire point, or nothing rings: default it to the
+            // start (0 min before) when the user did not ask for a lead time.
+            let remind = args["remind_minutes"].as_i64().or(is_alarm.then_some(0));
             let ev = cal::create(cal::NewEvent {
                 title: s("title").unwrap_or(""),
                 start: s("start").ok_or("Falta o início do evento.")?,
@@ -1934,14 +1938,16 @@ async fn run_calendar_tool(name: &str, args: &serde_json::Value) -> Result<Strin
                 all_day: args["all_day"].as_bool().unwrap_or(false),
                 location: s("location"),
                 description: alarm_desc.as_deref().or(s("description")),
-                remind: args["remind_minutes"].as_i64(),
+                remind,
             })
             .await?;
             crate::alerts::REFRESH.store(true, std::sync::atomic::Ordering::SeqCst);
-            let note = match args["remind_minutes"].as_i64() {
-                Some(0) => " Notificação na hora.".to_string(),
-                Some(m) => format!(" Notificação {m} min antes."),
-                None => String::new(),
+            let note = match (remind, is_alarm) {
+                (Some(0), true) => " Vai tocar como despertador na hora.".to_string(),
+                (Some(m), true) => format!(" Vai tocar como despertador {m} min antes."),
+                (Some(0), false) => " Notificação na hora.".to_string(),
+                (Some(m), false) => format!(" Notificação {m} min antes."),
+                (None, _) => String::new(),
             };
             Ok(format!("Evento criado: {}.{note}\n{}", ev.title, cal::describe(std::slice::from_ref(&ev), true)))
         }
