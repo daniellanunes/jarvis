@@ -142,6 +142,12 @@ pub struct Settings {
     pub jarvis_season: String,
     /// The user's birthday, "DD/MM" (its own look and greeting that day).
     pub jarvis_birthday: String,
+    /// Trello boards to watch (ids); empty = all of the user's boards.
+    pub jarvis_trello_watch: Vec<String>,
+    /// Board id new voice-created cards go to ("" = the first watched board).
+    pub jarvis_trello_default_board: String,
+    /// Speak a morning summary of the Trello pending cards once a day.
+    pub jarvis_trello_summary: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -232,6 +238,9 @@ impl Default for Settings {
             jarvis_auto_dnd: true,
             jarvis_season: "auto".into(),
             jarvis_birthday: String::new(),
+            jarvis_trello_watch: Vec::new(),
+            jarvis_trello_default_board: String::new(),
+            jarvis_trello_summary: true,
         }
     }
 }

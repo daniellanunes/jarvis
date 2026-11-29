@@ -313,6 +313,14 @@ export const Bridge = {
   calendarUpdate: (key: string, changes: { title?: string; start?: string; end?: string }) =>
     callOrThrow<string>("calendar_update", { key, ...changes }),
   calendarDelete: (key: string) => callOrThrow<void>("calendar_delete", { key }),
+  // ── Trello — the Trello tab ───────────────────────────────────────────────
+  trelloStatus: () => call<TrelloStatus>("trello_status"),
+  /** Opens Trello's token page built from the API key (and stores the key). */
+  trelloAuthorize: (key: string) => callOrThrow<string>("trello_authorize", { key }),
+  trelloConnect: (key: string | null, token: string) => callOrThrow<TrelloStatus>("trello_connect", { key, token }),
+  trelloDisconnect: () => callOrThrow<void>("trello_disconnect"),
+  trelloBoards: () => callOrThrow<TrelloBoard[]>("trello_boards"),
+  trelloPending: () => callOrThrow<TrelloCard[]>("trello_pending"),
   // ── Notch widgets ─────────────────────────────────────────────────────────
   /** Weather for the configured city, or for `city` when testing one. */
   weatherNow: (city?: string) => callOrThrow<WeatherNow>("weather_now", { city: city ?? null }),
@@ -562,6 +570,31 @@ export interface CalEvent {
   meet: string;
   /** Popup reminders, minutes before the start. */
   reminders?: number[];
+}
+
+export interface TrelloStatus {
+  /** An API key is stored (needed before generating the token). */
+  configured: boolean;
+  connected: boolean;
+  /** @username when connected. */
+  user: string;
+}
+
+export interface TrelloBoard {
+  id: string;
+  name: string;
+  watched: boolean;
+}
+
+export interface TrelloCard {
+  id: string;
+  name: string;
+  /** RFC 3339, or "" when the card has no due date. */
+  due: string;
+  dueComplete: boolean;
+  board: string;
+  boardId: string;
+  url: string;
 }
 
 export interface SpotifyApiStatus {

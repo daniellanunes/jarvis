@@ -34,7 +34,7 @@ import { createAgendaPanel, eventSpan } from "./agenda_panel";
 import { createNotchWidgets } from "./notch_widgets";
 import { createToolTabs } from "./tool_tabs";
 import type { MediaNow, PcMetrics, WaCall } from "../core/bridge";
-import type { CalEvent } from "../core/bridge";
+import type { CalEvent, TrelloStatus, TrelloBoard } from "../core/bridge";
 
 type TabId =
   | "home"
@@ -2926,6 +2926,133 @@ export async function startJarvisNotch(root: HTMLElement) {
     );
   }
 
+  /** Trello: connect, pick watched boards, and see pending cards. */
+  let trelloStat: TrelloStatus | null = null;
+  let trelloBoardsCache: TrelloBoard[] | null = null;
+  function renderTrelloSettings(): HTMLElement {
+    const card = h("div", { class: "tt-card", style: "margin-bottom:8px" }, h("div", { class: "tt-card-title", text: "Trello" }));
+    const body = h("div");
+    card.append(body);
+    const clean = (e: unknown) => String(e).replace(/^Error:\s*/, "");
+
+    const connectView = () => {
+      body.replaceChildren();
+      const keyIn = h("input", { class: "input", placeholder: "API key do Trello", style: "flex:1;height:34px" }) as HTMLInputElement;
+      const tokIn = h("input", { class: "input", type: "password", placeholder: "Token (depois de autorizar)", style: "flex:1;height:34px" }) as HTMLInputElement;
+      const msg = h("span", { class: "tt-row-meta" });
+      const authorize = async () => {
+        if (!keyIn.value.trim()) { msg.textContent = "Informe a API key primeiro."; return; }
+        msg.textContent = "Abrindo o Trello para você autorizar…";
+        await Bridge.trelloAuthorize(keyIn.value.trim()).catch((e) => (msg.textContent = clean(e)));
+      };
+      const connect = async () => {
+        if (!tokIn.value.trim()) { msg.textContent = "Cole o token."; return; }
+        msg.textContent = "Conectando…";
+        try {
+          trelloStat = await Bridge.trelloConnect(keyIn.value.trim() || null, tokIn.value.trim());
+          trelloBoardsCache = null;
+          render();
+        } catch (e) { msg.textContent = clean(e); }
+      };
+      body.append(
+        h("div", { class: "tt-searchbar" }, keyIn, h("button", { class: "btn", text: "Gerar token", onclick: () => void authorize() })),
+        h("div", { class: "tt-searchbar", style: "margin-top:6px" }, tokIn, h("button", { class: "btn", text: "Conectar", onclick: () => void connect() })),
+        msg,
+        h("div", {
+          class: "tt-hint",
+          style: "margin:6px 0 0",
+          text: "1) Pegue sua API key em trello.com/power-ups/admin. 2) Clique em “Gerar token”, autorize e copie o token. 3) Cole acima e Conectar. Depois: “minhas pendências”, “anota no trello: comprar café”, “conclui o card X”.",
+        }),
+        h("button", { class: "btn btn-ghost", style: "margin-top:6px", text: "Abrir página de API keys", onclick: () => void Bridge.jarvisOpenTarget("https://trello.com/power-ups/admin") }),
+      );
+    };
+
+    const connectedView = () => {
+      body.replaceChildren();
+      const watch = State.settings.jarvisTrelloWatch ?? [];
+      const boards = trelloBoardsCache ?? [];
+      const allIds = boards.map((b) => b.id);
+      const effective = () => (watch.length ? watch.slice() : allIds.slice());
+      const saveWatch = async (ids: string[]) => {
+        // All boards selected → store [] ("all"); keeps default board valid.
+        const next = allIds.length && ids.length === allIds.length ? [] : ids;
+        await saveSettings({ ...State.settings, jarvisTrelloWatch: next });
+        render();
+      };
+
+      const head = h(
+        "div",
+        { class: "row between", style: "align-items:center" },
+        h("span", { class: "tt-row-meta", text: trelloStat?.user ? `Conectado como @${trelloStat.user}` : "Conectado" }),
+        h("button", { class: "btn btn-ghost", text: "Desconectar", onclick: async () => { await Bridge.trelloDisconnect().catch(() => {}); trelloStat = null; trelloBoardsCache = null; render(); } }),
+      );
+      body.append(head);
+
+      // Watched boards
+      if (!trelloBoardsCache) {
+        body.append(h("div", { class: "tt-row-meta", style: "margin-top:6px", text: "Carregando quadros…" }));
+        void Bridge.trelloBoards().then((bs) => { trelloBoardsCache = bs ?? []; if (activeTab === "settings") render(); }).catch(() => { trelloBoardsCache = []; });
+      } else if (boards.length) {
+        body.append(h("div", { class: "tt-hint", style: "margin:8px 0 4px", text: "Quadros acompanhados (avisos e pendências):" }));
+        const grid = h("div", { class: "row", style: "flex-wrap:wrap;gap:5px" });
+        for (const b of boards) {
+          const on = watch.length === 0 || watch.includes(b.id);
+          grid.append(h("button", {
+            class: `filter-chip ${on ? "on" : ""}`,
+            text: b.name,
+            onclick: () => {
+              const set = new Set(effective());
+              if (on) set.delete(b.id); else set.add(b.id);
+              void saveWatch([...set]);
+            },
+          }));
+        }
+        body.append(grid);
+
+        // Default board for new cards
+        const watchedBoards = boards.filter((b) => watch.length === 0 || watch.includes(b.id));
+        const sel = h("select", { class: "input", style: "width:100%;height:34px;color-scheme:dark;margin-top:8px" }) as HTMLSelectElement;
+        sel.append(h("option", { value: "", text: watchedBoards[0] ? `Automático (${watchedBoards[0].name})` : "—" }) as HTMLOptionElement);
+        for (const b of watchedBoards) sel.append(h("option", { value: b.id, text: b.name }) as HTMLOptionElement);
+        sel.value = State.settings.jarvisTrelloDefaultBoard ?? "";
+        sel.addEventListener("change", () => void saveSettings({ ...State.settings, jarvisTrelloDefaultBoard: sel.value }));
+        body.append(h("div", { class: "tt-hint", style: "margin:8px 0 2px", text: "Quadro onde cards novos são criados:" }), sel);
+      }
+
+      // Daily summary toggle
+      const sumBtn = h("button", {
+        class: `filter-chip ${State.settings.jarvisTrelloSummary ?? true ? "on" : ""}`,
+        text: "Resumo diário de manhã",
+        onclick: () => void saveSettings({ ...State.settings, jarvisTrelloSummary: !(State.settings.jarvisTrelloSummary ?? true) }).then(render),
+      });
+      body.append(h("div", { class: "row", style: "margin-top:8px;gap:6px" }, sumBtn));
+
+      // Pending cards
+      const list = h("div", { style: "margin-top:8px" });
+      const seeBtn = h("button", { class: "btn btn-ghost", text: "Ver pendências", onclick: async () => {
+        list.replaceChildren(h("div", { class: "tt-row-meta", text: "Carregando…" }));
+        try {
+          const cards = (await Bridge.trelloPending()).filter((c) => !c.dueComplete);
+          if (!cards.length) { list.replaceChildren(h("div", { class: "tt-row-meta", text: "Sem pendências. 🎉" })); return; }
+          list.replaceChildren(...cards.slice(0, 20).map((c) =>
+            h("div", { class: "list-row", style: "justify-content:space-between" },
+              h("span", { text: c.name, title: c.board }),
+              h("span", { class: "tt-row-meta", text: c.due ? new Date(c.due).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : c.board }),
+            )));
+        } catch (e) { list.replaceChildren(h("div", { class: "tt-row-meta", text: clean(e) })); }
+      } });
+      body.append(seeBtn, list);
+    };
+
+    if (trelloStat) {
+      if (trelloStat.connected) connectedView(); else connectView();
+    } else {
+      body.append(h("span", { class: "tt-row-meta", text: "Verificando conexão…" }));
+      void Bridge.trelloStatus().then((s) => { trelloStat = s ?? { configured: false, connected: false, user: "" }; if (activeTab === "settings") render(); });
+    }
+    return card;
+  }
+
   /** The code editor projects open in, among the ones found on this PC. */
   let editorsFound: { name: string; path: string }[] | null = null;
   function renderEditorPicker(): HTMLElement {
@@ -3893,6 +4020,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       sectionHead("Pastas e integrações"),
       renderEditorPicker(),
       renderObsSettings(),
+      renderTrelloSettings(),
       renderBrowserLogins(),
       renderFolderSettings(),
       sectionHead("Sobre"),

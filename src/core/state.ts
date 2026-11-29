@@ -212,6 +212,12 @@ export interface Settings {
   jarvisSeason?: string;
   /** "DD/MM". */
   jarvisBirthday?: string;
+  /** Trello board ids to watch; empty = all boards. */
+  jarvisTrelloWatch?: string[];
+  /** Board id new voice-created cards go to ("" = first watched). */
+  jarvisTrelloDefaultBoard?: string;
+  /** Speak a morning summary of Trello pending cards. */
+  jarvisTrelloSummary?: boolean;
   /** "local": the enrolled "Jarvis" spotted on the PC; "cloud": transcribed sentences. */
   jarvisWakeEngine?: "local" | "cloud";
   /** Local wake word: 0.35 (easier) – 0.7 (stricter). */
@@ -277,6 +283,9 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisAutoDnd: true,
   jarvisSeason: "auto",
   jarvisBirthday: "",
+  jarvisTrelloWatch: [],
+  jarvisTrelloDefaultBoard: "",
+  jarvisTrelloSummary: true,
   jarvisWakeEngine: "local",
   jarvisWakeThreshold: 0.45,
 };

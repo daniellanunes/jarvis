@@ -35,6 +35,7 @@ acha arquivos, anota no Obsidian, mostra clima, uso do PC e FPS dos jogos — tu
   - [7. WhatsApp](#7-whatsapp)
   - [8. OpenBot (opcional)](#8-openbot-opcional)
   - [9. OBS Studio (opcional)](#9-obs-studio-opcional)
+  - [10. Trello (opcional)](#10-trello-opcional)
 - [Usando no dia a dia](#usando-no-dia-a-dia)
 - [Privacidade e segurança](#privacidade-e-segurança)
 - [Solução de problemas](#solução-de-problemas)
@@ -379,6 +380,34 @@ O Jarvis fala com o OBS pelo servidor WebSocket que já vem no OBS (versão 28 o
 
 Pronto: “começa a gravar”, “pausa a gravação”, “para de gravar”, “começa a live”, “encerra a live”, “troca para a cena Câmera”, “muta o microfone do OBS”, “salva o replay”, “como está o OBS?”. Sem a palavra “OBS”, os comandos de gravar e de live só valem com o OBS aberto.
 
+### 10. Trello (opcional)
+
+O Jarvis acompanha suas pendências do Trello: lista por voz, cria e conclui cards e avisa no notch quando algo está vencendo. A conexão é **uma única vez** — a chave e o token ficam no **Cofre de Credenciais do Windows**, nunca em arquivo.
+
+**Conectar:**
+
+1. Abra [trello.com/power-ups/admin](https://trello.com/power-ups/admin) com a sua conta Trello. Se não tiver um Power-Up, clique **New → Create new Power-Up** (nome livre, ex.: “Jarvis”), depois abra a aba **API key → Generate a new API key** e copie a **API key**.
+2. No Jarvis: Ajustes → **IA & Voz** → **Pastas e integrações** → card **Trello**. Cole a **API key** e clique **Gerar token**.
+3. O navegador abre a tela do Trello pedindo autorização (leitura e escrita, sem expirar). Clique **Allow** e **copie o token** que aparece.
+4. Volte ao Jarvis, cole o **token** no segundo campo e clique **Conectar**. Aparece **“Conectado como @você”**.
+
+**Configurar (no mesmo card):**
+
+- **Quadros acompanhados**: escolha de quais quadros ele puxa pendências e avisos (sem escolher = todos).
+- **Quadro padrão**: onde os cards criados por voz vão parar (na lista “A fazer/To do/Backlog” se existir, senão na primeira lista do quadro).
+- **Resumo diário de manhã**: liga/desliga o aviso falado com suas pendências.
+- **Ver pendências**: mostra a lista aqui mesmo, por prazo.
+
+**Usar:**
+
+| Diga… | O que acontece |
+|---|---|
+| “Quais minhas pendências?” / “O que tenho pra fazer?” | Fala quantos cards abertos você tem e os mais urgentes |
+| “Anota no Trello: comprar café” / “adiciona uma tarefa: ligar pro cliente sexta às 15h” | Cria o card (com prazo, se você disser) |
+| “Conclui o card do relatório” / “terminei o relatório” | Marca o card como concluído e arquiva |
+
+**Avisos no notch:** card **vencendo** (igual aos lembretes da Agenda), **card novo** atribuído a você num quadro acompanhado e o **resumo diário** de manhã. Em jogo/tela cheia ou com o OBS gravando, os avisos ficam guardados e ele conta quando acabar.
+
 ---
 
 ## Usando no dia a dia
@@ -397,6 +426,7 @@ Diga **“Jarvis”** e o pedido, clique no notch e digite, ou use **Ctrl+Alt+Es
 | “Coloca um alarme para daqui a 20 minutos: tirar o bolo” | Evento na agenda; no PC toca como despertador |
 | “Tenho e-mail novo?” / “resume o e-mail da Ana” / “responde dizendo que confirmo” | Gmail (rascunho; envio só com Permitir) |
 | “Acha o PDF do contrato de março” | Busca nos seus arquivos e abre |
+| “Quais minhas pendências?” / “anota no Trello: comprar café” / “conclui o card do relatório” | Trello: lista, cria e conclui cards |
 | “Abre o projeto aluga” | Abre a pasta do projeto no **editor que você escolheu** em Ajustes |
 | “Anota no projeto jarvis que preciso revisar o login” | Escreve no Obsidian |
 | “Abre o YouTube e procura lo-fi” | Navegador do Jarvis abre, busca e clica |

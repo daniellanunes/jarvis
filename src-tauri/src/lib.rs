@@ -56,6 +56,7 @@ mod sounds;
 mod spotify;
 mod spotify_api;
 mod tray;
+mod trello;
 mod wakeword;
 mod whatsapp;
 mod weather;
@@ -874,6 +875,12 @@ pub fn run() {
             google_calendar::calendar_create,
             google_calendar::calendar_update,
             google_calendar::calendar_delete,
+            trello::trello_status,
+            trello::trello_authorize,
+            trello::trello_connect,
+            trello::trello_disconnect,
+            trello::trello_boards,
+            trello::trello_pending,
             weather::weather_now,
             jarvis_log,
             app_update::update_check,
@@ -988,6 +995,7 @@ pub fn run() {
             media_sessions::spawn(handle.clone());
             routines::spawn(handle.clone());
             alerts::spawn(handle.clone());
+            trello::spawn(handle.clone());
             dnd::spawn(handle.clone());
             wakeword::spawn(handle.clone());
             whatsapp::init(&handle);

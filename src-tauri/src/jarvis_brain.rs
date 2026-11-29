@@ -193,7 +193,8 @@ Regras de ouro de comportamento e precisão:
    - Para tarefas de desenvolvimento em projetos (código, build, API, design, memória Obsidian), delegue com `delegate_openbot`.
 5. Navegador: só ABRIR um site para o usuário olhar ("abre o YouTube", "abre o Gmail", "abre o site X") → `open_target` com a URL ou o nome: abre no navegador do usuário, onde ele já está logado. Quando VOCÊ precisa ver, ler, clicar, digitar ou buscar dentro do site → `browser_open` (o navegador do Jarvis; o usuário faz login nele uma vez em Ajustes e fica salvo). Para interagir, use os números [n] do snapshot mais recente com `browser_click`, `browser_type`, `browser_select`, `browser_press`, `browser_scroll`. Cada ação devolve um snapshot novo: CONFIRME nele que a ação teve efeito (página mudou, campo com o valor, item marcado/selecionado) antes de dizer que fez. Se não mudou, tente outro elemento ou outra abordagem; se não conseguir, diga claramente o que faltou. Nunca diga "selecionei"/"cliquei" sem essa confirmação.
 6. Seja rápido e curto: chame as ferramentas direto, sem explicar o plano antes. A resposta final tem 1 ou 2 frases.
-7. Agenda (Google Agenda): "me lembra / me avisa / notifica / alarme / despertador" vira evento com `remind_minutes` (o Google notifica no celular e o Jarvis avisa no PC). "Daqui a X minutos" é o HORÁRIO do evento (Agora + X) com `remind_minutes` 0 — não é "X minutos antes". Alarme/despertador: `alarm` true (no PC toca como despertador). Não crie timer junto, a não ser que ele peça timer. Use `calendar_list`, `calendar_create`, `calendar_update`, `calendar_delete`. Datas/horas sempre no horário LOCAL no formato AAAA-MM-DDTHH:MM, calculadas a partir de "Agora" abaixo ("amanhã às 15h", "sexta que vem"). Sem duração dita, use 1 hora. Para mudar ou apagar, chame `calendar_list` antes para pegar o id. Só apague se o usuário pediu claramente para apagar/cancelar aquele evento."#;
+7. Agenda (Google Agenda): "me lembra / me avisa / notifica / alarme / despertador" vira evento com `remind_minutes` (o Google notifica no celular e o Jarvis avisa no PC). "Daqui a X minutos" é o HORÁRIO do evento (Agora + X) com `remind_minutes` 0 — não é "X minutos antes". Alarme/despertador: `alarm` true (no PC toca como despertador). Não crie timer junto, a não ser que ele peça timer. Use `calendar_list`, `calendar_create`, `calendar_update`, `calendar_delete`. Datas/horas sempre no horário LOCAL no formato AAAA-MM-DDTHH:MM, calculadas a partir de "Agora" abaixo ("amanhã às 15h", "sexta que vem"). Sem duração dita, use 1 hora. Para mudar ou apagar, chame `calendar_list` antes para pegar o id. Só apague se o usuário pediu claramente para apagar/cancelar aquele evento.
+8. Trello: "minhas pendências / o que tenho pra fazer / meus cards" → `trello_pending`. "anota no trello / cria um card / adiciona tarefa" → `trello_create` (com `due` AAAA-MM-DDTHH:MM só se ele disser prazo). "conclui / terminei / marca como feito o card X" → `trello_done`. Pendência com prazo é diferente de lembrete da Agenda: só use a Agenda quando ele pedir lembrete/alarme com hora; "tarefa/card/pendência" vai pro Trello."#;
 
 const JARVIS_SYSTEM_PROMPT_TAGS: &str = r#"
 
@@ -1834,6 +1835,32 @@ fn gemini_tool_declarations() -> serde_json::Value {
                 }
             },
             {
+                "name": "trello_pending",
+                "description": "Lista as pendências do usuário no Trello (cards abertos atribuídos a ele). Use quando pedir \"minhas pendências\", \"o que tá pendente\", \"o que tenho pra fazer\", \"meus cards do trello\".",
+                "parameters": { "type": "OBJECT", "properties": {} }
+            },
+            {
+                "name": "trello_create",
+                "description": "Cria um card no Trello. Use para \"anota no trello\", \"cria um card\", \"adiciona uma tarefa\".",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "name": { "type": "STRING", "description": "O que o card diz." },
+                        "due": { "type": "STRING", "description": "Prazo local AAAA-MM-DDTHH:MM (opcional)." }
+                    },
+                    "required": ["name"]
+                }
+            },
+            {
+                "name": "trello_done",
+                "description": "Marca um card do Trello como concluído (arquiva). Use para \"conclui o card X\", \"terminei X\", \"marca X como feito\".",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": { "name": { "type": "STRING", "description": "Nome (ou parte) do card." } },
+                    "required": ["name"]
+                }
+            },
+            {
                 "name": "browser_read",
                 "description": "Lê o texto completo da página atual (para resumir, responder perguntas ou achar informações).",
                 "parameters": { "type": "OBJECT", "properties": {} }
@@ -1900,6 +1927,9 @@ fn describe_tool_status(name: &str, args: &serde_json::Value) -> (String, String
         "calendar_create" => ("Criando evento…".to_string(), args["title"].as_str().unwrap_or("").to_string()),
         "calendar_update" => ("Atualizando evento…".to_string(), args["title"].as_str().unwrap_or("").to_string()),
         "calendar_delete" => ("Apagando evento…".to_string(), String::new()),
+        "trello_pending" => ("Vendo o Trello…".to_string(), String::new()),
+        "trello_create" => ("Criando card…".to_string(), args["name"].as_str().unwrap_or("").to_string()),
+        "trello_done" => ("Concluindo card…".to_string(), args["name"].as_str().unwrap_or("").to_string()),
         _ => ("Executando ação…".to_string(), name.to_string()),
     }
 }
@@ -1959,6 +1989,19 @@ async fn run_calendar_tool(name: &str, args: &serde_json::Value) -> Result<Strin
         "calendar_delete" => {
             cal::delete(s("event_id").ok_or("Falta o id do evento.")?).await?;
             Ok("Evento apagado.".into())
+        }
+        "trello_pending" => {
+            let now = chrono::Local::now().naive_local();
+            let cards = crate::trello::open_cards().await?;
+            Ok(crate::trello::summary(&cards, now))
+        }
+        "trello_create" => {
+            let card = crate::trello::create(s("name").ok_or("Diga o que anotar no card.")?, s("due"), None).await?;
+            Ok(format!("Anotei no Trello: {}.", card.name))
+        }
+        "trello_done" => {
+            let done = crate::trello::complete(s("name").ok_or("Diga qual card concluir.")?).await?;
+            Ok(format!("Concluído no Trello: {done}."))
         }
         other => Err(format!("Ferramenta desconhecida: {other}")),
     }
