@@ -31,6 +31,7 @@ import { clear, h } from "../views/dom";
 import { Voice, asksBack, listenCue } from "./voice";
 import { createMusicPanel } from "./music_panel";
 import { createAgendaPanel, eventSpan } from "./agenda_panel";
+import { createTrelloPanel } from "./trello_panel";
 import { createNotchWidgets } from "./notch_widgets";
 import { createToolTabs } from "./tool_tabs";
 import type { MediaNow, PcMetrics, WaCall } from "../core/bridge";
@@ -46,6 +47,7 @@ type TabId =
   | "timers"
   | "music"
   | "agenda"
+  | "trello"
   | "clipboard"
   | "routines"
   | "nicknames"
@@ -240,6 +242,7 @@ const ICONS = {
   close: "M18 6L6 18 M6 6l12 12",
   chevronUp: "M18 15l-6-6-6 6",
   calendar: "M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4",
+  trello: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 7h3v9H7z M14 7h3v5h-3z",
 };
 
 const OUTFIT_GROUPS: { title: string; items: { id: Outfit; label: string }[] }[] = [
@@ -373,6 +376,12 @@ export async function startJarvisNotch(root: HTMLElement) {
   const agendaPanel = createAgendaPanel({
     onToday(evts) {
       todayEvents = evts;
+    },
+  });
+  const trelloPanel = createTrelloPanel({
+    openSettings: () => {
+      settingsSubTab = "brain";
+      openTab("settings");
     },
   });
   async function refreshTodayEvents() {
@@ -2951,6 +2960,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         try {
           trelloStat = await Bridge.trelloConnect(keyIn.value.trim() || null, tokIn.value.trim());
           trelloBoardsCache = null;
+          trelloPanel.reset();
           render();
         } catch (e) { msg.textContent = clean(e); }
       };
@@ -2984,7 +2994,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         "div",
         { class: "row between", style: "align-items:center" },
         h("span", { class: "tt-row-meta", text: trelloStat?.user ? `Conectado como @${trelloStat.user}` : "Conectado" }),
-        h("button", { class: "btn btn-ghost", text: "Desconectar", onclick: async () => { await Bridge.trelloDisconnect().catch(() => {}); trelloStat = null; trelloBoardsCache = null; render(); } }),
+        h("button", { class: "btn btn-ghost", text: "Desconectar", onclick: async () => { await Bridge.trelloDisconnect().catch(() => {}); trelloStat = null; trelloBoardsCache = null; trelloPanel.reset(); render(); } }),
       );
       body.append(head);
 
@@ -4054,6 +4064,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     if (!expanded) {
       musicPanel.hide();
       agendaPanel.hide();
+      trelloPanel.hide();
       const isListening = Voice.state === "recording" || Voice.state === "transcribing" || Voice.state === "listening";
       const runningAction = hasRunningAction();
       const isExecuting = !isListening && (liveStatus.phase === "executing" || Boolean(runningAction));
@@ -4299,6 +4310,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "chat", label: "Conversa", icon: ICONS.chat },
       { id: "memory", label: "Projetos", icon: ICONS.projects, badge: projCount > 0 ? String(projCount) : undefined },
       { id: "agenda", label: "Agenda", icon: ICONS.calendar, badge: todayEvents.length ? String(todayEvents.length) : undefined },
+      { id: "trello", label: "Trello", icon: ICONS.trello },
       { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
       { id: "mail", label: "E-mail", icon: ICONS.mail },
       { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
@@ -4397,6 +4409,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     const main = h("main", { class: "main" });
     if (activeTab !== "music") musicPanel.hide();
     if (activeTab !== "agenda") agendaPanel.hide();
+    if (activeTab !== "trello") trelloPanel.hide();
     if (ORGANIZE_TABS.has(activeTab)) {
       renderOrganize(main);
     } else {
@@ -4409,6 +4422,11 @@ export async function startJarvisNotch(root: HTMLElement) {
           main.classList.add("main-flush");
           main.append(agendaPanel.el);
           void agendaPanel.show();
+          break;
+        case "trello":
+          main.classList.add("main-flush");
+          main.append(trelloPanel.el);
+          void trelloPanel.show();
           break;
         case "pc":
           renderPC(main);

@@ -104,6 +104,7 @@ def main() -> None:
     tabs = [
         ("panel-home", "open=home"),
         ("panel-agenda", "open=agenda"),
+        ("panel-trello", "open=trello"),
         ("panel-spotify", "open=music"),
         ("panel-mail", "open=mail"),
         ("panel-whatsapp", "open=whatsapp"),

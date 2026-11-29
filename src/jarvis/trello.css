@@ -1,0 +1,473 @@
+/* The Trello tab: Trello's own board look (dark theme) — board background,
+   lists as dark columns, cards with labels, cover and badges. */
+
+.tr-root {
+  --tr-list: #101204;
+  --tr-card: #22272b;
+  --tr-card-hover: #2c333a;
+  --tr-text: #b6c2cf;
+  --tr-muted: #8c9bab;
+  --tr-bg: #1d2125;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--tr-bg);
+  background-size: cover;
+  background-position: center;
+  color: var(--tr-text);
+  font-size: 14px;
+}
+
+.tr-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+/* ── Header bar (translucent over the board, like Trello's) ── */
+.tr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(6px);
+  flex: none;
+}
+.tr-head-left,
+.tr-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tr-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.tr-count {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+}
+.tr-select {
+  height: 32px;
+  max-width: 280px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #fff;
+  color-scheme: dark;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tr-select:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.tr-select option {
+  font-size: 14px;
+  font-weight: 400;
+  background: #22272b;
+}
+.tr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.15s ease;
+}
+.tr-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.tr-btn.primary {
+  background: #579dff;
+  color: #1d2125;
+}
+.tr-btn.primary:hover {
+  background: #85b8ff;
+}
+.tr-btn.ghost {
+  background: transparent;
+  color: inherit;
+}
+.tr-btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.tr-btn.spin .tr-icon {
+  animation: tr-spin 0.9s linear infinite;
+}
+@keyframes tr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Board: lists side by side, scrolls sideways ── */
+.tr-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.tr-board::-webkit-scrollbar {
+  height: 10px;
+}
+.tr-board::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+}
+
+.tr-list {
+  flex: none;
+  width: 272px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--tr-list);
+  border-radius: 12px;
+  padding: 0 0 4px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+.tr-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px 6px;
+}
+.tr-list-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tr-text);
+  overflow-wrap: anywhere;
+}
+.tr-list-count {
+  font-size: 12px;
+  color: var(--tr-muted);
+}
+.tr-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  overflow-y: auto;
+  min-height: 8px;
+}
+.tr-cards::-webkit-scrollbar {
+  width: 6px;
+}
+.tr-cards::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+}
+
+/* ── Cards ── */
+.tr-card {
+  position: relative;
+  flex: none;
+  background: var(--tr-card);
+  border-radius: 8px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.45), 0 0 1px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  overflow: hidden;
+  outline: 2px solid transparent;
+  transition: background 0.12s ease, outline-color 0.12s ease;
+}
+.tr-card:hover {
+  background: var(--tr-card-hover);
+  outline-color: #85b8ff;
+}
+.tr-card.ghost {
+  opacity: 0.35;
+}
+.tr-cover {
+  height: 32px;
+}
+.tr-card-body {
+  padding: 8px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tr-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.tr-label {
+  min-width: 40px;
+  height: 16px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.tr-card-name {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--tr-text);
+  overflow-wrap: anywhere;
+  padding-right: 6px;
+}
+.tr-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--tr-muted);
+}
+.tr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+}
+.tr-badge.full {
+  background: #1f845a;
+  color: #fff;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.tr-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--tr-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tr-due:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.tr-due.soon {
+  background: #f5cd47;
+  color: #1d2125;
+}
+.tr-due.overdue {
+  background: #c9372c;
+  color: #fff;
+}
+.tr-due.done {
+  background: #1f845a;
+  color: #fff;
+}
+.tr-members {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.tr-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #579dff;
+  color: #1d2125;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Archive: shows on hover, second click confirms. */
+.tr-archive {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--tr-card);
+  color: var(--tr-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+.tr-card:hover .tr-archive,
+.tr-archive.confirm {
+  opacity: 1;
+}
+.tr-archive:hover {
+  background: #38414a;
+}
+.tr-archive.confirm {
+  border-radius: 13px;
+  background: #c9372c;
+  color: #fff;
+}
+
+/* Where a dragged card will land. */
+.tr-drop {
+  flex: none;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  outline: 2px dashed rgba(133, 184, 255, 0.55);
+}
+
+/* ── Add a card ── */
+.tr-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 8px 4px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tr-muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-add:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--tr-text);
+}
+.tr-composer {
+  padding: 0 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tr-composer-input {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: var(--tr-card);
+  color: var(--tr-text);
+  font: inherit;
+  font-size: 14px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+  outline: none;
+}
+.tr-composer-input:focus {
+  box-shadow: inset 0 0 0 2px #85b8ff;
+}
+.tr-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── States ── */
+.tr-msg {
+  margin: 8px auto;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 13px;
+}
+.tr-msg.err {
+  background: rgba(201, 55, 44, 0.85);
+}
+.tr-list.skeleton {
+  padding: 12px;
+  gap: 10px;
+}
+.tr-sk-h,
+.tr-sk-c {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  animation: tr-pulse 1.2s ease-in-out infinite;
+}
+.tr-sk-h {
+  height: 14px;
+  width: 50%;
+}
+.tr-sk-c {
+  height: 54px;
+}
+.tr-sk-c.short {
+  height: 36px;
+}
+@keyframes tr-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.tr-empty {
+  margin: auto;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--tr-text);
+  padding: 24px;
+}
+.tr-empty .tr-icon {
+  color: #579dff;
+}
+.tr-empty-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+}
+.tr-empty-text {
+  font-size: 13px;
+  color: var(--tr-muted);
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-btn.spin .tr-icon,
+  .tr-sk-h,
+  .tr-sk-c {
+    animation: none;
+  }
+}

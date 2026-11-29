@@ -95,6 +95,10 @@ Clique no notch para abrir o painel.
 | <img src="docs/images/panel-home.png" alt="Início"> | <img src="docs/images/panel-agenda.png" alt="Agenda"> |
 | Resumo do dia, música, compromissos e projetos. | Google Agenda completo: **Semana, Mês e Ano**, criar, mover e apagar eventos, com notificação. |
 
+| Trello | |
+|---|---|
+| <img src="docs/images/panel-trello.png" alt="Trello"> | Seus quadros do Trello **no formato do Trello**: listas lado a lado, cartões com etiquetas, capa, prazo, checklist e membros. Arraste cartões entre listas, adicione, marque o prazo e arquive. |
+
 | Spotify | E-mail |
 |---|---|
 | <img src="docs/images/panel-spotify.png" alt="Spotify"> | <img src="docs/images/panel-mail.png" alt="E-mail"> |
@@ -424,6 +428,17 @@ O Jarvis acompanha suas pendências do Trello: lista por voz, cria e conclui car
 | “Quais minhas pendências?” / “O que tenho pra fazer?” | Fala quantos cards abertos você tem e os mais urgentes |
 | “Anota no Trello: comprar café” / “adiciona uma tarefa: ligar pro cliente sexta às 15h” | Cria o card (com prazo, se você disser) |
 | “Conclui o card do relatório” / “terminei o relatório” | Marca o card como concluído e arquiva |
+
+**Aba Trello (barra lateral):** mostra o quadro como no Trello — o fundo do quadro, as listas lado a lado e os cartões com etiquetas, capa, prazo (amarelo vence em 24 h, vermelho vencido, verde concluído), checklist, comentários, anexos e membros. Dá para:
+
+- **trocar de quadro** clicando no nome dele no topo;
+- **arrastar um cartão** para outra lista ou posição;
+- **adicionar um cartão** no fim de qualquer lista (Enter cria e já deixa pronto para o próximo; Esc cancela);
+- **clicar no prazo** para marcar/desmarcar como concluído;
+- **arquivar** (passe o mouse no cartão → ícone no canto → clique de novo para confirmar);
+- **clicar no cartão** para abri-lo no Trello.
+
+Ela se atualiza sozinha a cada minuto (ou no botão ⟳).
 
 **Avisos no notch:** card **vencendo** (igual aos lembretes da Agenda), **card novo** atribuído a você num quadro acompanhado e o **resumo diário** de manhã. Em jogo/tela cheia ou com o OBS gravando, os avisos ficam guardados e ele conta quando acabar.
 

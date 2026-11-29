@@ -342,6 +342,192 @@ pub async fn complete(query: &str) -> Result<String, String> {
     Ok(card.name)
 }
 
+// ── O quadro inteiro (aba Trello) ──────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardLabel {
+    pub name: String,
+    /// Cor do Trello ("green", "red_dark", "sky_light"…), ou vazio.
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardCard {
+    pub id: String,
+    pub name: String,
+    pub due: String,
+    pub due_complete: bool,
+    pub pos: f64,
+    pub url: String,
+    pub labels: Vec<BoardLabel>,
+    /// Iniciais dos membros do card.
+    pub members: Vec<String>,
+    pub has_desc: bool,
+    pub comments: u64,
+    pub check_items: u64,
+    pub check_done: u64,
+    pub attachments: u64,
+    /// Capa colorida do card ("" = sem capa).
+    pub cover: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardList {
+    pub id: String,
+    pub name: String,
+    pub cards: Vec<BoardCard>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardView {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    /// Cor de fundo do quadro (#hex) ou vazio.
+    pub bg_color: String,
+    /// Imagem de fundo (a menor versão boa), ou vazio.
+    pub bg_image: String,
+    pub lists: Vec<BoardList>,
+}
+
+/// A imagem de fundo numa largura boa para a aba (≈1280px), senão a original.
+fn bg_image(prefs: &Value) -> String {
+    if let Some(scaled) = prefs["backgroundImageScaled"].as_array() {
+        if let Some(best) = scaled
+            .iter()
+            .filter(|s| s["width"].as_u64().unwrap_or(0) >= 960)
+            .min_by_key(|s| s["width"].as_u64().unwrap_or(u64::MAX))
+            .or_else(|| scaled.last())
+        {
+            if let Some(u) = best["url"].as_str() {
+                return u.to_string();
+            }
+        }
+    }
+    prefs["backgroundImage"].as_str().unwrap_or("").to_string()
+}
+
+fn board_card(c: &Value, initials: &HashMap<String, String>) -> Option<BoardCard> {
+    let b = &c["badges"];
+    Some(BoardCard {
+        id: c["id"].as_str()?.to_string(),
+        name: c["name"].as_str().unwrap_or("").to_string(),
+        due: c["due"].as_str().unwrap_or("").to_string(),
+        due_complete: c["dueComplete"].as_bool().unwrap_or(false),
+        pos: c["pos"].as_f64().unwrap_or(0.0),
+        url: c["url"].as_str().unwrap_or("").to_string(),
+        labels: c["labels"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|l| BoardLabel {
+                        name: l["name"].as_str().unwrap_or("").to_string(),
+                        color: l["color"].as_str().unwrap_or("").to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        members: c["idMembers"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|m| initials.get(m.as_str()?).cloned()).collect())
+            .unwrap_or_default(),
+        has_desc: b["description"].as_bool().unwrap_or(false),
+        comments: b["comments"].as_u64().unwrap_or(0),
+        check_items: b["checkItems"].as_u64().unwrap_or(0),
+        check_done: b["checkItemsChecked"].as_u64().unwrap_or(0),
+        attachments: b["attachments"].as_u64().unwrap_or(0),
+        cover: c["cover"]["color"].as_str().unwrap_or("").to_string(),
+    })
+}
+
+/// O quadro pedido (ou o padrão / o primeiro acompanhado), com listas e cards.
+#[tauri::command]
+pub async fn trello_board(board_id: Option<String>) -> Result<BoardView, String> {
+    let id = target_board(board_id.as_deref()).await?;
+    let board = call(reqwest::Method::GET, &format!("/boards/{id}"), &[("fields", "name,url,prefs")]).await?;
+    let members = call(reqwest::Method::GET, &format!("/boards/{id}/members"), &[("fields", "initials")]).await.unwrap_or(Value::Null);
+    let initials: HashMap<String, String> = members
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["initials"].as_str().unwrap_or("?").to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let lists = call(
+        reqwest::Method::GET,
+        &format!("/boards/{id}/lists"),
+        &[
+            ("filter", "open"),
+            ("fields", "name,pos"),
+            ("cards", "open"),
+            ("card_fields", "name,due,dueComplete,pos,url,labels,idMembers,badges,cover"),
+        ],
+    )
+    .await?;
+    let lists = lists
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|l| {
+                    let mut cards: Vec<BoardCard> = l["cards"]
+                        .as_array()
+                        .map(|cs| cs.iter().filter_map(|c| board_card(c, &initials)).collect())
+                        .unwrap_or_default();
+                    cards.sort_by(|a, b| a.pos.partial_cmp(&b.pos).unwrap_or(std::cmp::Ordering::Equal));
+                    Some(BoardList { id: l["id"].as_str()?.to_string(), name: l["name"].as_str().unwrap_or("").to_string(), cards })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let prefs = &board["prefs"];
+    Ok(BoardView {
+        id,
+        name: board["name"].as_str().unwrap_or("").to_string(),
+        url: board["url"].as_str().unwrap_or("").to_string(),
+        bg_color: prefs["backgroundColor"].as_str().unwrap_or("").to_string(),
+        bg_image: bg_image(prefs),
+        lists,
+    })
+}
+
+/// Move um card para outra lista (ou outra posição). `pos` é "top", "bottom"
+/// ou um número do Trello.
+#[tauri::command]
+pub async fn trello_move(card_id: String, list_id: String, pos: String) -> Result<(), String> {
+    call(reqwest::Method::PUT, &format!("/cards/{card_id}"), &[("idList", list_id.as_str()), ("pos", pos.as_str())]).await?;
+    Ok(())
+}
+
+/// Adiciona um card no fim de uma lista.
+#[tauri::command]
+pub async fn trello_add_card(list_id: String, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Escreva o título do cartão.".into());
+    }
+    call(reqwest::Method::POST, "/cards", &[("idList", list_id.as_str()), ("name", name), ("pos", "bottom")]).await?;
+    Ok(())
+}
+
+/// Marca/desmarca o prazo como concluído.
+#[tauri::command]
+pub async fn trello_set_done(card_id: String, done: bool) -> Result<(), String> {
+    call(reqwest::Method::PUT, &format!("/cards/{card_id}"), &[("dueComplete", if done { "true" } else { "false" })]).await?;
+    Ok(())
+}
+
+/// Arquiva um card (sai do quadro).
+#[tauri::command]
+pub async fn trello_archive(card_id: String) -> Result<(), String> {
+    call(reqwest::Method::PUT, &format!("/cards/{card_id}"), &[("closed", "true")]).await?;
+    Ok(())
+}
+
 // ── Texto para a voz ────────────────────────────────────────────────────────────
 
 /// "venceu", "vence hoje às 14:00", "vence amanhã", "vence em 20/11".

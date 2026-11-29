@@ -96,6 +96,36 @@ const answers: Record<string, (args: any) => unknown> = {
     { key: "at:0,0|DELL U2722D|1920x1080", label: "DELL U2722D — 1920×1080 at 0,0" },
     { key: "at:1920,0|LG 24MK|1920x1080", label: "LG 24MK — 1920×1080 at 1920,0" },
   ],
+  trello_status: () => ({ configured: true, connected: params.get("trello") !== "setup", user: "bia.souza" }),
+  trello_boards: () => [
+    { id: "b1", name: "Projeto Aluga", watched: true },
+    { id: "b2", name: "Pessoal", watched: true },
+  ],
+  trello_board: () => {
+    const d = (days: number, hh = 0) => { const x = new Date(); x.setDate(x.getDate() + days); x.setHours(hh, 0, 0, 0); return x.toISOString(); };
+    const card = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, due: "", dueComplete: false, pos: Number(id.slice(1)) * 1000, url: "", labels: [], members: [], hasDesc: false, comments: 0, checkItems: 0, checkDone: 0, attachments: 0, cover: "", ...extra });
+    return {
+      id: "b1", name: "Projeto Aluga", url: "https://trello.com/b/x", bgColor: "#0079bf", bgImage: "",
+      lists: [
+        { id: "l1", name: "A fazer", cards: [
+          card("c1", "Tela de login com Google", { labels: [{ name: "Front", color: "blue" }, { name: "Urgente", color: "red" }], due: d(0, 18), members: ["BS"], comments: 2 }),
+          card("c2", "Revisar contrato do cliente", { labels: [{ name: "", color: "yellow" }], due: d(-1, 10), hasDesc: true }),
+          card("c3", "Comprar domínio aluga.com.br"),
+        ] },
+        { id: "l2", name: "Fazendo", cards: [
+          card("c4", "API de reservas", { labels: [{ name: "Back", color: "green_dark" }], checkItems: 5, checkDone: 3, members: ["BS", "CB"], attachments: 1, cover: "purple" }),
+          card("c5", "Ajustar cores do tema escuro", { labels: [{ name: "Design", color: "purple" }], due: d(4, 15) }),
+        ] },
+        { id: "l3", name: "Concluído", cards: [
+          card("c6", "Configurar deploy na Vercel", { labels: [{ name: "DevOps", color: "sky" }], due: d(-2, 9), dueComplete: true, checkItems: 3, checkDone: 3 }),
+        ] },
+      ],
+    };
+  },
+  trello_move: () => undefined,
+  trello_add_card: () => undefined,
+  trello_set_done: () => undefined,
+  trello_archive: () => undefined,
   calendar_status: () => ({ configured: true, connected: params.get("calendar") !== "setup", email: "ana@exemplo.com", project: "206533512741" }),
   calendar_events: ({ from }) => calEvents.filter((e) => (e.allDay ? e.start : dayOf(0)) >= from || true),
   calendar_create: (ev) => {

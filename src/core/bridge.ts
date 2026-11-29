@@ -321,6 +321,13 @@ export const Bridge = {
   trelloDisconnect: () => callOrThrow<void>("trello_disconnect"),
   trelloBoards: () => callOrThrow<TrelloBoard[]>("trello_boards"),
   trelloPending: () => callOrThrow<TrelloCard[]>("trello_pending"),
+  /** A whole board with lists and cards (null = the default board). */
+  trelloBoard: (boardId: string | null) => callOrThrow<TrelloBoardView>("trello_board", { boardId }),
+  /** `pos`: "top" | "bottom" | a Trello position number as text. */
+  trelloMove: (cardId: string, listId: string, pos: string) => callOrThrow<void>("trello_move", { cardId, listId, pos }),
+  trelloAddCard: (listId: string, name: string) => callOrThrow<void>("trello_add_card", { listId, name }),
+  trelloSetDone: (cardId: string, done: boolean) => callOrThrow<void>("trello_set_done", { cardId, done }),
+  trelloArchive: (cardId: string) => callOrThrow<void>("trello_archive", { cardId }),
   // ── Notch widgets ─────────────────────────────────────────────────────────
   /** Weather for the configured city, or for `city` when testing one. */
   weatherNow: (city?: string) => callOrThrow<WeatherNow>("weather_now", { city: city ?? null }),
@@ -595,6 +602,44 @@ export interface TrelloCard {
   board: string;
   boardId: string;
   url: string;
+}
+
+export interface TrelloLabel {
+  name: string;
+  /** Trello color id: "green", "red_dark", "sky_light"… or "". */
+  color: string;
+}
+
+export interface TrelloBoardCard {
+  id: string;
+  name: string;
+  due: string;
+  dueComplete: boolean;
+  pos: number;
+  url: string;
+  labels: TrelloLabel[];
+  members: string[];
+  hasDesc: boolean;
+  comments: number;
+  checkItems: number;
+  checkDone: number;
+  attachments: number;
+  cover: string;
+}
+
+export interface TrelloList {
+  id: string;
+  name: string;
+  cards: TrelloBoardCard[];
+}
+
+export interface TrelloBoardView {
+  id: string;
+  name: string;
+  url: string;
+  bgColor: string;
+  bgImage: string;
+  lists: TrelloList[];
 }
 
 export interface SpotifyApiStatus {
