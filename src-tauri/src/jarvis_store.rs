@@ -120,6 +120,12 @@ pub struct JarvisData {
     pub mochi_outfit: String,
     /// "solid" | "gradient" | "metallic" | "neon" (empty = solid).
     pub mochi_finish: String,
+    /// The mascot's character: "mochi", "cat", "fox", "robot", "ghost", "slime", "owl".
+    pub mochi_species: String,
+    /// Drawn as 8-bit pixel art.
+    pub mochi_pixel: bool,
+    /// An imported Lottie/Rive mascot's id ("" = the drawn character).
+    pub mochi_custom: String,
     pub level: u32,
     pub xp: u32,
     pub memories: Vec<MemoryNode>,
@@ -143,6 +149,9 @@ impl Default for JarvisData {
             mochi_color: "#f4f4f5".into(),
             mochi_outfit: "santaHat".into(),
             mochi_finish: "solid".into(),
+            mochi_species: "mochi".into(),
+            mochi_pixel: false,
+            mochi_custom: String::new(),
             level: 1,
             xp: 35,
             memories: vec![

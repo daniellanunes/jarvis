@@ -25,6 +25,9 @@ import {
 import { Sound } from "../core/sound";
 import { State, type Settings } from "../core/state";
 import { BODY_FINISHES, BotEngine, hexToRGB, type BodyFinish } from "../mochi/engine";
+import { SPECIES, parseSpecies, speciesInfo, type Species } from "../mochi/species";
+import { createCustomMascot, forgetMascot, tickCustomMascots } from "../mochi/custom_mascot";
+import type { MascotMeta } from "../core/bridge";
 import type { Outfit } from "../mochi/wardrobe";
 import { CATEGORY_META, renderMemoryGraph } from "../dashboard/memory_graph";
 import { clear, h } from "../views/dom";
@@ -95,6 +98,17 @@ interface LiveMochi {
   size: number;
   /** A preview that keeps its own outfit (the season picker's cards). */
   ownOutfit?: Outfit;
+  /** A preview of another character / colour / style (the character picker). */
+  ownSpecies?: Species;
+  ownColor?: string;
+  ownPixel?: boolean;
+}
+
+/** How a preview differs from the user's mascot. */
+interface MochiLook {
+  species?: Species;
+  color?: string;
+  pixel?: boolean;
 }
 
 const liveMochis = new Map<HTMLCanvasElement, LiveMochi>();
@@ -105,7 +119,13 @@ function createDressedMochi(
   outfit: Outfit,
   state: "idle" | "working" | "thinking" = "idle",
   keepOutfit = false,
+  look: MochiLook = {},
 ): HTMLElement {
+  // An imported mascot replaces the drawn one (not in previews of a character
+  // or of an outfit, which are about the drawn one).
+  if (mochiCustom && !keepOutfit && !look.species && !look.color && look.pixel === undefined) {
+    return createCustomMascot(bodySize, mochiCustom, state);
+  }
   const slot = document.createElement("span");
   slot.style.width = `${bodySize}px`;
   slot.style.height = `${bodySize}px`;
@@ -125,12 +145,22 @@ function createDressedMochi(
 
   const engine = new BotEngine();
   engine.isMini = false;
-  engine.bodyColor = hexToRGB(colorHex || "#f4f4f5");
+  engine.bodyColor = hexToRGB(look.color || colorHex || "#f4f4f5");
   engine.bodyFinish = mochiFinish;
+  engine.species = look.species ?? mochiSpecies;
+  engine.pixel = look.pixel ?? mochiPixel;
   engine.setState(state, true);
   engine.setOutfit(outfit, false);
 
-  liveMochis.set(canvas, { canvas, engine, size: engineSize, ownOutfit: keepOutfit ? outfit : undefined });
+  liveMochis.set(canvas, {
+    canvas,
+    engine,
+    size: engineSize,
+    ownOutfit: keepOutfit ? outfit : undefined,
+    ownSpecies: look.species,
+    ownColor: look.color,
+    ownPixel: look.pixel,
+  });
   // A press on Mochi is felt: a quick squash (feedback, nothing more).
   slot.addEventListener("pointerdown", () => engine.squash());
   return slot;
@@ -189,12 +219,15 @@ function pruneDressedMochis() {
 }
 
 function tickDressedMochis(dt: number, colorHex: string, outfit: Outfit, state: "idle" | "working" | "thinking") {
+  tickCustomMascots(state);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const m of liveMochis.values()) {
     const ctx = m.canvas.getContext("2d");
     if (!ctx) continue;
-    m.engine.bodyColor = hexToRGB(colorHex || "#f4f4f5");
+    m.engine.bodyColor = hexToRGB(m.ownColor || colorHex || "#f4f4f5");
     m.engine.bodyFinish = mochiFinish;
+    m.engine.species = m.ownSpecies ?? mochiSpecies;
+    m.engine.pixel = m.ownPixel ?? mochiPixel;
     m.engine.setOutfit(m.ownOutfit ?? outfit, true);
     m.engine.setState(m.ownOutfit ? "idle" : state);
     m.engine.update(dt);
@@ -299,6 +332,12 @@ const FINISH_OPTIONS: { id: BodyFinish; label: string }[] = [
 
 /** The finish every dressed Mochi is painted with (from data.mochiFinish). */
 let mochiFinish: BodyFinish = "solid";
+/** The character and style every dressed mascot is drawn as (data.mochiSpecies / mochiPixel). */
+let mochiSpecies: Species = "mochi";
+let mochiPixel = false;
+/** Imported mascots, and the one in use (data.mochiCustom). */
+let customMascots: MascotMeta[] = [];
+let mochiCustom: MascotMeta | null = null;
 
 const ORGANIZE_TABS: Set<TabId> = new Set([
   "tasks",
@@ -477,6 +516,13 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   const loaded = await Bridge.jarvisDataLoad();
   if (loaded) data = { ...data, ...loaded };
+  // Imported mascots: known before the first frame, so the right one shows.
+  try {
+    customMascots = (await Bridge.mascotList()) ?? [];
+  } catch {
+    customMascots = [];
+  }
+  mochiCustom = (data.mochiCustom && customMascots.find((m) => m.id === data.mochiCustom)) || null;
   brainStatus = await Bridge.jarvisBrainStatus();
   accounts = brainStatus?.accounts ?? (await Bridge.jarvisListAccounts()) ?? [];
   void onEvent<AiAccount[]>("jarvis-accounts-updated", (updated) => {
@@ -3343,6 +3389,259 @@ export async function startJarvisNotch(root: HTMLElement) {
     );
   }
 
+  /** Ajustes → Mascote: which character, and the pixel-art style. */
+  function renderSpeciesPicker(): HTMLElement {
+    const userColor = (data.mochiColor || "#f4f4f5").toLowerCase();
+    const current = parseSpecies(data.mochiSpecies);
+    const pick = async (id: Species) => {
+      const prev = speciesInfo(current);
+      // A colour that was only the old character's default follows the new one.
+      if (userColor === "#f4f4f5" || userColor === prev.color.toLowerCase()) data.mochiColor = speciesInfo(id).color;
+      data.mochiSpecies = id;
+      data.mochiCustom = "";
+      await saveData();
+      render();
+    };
+    return h(
+      "div",
+      { class: "card mascot-species" },
+      h(
+        "div",
+        { class: "row between", style: "align-items:center;margin-bottom:8px" },
+        h("div", { class: "mascot-label", style: "margin:0", text: "Personagem" }),
+        h("button", {
+          class: `outfit-chip ${data.mochiPixel ? "on" : ""}`,
+          text: "Pixel-art (8-bit)",
+          title: "Desenha o personagem em pixels grandes, estilo jogo antigo",
+          onclick: async () => {
+            data.mochiPixel = !data.mochiPixel;
+            await saveData();
+            render();
+          },
+        }),
+      ),
+      h(
+        "div",
+        { class: "species-row" },
+        ...SPECIES.map((sp) => {
+          const on = !mochiCustom && current === sp.id;
+          const color = on ? userColor : sp.color;
+          return h(
+            "button",
+            { class: `species-card ${on ? "on" : ""}`, title: sp.desc, onclick: () => void pick(sp.id) },
+            h("div", { class: "species-pv" }, createDressedMochi(30, color, currentOutfit(), "idle", false, { species: sp.id, color })),
+            h("div", { class: "species-name", text: sp.name }),
+          );
+        }),
+        ...customMascots.map((m) => {
+          const on = mochiCustom?.id === m.id;
+          const deleting = confirmDeleteMascot === m.id;
+          return h(
+            "div",
+            { class: `species-card custom ${on ? "on" : ""}`, title: `${m.name} (${m.kind === "rive" ? "Rive" : "Lottie"})`, onclick: () => void pickCustom(m) },
+            h("div", { class: "species-pv" }, createCustomMascot(30, m, "idle")),
+            h("div", { class: "species-name", text: m.name }),
+            h("button", {
+              class: `species-del ${deleting ? "confirm" : ""}`,
+              title: deleting ? "Clique de novo para apagar" : "Apagar mascote importado",
+              text: deleting ? "Apagar?" : "×",
+              onclick: (e: Event) => {
+                e.stopPropagation();
+                void deleteCustom(m);
+              },
+            }),
+          );
+        }),
+        h(
+          "button",
+          {
+            class: `species-card add ${importOpen ? "on" : ""}`,
+            title: "Importar um personagem do LottieFiles ou do Rive",
+            onclick: () => {
+              importOpen = !importOpen;
+              render();
+            },
+          },
+          h("div", { class: "species-pv plus", text: "+" }),
+          h("div", { class: "species-name", text: "Importar" }),
+        ),
+      ),
+      importOpen ? renderMascotImport() : "",
+    );
+  }
+
+  // ── Imported mascots ───────────────────────────────────────────────────────
+  let importOpen = false;
+  let importKind: "lottie" | "rive" = "lottie";
+  let importName = "";
+  let importSm = "";
+  let importFiles: Record<string, File> = {};
+  let importMsg = "";
+  let importBusy = false;
+  let confirmDeleteMascot = "";
+
+  async function pickCustom(m: MascotMeta) {
+    data.mochiCustom = m.id;
+    mochiCustom = m;
+    await saveData();
+    render();
+  }
+
+  async function deleteCustom(m: MascotMeta) {
+    if (confirmDeleteMascot !== m.id) {
+      confirmDeleteMascot = m.id;
+      render();
+      window.setTimeout(() => {
+        if (confirmDeleteMascot === m.id) {
+          confirmDeleteMascot = "";
+          render();
+        }
+      }, 3000);
+      return;
+    }
+    confirmDeleteMascot = "";
+    try {
+      await Bridge.mascotDelete(m.id);
+      forgetMascot(m.id);
+      customMascots = customMascots.filter((x) => x.id !== m.id);
+      if (data.mochiCustom === m.id) {
+        data.mochiCustom = "";
+        mochiCustom = null;
+        await saveData();
+      }
+    } catch (e) {
+      showToast(String(e).replace(/^Error:\s*/, ""));
+    }
+    render();
+  }
+
+  const fileB64 = (f: File) =>
+    new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
+      r.onerror = () => reject(new Error("Não consegui ler o arquivo."));
+      r.readAsDataURL(f);
+    });
+
+  function renderMascotImport(): HTMLElement {
+    const fileField = (key: string, label: string, accept: string, required = false) => {
+      const input = h("input", { type: "file", accept, style: "display:none" }) as HTMLInputElement;
+      input.addEventListener("change", () => {
+        const f = input.files?.[0];
+        if (f) {
+          importFiles[key] = f;
+          if (!importName.trim()) importName = f.name.replace(/\.(json|riv)$/i, "").replace(/[_-]+/g, " ").slice(0, 40);
+        }
+        render();
+      });
+      const chosen = importFiles[key];
+      return h(
+        "label",
+        { class: `mascot-file ${chosen ? "chosen" : ""}` },
+        input,
+        h("span", { class: "mascot-file-label", text: `${label}${required ? " *" : ""}` }),
+        h("span", { class: "mascot-file-name", text: chosen ? chosen.name : "Escolher arquivo…" }),
+      );
+    };
+    const nameIn = h("input", { class: "input", placeholder: "Nome do mascote", value: importName, style: "flex:1;height:32px;min-width:140px" }) as HTMLInputElement;
+    nameIn.addEventListener("input", () => {
+      importName = nameIn.value;
+    });
+    const smIn = h("input", { class: "input", placeholder: "Máquina de estados (opcional)", value: importSm, style: "height:auto;min-height:32px" }) as HTMLInputElement;
+    smIn.addEventListener("input", () => {
+      importSm = smIn.value;
+    });
+
+    const save = async () => {
+      if (importBusy) return;
+      importMsg = "";
+      const files: { state: string; base64: string }[] = [];
+      try {
+        importBusy = true;
+        render();
+        if (importKind === "rive") {
+          if (!importFiles.rive) throw new Error("Escolha o arquivo .riv.");
+          files.push({ state: "rive", base64: await fileB64(importFiles.rive) });
+        } else {
+          if (!importFiles.idle) throw new Error('Escolha pelo menos a animação de "Parado".');
+          for (const st of ["idle", "working", "thinking"]) {
+            if (importFiles[st]) files.push({ state: st, base64: await fileB64(importFiles[st]) });
+          }
+        }
+        const meta = await Bridge.mascotSave(importName.trim() || "Mascote", importKind, files, importSm);
+        customMascots = [...customMascots, meta].sort((a, b) => a.name.localeCompare(b.name));
+        importOpen = false;
+        importFiles = {};
+        importName = "";
+        importSm = "";
+        await pickCustom(meta);
+        showToast(`Mascote "${meta.name}" importado.`);
+      } catch (e) {
+        importMsg = String(e).replace(/^Error:\s*/, "");
+      } finally {
+        importBusy = false;
+        render();
+      }
+    };
+
+    const kindBtn = (k: "lottie" | "rive", label: string) =>
+      h("button", {
+        class: importKind === k ? "on" : "",
+        text: label,
+        onclick: () => {
+          importKind = k;
+          importFiles = {};
+          render();
+        },
+      });
+
+    return h(
+      "div",
+      { class: "mascot-import" },
+      h("div", { class: "row", style: "gap:6px;flex-wrap:wrap;align-items:center" }, h("div", { class: "ag-seg" }, kindBtn("lottie", "Lottie (.json)"), kindBtn("rive", "Rive (.riv)")), nameIn),
+      importKind === "lottie"
+        ? h(
+            "div",
+            { class: "mascot-files" },
+            fileField("idle", "Parado", ".json,application/json", true),
+            fileField("working", "Ouvindo / trabalhando", ".json,application/json"),
+            fileField("thinking", "Pensando", ".json,application/json"),
+          )
+        : h("div", { class: "mascot-files" }, fileField("rive", "Arquivo Rive", ".riv", true), smIn),
+      h("div", {
+        class: "tt-hint",
+        style: "margin:0",
+        text:
+          importKind === "lottie"
+            ? 'Baixe animações em JSON (Lottie). Só "Parado" é obrigatória; sem as outras, ele usa a de parado em todos os estados.'
+            : "O Jarvis liga as entradas da máquina de estados chamadas idle, listening/working/talking e thinking (booleanas ou gatilhos). Sem elas, toca a animação padrão do arquivo.",
+      }),
+      h("div", {
+        class: "tt-hint",
+        style: "margin:0",
+        text: "Use só personagens cuja licença permite (veja a licença de cada arquivo). Roupas, cores e temas da época não se aplicam a mascotes importados.",
+      }),
+      h(
+        "div",
+        { class: "row", style: "gap:6px;align-items:center;flex-wrap:wrap" },
+        h("button", { class: "btn", text: importBusy ? "Importando…" : "Importar mascote", onclick: () => void save() }),
+        h("button", {
+          class: "btn btn-ghost",
+          text: "LottieFiles",
+          title: "Abrir mascotes grátis no LottieFiles",
+          onclick: () => void Bridge.jarvisOpenTarget("https://lottiefiles.com/free-animations/mascots"),
+        }),
+        h("button", {
+          class: "btn btn-ghost",
+          text: "Rive Marketplace",
+          title: "Abrir personagens no Rive",
+          onclick: () => void Bridge.jarvisOpenTarget("https://rive.app/marketplace/"),
+        }),
+        importMsg ? h("span", { class: "tt-row-meta", style: "color:#f87171", text: importMsg }) : "",
+      ),
+    );
+  }
+
   function renderSettings(main: HTMLElement) {
     const subNav = h(
       "div",
@@ -3398,6 +3697,7 @@ export async function startJarvisNotch(root: HTMLElement) {
 
       main.append(
         h("div", { class: "row between" }, h("div", { class: "page-title", text: "Ajustes" }), subNav), renderUpdateCard(),
+        renderSpeciesPicker(),
         h(
           "div",
           { class: "mascot-grid" },
@@ -4747,6 +5047,9 @@ export async function startJarvisNotch(root: HTMLElement) {
     lastFrame = now;
     const fin = data.mochiFinish as BodyFinish;
     mochiFinish = BODY_FINISHES.includes(fin) ? fin : "solid";
+    mochiSpecies = parseSpecies(data.mochiSpecies);
+    mochiPixel = Boolean(data.mochiPixel);
+    mochiCustom = (data.mochiCustom && customMascots.find((m) => m.id === data.mochiCustom)) || null;
     tickDressedMochis(dt, data.mochiColor || "#f4f4f5", currentOutfit(), currentBotState());
     requestAnimationFrame(animLoop);
   }

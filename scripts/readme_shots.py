@@ -126,6 +126,7 @@ def main() -> None:
         ("settings-voice-picker", "open=settings&scroll=Voz do Jarvis"),
         ("panel-glass", "open=home&widgets=1&theme=glass"),
         ("settings-folders", "open=settings&scroll=Editor de código dos projetos"),
+        ("settings-mascots", "open=settings&sub=Mascote&species=fox&color=fb923c"),
     ]
     imgs = {n: raw(q, 3800) for n, q in tabs}
     box = content_box(imgs["panel-home"], 24)

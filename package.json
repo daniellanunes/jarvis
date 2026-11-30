@@ -21,6 +21,8 @@
     "vite": "^6"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2"
+    "@rive-app/canvas": "2.50.0",
+    "@tauri-apps/api": "^2",
+    "lottie-web": "5.13.0"
   }
 }

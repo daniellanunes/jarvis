@@ -31,6 +31,7 @@ mod jarvis_store;
 mod jarvis_tools;
 mod local_chat;
 mod log;
+mod mascots;
 // Admin rights asked once (main.rs uses it before the app starts).
 pub mod elevation;
 mod media_sessions;
@@ -886,6 +887,10 @@ pub fn run() {
             trello::trello_add_card,
             trello::trello_set_done,
             trello::trello_archive,
+            mascots::mascot_list,
+            mascots::mascot_save,
+            mascots::mascot_file,
+            mascots::mascot_delete,
             weather::weather_now,
             jarvis_log,
             app_update::update_check,

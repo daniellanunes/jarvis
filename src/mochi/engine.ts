@@ -9,6 +9,10 @@ import { Sound } from "../core/sound";
 import type { BotEmoteName, BotStateName } from "../core/layout";
 import { PUMPKIN_BODY, drawOutfitBehind, drawOutfitFront, makeHead } from "./outfits";
 import type { Outfit } from "./wardrobe";
+import {
+  ROBOT_BOX, bodyAlpha, drawBehind, drawFace, drawOverBody, eyeGlow, eyeScale, floatOffset, outlinePoint, pixelate,
+  type Species, type SpeciesCtx,
+} from "./species";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -275,6 +279,11 @@ export class BotEngine {
   bodyColor: RGB | null = null;
   /** How a custom bodyColor is painted (the Jarvis notch's mascot settings). */
   bodyFinish: BodyFinish = "solid";
+  /** Which character (species.ts): Mochi, cat, fox, robot, ghost, slime, owl. */
+  species: Species = "mochi";
+  /** Drawn as 8-bit pixel art. */
+  pixel = false;
+  private pixelCanvas: HTMLCanvasElement | null = null;
 
   // Animated state (BotEngine `s`)
   yaw = 0; pitch = 0; roll = 0; tilt = 0; open = 1;
@@ -886,11 +895,75 @@ export class BotEngine {
    * `w`×`h` CSS pixels (the caller has already applied the DPR transform).
    */
   draw(x: CanvasRenderingContext2D, W: number, H: number) {
+    if (this.pixel && !this.isMini && typeof document !== "undefined") {
+      this.drawPixelated(x, W, H);
+      return;
+    }
+    this.drawScene(x, W, H);
+  }
+
+  /**
+   * Pixel art: the scene drawn small (about 40 pixels across), its edges and
+   * colours made hard, then scaled up without smoothing.
+   */
+  private drawPixelated(x: CanvasRenderingContext2D, W: number, H: number) {
+    const cells = 40;
+    const k = cells / W;
+    const w = Math.max(8, Math.round(W * k));
+    const hgt = Math.max(8, Math.round(H * k));
+    const c = (this.pixelCanvas ??= document.createElement("canvas"));
+    if (c.width !== w || c.height !== hgt) {
+      c.width = w;
+      c.height = hgt;
+    }
+    const px = c.getContext("2d", { willReadFrequently: true });
+    if (!px) return this.drawScene(x, W, H);
+    px.setTransform(1, 0, 0, 1, 0, 0);
+    px.clearRect(0, 0, w, hgt);
+    px.setTransform(k, 0, 0, k, 0, 0);
+    this.drawScene(px, W, H);
+    const img = px.getImageData(0, 0, w, hgt);
+    pixelate(img.data);
+    px.putImageData(img, 0, 0);
+    x.save();
+    x.imageSmoothingEnabled = false;
+    x.drawImage(c, 0, 0, w, hgt, 0, 0, W, H);
+    x.restore();
+  }
+
+  /** The character this engine draws (minis are always Mochi). */
+  private get sp(): Species {
+    return this.isMini ? "mochi" : this.species;
+  }
+
+  private speciesCtx(R: number, rx: number, ry: number): SpeciesCtx {
+    const eyeW = R * EYE_W * this.es * eyeScale(this.sp);
+    return {
+      R, rx, ry,
+      yaw: this.yaw,
+      t: now() - this.t0,
+      color: this.bodyColor ?? BASE_TOP,
+      stateColor: this.col,
+      busy: this.state !== "idle" && this.state !== "sleeping" && this.state !== "finished",
+      eyeW,
+      eyePos: (sd: number) => {
+        const eyeYaw = sd * EYE_SP + this.yaw;
+        let eyePitch = EYE_P + this.pitch + (this.rigidRoll ? 0 : this.roll);
+        eyePitch = (((eyePitch + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        return {
+          x: Math.sin(eyeYaw) * Math.cos(eyePitch) * rx,
+          y: -Math.sin(eyePitch) * ry + (this.morph > 0 ? ry * 0.14 * this.morph : 0),
+        };
+      },
+    };
+  }
+
+  private drawScene(x: CanvasRenderingContext2D, W: number, H: number) {
     const R = W * 0.3;
     const rx = R * 1.14;
     const ry = R * 0.88;
     const cx = W / 2 + this.ox * R;
-    const cy = H / 2 + this.particleOverhang / 2 + this.oy * R + R * 0.06;
+    const cy = H / 2 + this.particleOverhang / 2 + this.oy * R + R * 0.06 + floatOffset(this.sp, now() - this.t0) * R;
 
     // With an outfit on, a roll turns the whole character — hat included — as
     // one piece instead of rolling the eyes over the body (BotCanvasView, macOS).
@@ -911,10 +984,20 @@ export class BotEngine {
     const dressed = !this.isMini && this.outfit !== "none";
     const head = dressed ? makeHead(R, this.yaw, this.pitch, this.physDx, this.physDy) : null;
     const outfitState = { presence: this.outfitPresence, morph: this.morph };
+    const sp = this.sp;
+    const sctx = sp !== "mochi" ? this.speciesCtx(R, rx, ry) : null;
+    if (sctx) drawBehind(x, sp, sctx);
     if (head) drawOutfitBehind(x, this.outfit, head, outfitState);
 
     const body = this.bodyPath(rx, ry, R);
+    const alpha = sctx ? bodyAlpha(sp, sctx.busy) : 1;
+    if (alpha < 1) {
+      x.save();
+      x.globalAlpha *= alpha;
+    }
     this.drawBody(x, body, R, rx, ry);
+    if (alpha < 1) x.restore();
+    if (sctx) drawOverBody(x, body, sp, sctx);
 
     const blushVal = Math.max(this.blush, this.tint * 0.5) * (1 - this.morph);
     if (blushVal > 0.01) {
@@ -930,8 +1013,9 @@ export class BotEngine {
       x.restore();
     }
 
-    this.drawEyes(x, body, R, rx, ry);
+    this.drawEyes(x, body, R, rx, ry, sctx);
     if (this.morph > 0.05) this.drawMouth(x, body, R);
+    if (sctx) drawFace(x, sp, sctx);
 
     if (head) drawOutfitFront(x, this.outfit, head, outfitState);
 
@@ -952,12 +1036,26 @@ export class BotEngine {
     const tr = R * 0.42;
     const p = new Path2D();
     const m = this.morph;
+    const sp = this.sp;
+    const t = now() - this.t0;
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2;
       const ca = Math.cos(a);
       const sa = Math.sin(a);
-      const px0 = rx * (ca >= 0 ? Math.pow(ca, expN) : -Math.pow(-ca, expN));
-      const py0 = ry * (sa >= 0 ? Math.pow(sa, expN) : -Math.pow(-sa, expN));
+      let px0: number;
+      let py0: number;
+      if (sp === "mochi") {
+        px0 = rx * (ca >= 0 ? Math.pow(ca, expN) : -Math.pow(-ca, expN));
+        py0 = ry * (sa >= 0 ? Math.pow(sa, expN) : -Math.pow(-sa, expN));
+      } else if (sp === "robot") {
+        const b = rrPoint(ca, sa, rx * ROBOT_BOX.w, ry * ROBOT_BOX.h, R * ROBOT_BOX.r);
+        px0 = b.x;
+        py0 = b.y;
+      } else {
+        const o = outlinePoint(sp, ca, sa, rx, ry, R, t);
+        px0 = o.x;
+        py0 = o.y;
+      }
       let px = px0;
       let py = py0;
       if (m >= 0.005) {
@@ -1028,7 +1126,7 @@ export class BotEngine {
     x.restore();
   }
 
-  private drawEyes(x: CanvasRenderingContext2D, body: Path2D, R: number, rx: number, ry: number) {
+  private drawEyes(x: CanvasRenderingContext2D, body: Path2D, R: number, rx: number, ry: number, sctx: SpeciesCtx | null = null) {
     let shape: EyeShape = this.eyeOverride ?? this.cfg.eye;
     // Dancing: happy eyes in the calm states.
     if (this.isDancing && this.dancingLevel > 0.15 && !this.isMini && (this.state === "idle" || this.state === "finished")) {
@@ -1043,9 +1141,14 @@ export class BotEngine {
     x.clip(body);
     // A neon body is nearly black: its eyes glow in the neon colour instead.
     const neon = !this.isMini && this.bodyColor && this.bodyFinish === "neon";
-    const ink = neon ? rgba(mix3(this.bodyColor as RGB, WHITE, 0.35)) : this.isMini ? MINI_INK : INK;
+    const glow = sctx ? eyeGlow(this.sp, sctx) : null;
+    const ink = glow ? glow.ink : neon ? rgba(mix3(this.bodyColor as RGB, WHITE, 0.35)) : this.isMini ? MINI_INK : INK;
     x.fillStyle = ink;
     x.strokeStyle = ink;
+    if (glow) {
+      x.shadowColor = glow.glow;
+      x.shadowBlur = R * 0.18;
+    }
 
     for (const sd of [-1, 1]) {
       const eyeYaw = sd * EYE_SP + this.yaw;
@@ -1059,7 +1162,7 @@ export class BotEngine {
       const ey = -Math.sin(eyePitch) * ry + (this.morph > 0 ? ry * 0.14 * this.morph : 0);
       const fx = lerp(Math.max(0.18, Math.cos(eyeYaw)), 1, this.morph * 0.7);
       const fy = lerp(Math.max(0.18, cp), 1, this.morph * 0.7);
-      const eyeMult = this.isMini ? 1.9 : 1.0;
+      const eyeMult = this.isMini ? 1.9 : eyeScale(this.sp);
       const ew = R * EYE_W * this.es * eyeMult;
       const eh = R * EYE_H * this.es * eyeMult;
 

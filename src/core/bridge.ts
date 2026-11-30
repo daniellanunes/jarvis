@@ -328,6 +328,14 @@ export const Bridge = {
   trelloAddCard: (listId: string, name: string) => callOrThrow<void>("trello_add_card", { listId, name }),
   trelloSetDone: (cardId: string, done: boolean) => callOrThrow<void>("trello_set_done", { cardId, done }),
   trelloArchive: (cardId: string) => callOrThrow<void>("trello_archive", { cardId }),
+  // ── Imported mascots (Lottie / Rive) ─────────────────────────────────────
+  mascotList: () => callOrThrow<MascotMeta[]>("mascot_list"),
+  /** `files`: Lottie → one per state ("idle" required); Rive → one with state "rive". */
+  mascotSave: (name: string, kind: "lottie" | "rive", files: { state: string; base64: string }[], stateMachine?: string) =>
+    callOrThrow<MascotMeta>("mascot_save", { name, kind, files, stateMachine: stateMachine ?? null }),
+  /** A stored file as base64. */
+  mascotFile: (id: string, kind: string, state: string) => callOrThrow<string>("mascot_file", { id, kind, state }),
+  mascotDelete: (id: string) => callOrThrow<void>("mascot_delete", { id }),
   // ── Notch widgets ─────────────────────────────────────────────────────────
   /** Weather for the configured city, or for `city` when testing one. */
   weatherNow: (city?: string) => callOrThrow<WeatherNow>("weather_now", { city: city ?? null }),
@@ -604,6 +612,16 @@ export interface TrelloCard {
   url: string;
 }
 
+export interface MascotMeta {
+  id: string;
+  name: string;
+  kind: "lottie" | "rive";
+  /** Lottie: the states with their own animation. */
+  states: string[];
+  /** Rive: state machine to run ("" = the first). */
+  stateMachine: string;
+}
+
 export interface TrelloLabel {
   name: string;
   /** Trello color id: "green", "red_dark", "sky_light"… or "". */
@@ -758,6 +776,12 @@ export interface JarvisData {
   mochiOutfit?: string;
   /** "solid" | "gradient" | "metallic" | "neon". */
   mochiFinish?: string;
+  /** Character: "mochi" | "cat" | "fox" | "robot" | "ghost" | "slime" | "owl" (species.ts). */
+  mochiSpecies?: string;
+  /** Drawn as 8-bit pixel art. */
+  mochiPixel?: boolean;
+  /** An imported Lottie/Rive mascot's id ("" = the drawn character). */
+  mochiCustom?: string;
   level?: number;
   xp?: number;
   memories: MemoryNode[];

@@ -86,6 +86,31 @@ Em Ajustes → Notch → **Temas da época**, cada época tem a sua prévia (com
 
 O notch pode ficar **sempre visível** ou **escondido** (aparece ao passar o mouse no meio da borda de cima ou quando você fala com o Jarvis), no monitor principal, num monitor específico ou **nos dois** (segue o mouse).
 
+### O mascote
+
+Em Ajustes → **Mascote** → **Personagem**, escolha quem mora no notch:
+
+<img src="docs/images/settings-mascots.png" width="820" alt="Escolha do personagem do mascote">
+
+| Personagem | Como é |
+|---|---|
+| **Mochi** | O original, redondinho |
+| **Gato** | Orelhas, bigodes e cauda que balança |
+| **Raposa** | Cauda peluda com ponta branca, focinho branco |
+| **Robô** | Antena com luz que pisca enquanto ele pensa, olhos de tela |
+| **Fantasma** | Flutua e fica translúcido |
+| **Slime** | Gota gelatinosa, com bolhas subindo quando ele trabalha |
+| **Coruja** | Olhões, tufos e asas que batem quando ele está ocupado |
+
+Todos fazem o que o Mochi faz: reagem quando o Jarvis ouve, pensa e responde, fazem caretas, dançam com a música e usam as **roupas**, **cores**, **acabamentos** e os **temas da época**. Escolher um personagem no branco padrão já troca para a cor dele (raposa laranja, slime verde…); dá para mudar a cor depois.
+
+- **Pixel-art (8-bit)**: o botão no canto desenha qualquer personagem em pixels grandes, estilo jogo antigo.
+- **Importar** um personagem seu:
+  - **Lottie (.json)** — por exemplo do [LottieFiles](https://lottiefiles.com/free-animations/mascots): uma animação para **Parado** (obrigatória) e, se quiser, outras para **Ouvindo / trabalhando** e **Pensando**.
+  - **Rive (.riv)** — por exemplo do [Rive Marketplace](https://rive.app/marketplace/): o Jarvis liga as entradas da máquina de estados chamadas `idle`, `listening`/`working`/`talking` e `thinking` (booleanas ou gatilhos); sem elas, toca a animação padrão do arquivo.
+
+  Os arquivos ficam em `%LOCALAPPDATA%\OpenJarvis\mascots`. Mascotes importados não usam roupas, cores nem temas da época, e cada arquivo tem a sua licença — use só os que permitem. Para apagar um, passe o mouse no cartão dele → **×** → clique de novo.
+
 ### O painel
 
 Clique no notch para abrir o painel.
@@ -630,7 +655,7 @@ src/                        front-end (TypeScript, sem framework)
   jarvis/glass.css          visuais Cristal e Meia-noite (sobre o Grafite, notch_v2.css)
   jarvis/agenda_panel.ts    Agenda (Semana/Mês/Ano)
   jarvis/music_panel.ts     Spotify
-  mochi/                    o mascote (Canvas 2D), roupas e acabamentos
+  mochi/                    o mascote (Canvas 2D): personagens, roupas, acabamentos e mascotes importados (Lottie/Rive)
 src-tauri/src/              back-end (Rust)
   jarvis_brain.rs           IA: rotas, troca automática, function calling
   jarvis_tools.rs           ferramentas novas (Gmail, bom dia, arquivos, notas…)
