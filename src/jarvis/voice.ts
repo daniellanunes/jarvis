@@ -3,6 +3,7 @@
 //
 // Avoids webkitSpeechRecognition completely (which fails in Edge WebView2 and caused 350ms restart loops).
 
+import { forLog } from "../core/privacy";
 import { Bridge } from "../core/bridge";
 import { Sound } from "../core/sound";
 import { State } from "../core/state";
@@ -103,10 +104,10 @@ export class JarvisVoice {
       const m = matchWakeWord(raw, State.settings.jarvisWakeWord);
       const command = commandAfterWake(raw, m);
       if (!command || isNoise(command)) {
-        vlog(`nada entendido depois de "Jarvis"${raw ? `: "${raw.slice(0, 80)}"` : ""}`);
+        vlog(`nada entendido depois de "Jarvis"${raw ? `: "${forLog(raw.slice(0, 80))}"` : ""}`);
         return;
       }
-      vlog(`comando: "${command.slice(0, 120)}"`);
+      vlog(`comando: "${forLog(command.slice(0, 120))}"`);
       this.onCommand?.(command);
     });
   }
@@ -440,18 +441,18 @@ export class JarvisVoice {
       raw = (await this.transcribeWav(utt.full)) ?? raw;
     }
     if (!raw || isNoise(raw)) {
-      if (raw) vlog(`ignorado (ruído): "${raw.slice(0, 60)}"`);
+      if (raw) vlog(`ignorado (ruído): "${forLog(raw.slice(0, 60))}"`);
       return false;
     }
 
     const match = matchWakeWord(raw, State.settings.jarvisWakeWord);
     if (!match && !following) {
-      vlog(`sem "Jarvis": "${raw.slice(0, 80)}"`);
+      vlog(`sem "Jarvis": "${forLog(raw.slice(0, 80))}"`);
       return false;
     }
     const command = commandAfterWake(raw, match);
     if (command.length >= 2) {
-      vlog(`comando: "${command.slice(0, 120)}"`);
+      vlog(`comando: "${forLog(command.slice(0, 120))}"`);
       this.endListening();
       Sound.play("pop");
       this.onCommand?.(command);
@@ -486,10 +487,10 @@ export class JarvisVoice {
     const m = matchWakeWord(raw, State.settings.jarvisWakeWord);
     const command = commandAfterWake(raw, m);
     if (!command || isNoise(command)) {
-      vlog(`nada entendido depois de "Jarvis"${raw ? `: "${raw.slice(0, 80)}"` : ""}`);
+      vlog(`nada entendido depois de "Jarvis"${raw ? `: "${forLog(raw.slice(0, 80))}"` : ""}`);
       return;
     }
-    vlog(`comando: "${command.slice(0, 120)}"`);
+    vlog(`comando: "${forLog(command.slice(0, 120))}"`);
     Sound.play("pop");
     this.onCommand?.(command);
   }
@@ -657,10 +658,10 @@ export class JarvisVoice {
       this.setState("idle");
       this.syncWakeWord();
       if (text && !isNoise(text)) {
-        vlog(`comando (microfone): "${text.slice(0, 120)}"`);
+        vlog(`comando (microfone): "${forLog(text.slice(0, 120))}"`);
         this.onCommand?.(text);
       } else {
-        vlog(`nada entendido (microfone)${text ? `: "${text.slice(0, 60)}"` : ""}`);
+        vlog(`nada entendido (microfone)${text ? `: "${forLog(text.slice(0, 60))}"` : ""}`);
       }
     } catch (err) {
       vlog(`erro na transcrição (microfone): ${String(err).slice(0, 200)}`);

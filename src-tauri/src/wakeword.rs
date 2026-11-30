@@ -273,7 +273,7 @@ fn wanted() -> bool {
 
 /// The microphone chosen in Ajustes, by name ("" = Windows default for apps,
 /// "communications" = the default for calls).
-fn pick_device(host: &cpal::Host) -> Option<cpal::Device> {
+pub(crate) fn pick_device(host: &cpal::Host) -> Option<cpal::Device> {
     use cpal::traits::{DeviceTrait, HostTrait};
     let s = crate::settings::load();
     let wanted_name = if s.jarvis_mic_device == "communications" {

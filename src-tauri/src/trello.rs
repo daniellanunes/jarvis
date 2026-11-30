@@ -657,7 +657,7 @@ pub fn spawn(app: AppHandle) {
 }
 
 fn emit_or_hold(app: &AppHandle, quiet: &Option<&'static str>, title: &str, body: &str) {
-    crate::log::line(format!("trello: {title} ({body})"));
+    crate::log::line(format!("trello: {} ({})", crate::log::private(title), crate::log::private(body)));
     if let Some(why) = quiet {
         crate::dnd::hold_alert(&format!("{title}, {body}"), why);
         return;
@@ -666,7 +666,7 @@ fn emit_or_hold(app: &AppHandle, quiet: &Option<&'static str>, title: &str, body
 }
 
 fn say(app: &AppHandle, msg: &str) {
-    crate::log::line(format!("trello: {msg}"));
+    crate::log::line(format!("trello: {}", crate::log::private(msg)));
     let _ = app.emit_to(WINDOW_LABEL, "jarvis-say", msg.to_string());
 }
 

@@ -108,7 +108,7 @@ pub fn spawn(app: AppHandle) {
             }
 
             for a in alerts {
-                crate::log::line(format!("alert: {} ({})", a.title, a.body));
+                crate::log::line(format!("alert: {} ({})", crate::log::private(&a.title), crate::log::private(&a.body)));
                 // Full screen / OBS on air: told afterwards.
                 if let Some(why) = crate::dnd::quiet().await {
                     crate::dnd::hold_alert(&format!("{}, {}", a.title, a.body), why);

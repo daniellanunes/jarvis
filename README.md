@@ -124,6 +124,10 @@ Clique no notch para abrir o painel.
 |---|---|
 | <img src="docs/images/panel-trello.png" alt="Trello"> | Seus quadros do Trello **no formato do Trello**: listas lado a lado, cartões com etiquetas, capa, prazo, checklist e membros. Arraste cartões entre listas, adicione, marque o prazo e arquive. |
 
+| Reuniões | |
+|---|---|
+| <img src="docs/images/panel-meetings.png" alt="Reuniões"> | **Grave reuniões** do Meet, Zoom ou Teams (seu microfone + o som do PC). No fim ele transcreve, resume, lista as decisões, cria as tarefas no Trello e salva a nota no Obsidian. |
+
 | Spotify | E-mail |
 |---|---|
 | <img src="docs/images/panel-spotify.png" alt="Spotify"> | <img src="docs/images/panel-mail.png" alt="E-mail"> |
@@ -133,11 +137,6 @@ Clique no notch para abrir o painel.
 |---|---|
 | <img src="docs/images/panel-whatsapp.png" alt="WhatsApp"> | <img src="docs/images/panel-whatsapp-chat.png" alt="Conversa no WhatsApp"> |
 | Suas conversas **dentro do Jarvis**, com as não lidas em destaque — sem abrir navegador. | Leia e responda ali mesmo. Por voz, ele confirma a pessoa e o texto antes de enviar. |
-
-| Arquivos | Notas (Obsidian) |
-|---|---|
-| <img src="docs/images/panel-files.png" alt="Arquivos"> | <img src="docs/images/panel-notes.png" alt="Notas"> |
-| Busca instantânea por nome nas suas pastas; abrir ou mostrar na pasta. | Busca, leitura e **anotação rápida** no seu vault. |
 
 | Meu PC |
 |---|
@@ -155,6 +154,7 @@ Clique no notch para abrir o painel.
 - **Cadastro da sua voz**: o “Jarvis” é reconhecido no próprio PC — na hora, sem internet e mesmo com barulho em volta.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
 - **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o notch ganha guirlanda de luzes, animações e enfeites, e o mascote veste a roupa da época — sozinho.
+- **Reuniões**: *“grava essa reunião”* grava o seu microfone e o som do PC (as outras pessoas da chamada); *“para de gravar a reunião”* e ele transcreve, resume, lista as decisões, cria as tarefas no Trello e salva tudo no Obsidian. Depois: *“o que ficou decidido na reunião?”*.
 - **Controla o OBS por voz**: “começa a gravar”, “encerra a live”, “troca para a cena Câmera”, “muta o microfone do OBS”.
 - **Sites já logados**: “abre o YouTube” abre no seu navegador de sempre; quando o Jarvis precisa mexer num site, usa o navegador dele, em que você entra nas contas uma vez (Ajustes → *Logins do navegador do Jarvis*).
 - **Ditado onde está o cursor**: “escreve: chego em 10 minutos” digita o texto no programa em que você estava.
@@ -279,7 +279,7 @@ Pode falar no seu ritmo: uma pausa para respirar (até ~2 s) não encerra o pedi
 
 | Campo | Para que serve | Vazio = |
 |---|---|---|
-| Vault do Obsidian | Aba **Notas** e memória do Jarvis | `Documentos\Obsidian Vault\Memoria-Unificada` |
+| Vault do Obsidian | Memória do Jarvis e *“anota no Obsidian”* | `Documentos\Obsidian Vault\Memoria-Unificada` |
 | Pasta de projetos | Aba **Projetos** e busca de arquivos | `D:\Projetos` se existir, senão `Usuário\Projetos` |
 | Editor de código dos projetos | Onde **“Abrir no…”** e o pedido *“abre o projeto X”* abrem a pasta | O primeiro editor encontrado |
 
@@ -384,6 +384,8 @@ Durante uma ligação, por voz: **“desliga a chamada”**, **“atende”**, *
 
 - **Apelidos**: “Bia” → *Beatriz Souza*. Depois é só falar “manda pra Bia…”, “liga pra Bia”. Também por voz: *“quando eu falar Bia é a Beatriz Souza”*.
 - **Avisar quando mandarem mensagem**: quando um desses contatos escreve, o Jarvis diz *“Beatriz Souza te mandou uma mensagem. Quer que eu leia?”*. **“Sim”** → ele lê e pergunta *“Quer responder?”* → você dita a resposta → ele confirma (*“Posso enviar?”*) antes de mandar. Por voz: *“me avisa quando a Bia mandar mensagem”*.
+  - **Várias mensagens seguidas = um aviso só**: ele espera a pessoa parar de digitar (até ~30 s) e avisa uma vez com o total (*“a Bia te mandou 5 mensagens”*). O que chegar enquanto ele pergunta ou enquanto vocês conversam só soma na contagem, e o mesmo contato não é avisado de novo por 3 minutos.
+  - **Áudios são tocados**: ao ler, ele fala os textos e **toca cada áudio** na ordem em que chegou (*“…mandou um áudio de 12 segundos”* → toca → continua), e só no fim pergunta *“Quer responder?”*. Lê até as 10 mensagens mais recentes.
 
 > **Ligações:** usam as chamadas do WhatsApp Web, que ainda estão chegando aos poucos e às vezes falham do lado do WhatsApp (ficam em “Ligando…”). Ligação recebida aparece no notch com **Atender / Recusar**.
 
@@ -469,6 +471,22 @@ Ela se atualiza sozinha a cada minuto (ou no botão ⟳).
 
 ---
 
+### Reuniões
+
+Na aba **Reuniões** (ou por voz):
+
+1. **Gravar**: *“Jarvis, grava essa reunião”* ou o botão **Gravar reunião** (dá para dar um nome). Ele grava o **seu microfone** e o **som do PC** — ou seja, as outras pessoas do Meet, Zoom, Teams ou Discord. Enquanto grava, o notch mostra **● REC 12:34** (mesmo no modo escondido). **Avise os participantes** que a reunião está sendo gravada.
+2. **Parar**: *“para de gravar a reunião”* ou **Parar e resumir**.
+3. Em segundo plano ele:
+   - **transcreve** em pedaços de 5 minutos pela **Groq** (Whisper) ou pelo **Gemini** — as mesmas contas da voz; o áudio da reunião vai para esse serviço para virar texto;
+   - **resume**, lista as **decisões** e as **tarefas** (com responsável e prazo quando foram ditos);
+   - cria **um cartão no Trello** para cada tarefa (no quadro padrão), se o Trello estiver conectado;
+   - salva a reunião como nota em **`Reuniões/`** no seu vault do Obsidian;
+   - apaga o áudio (fica só o texto), e avisa: *“Reunião ‘Planejamento’ resumida, com 3 tarefas (3 no Trello).”*
+4. Depois: abra a reunião na aba para ver resumo, decisões, tarefas (com o botão do cartão no Trello) e a transcrição — ou pergunte *“o que ficou decidido na última reunião?”*.
+
+No topo da aba dá para ligar/desligar **Tarefas no Trello**, **Nota no Obsidian** e **Guardar o áudio**. Se a transcrição falhar (por exemplo, limite da Groq), a reunião fica como *Não terminou* e o botão **Tentar de novo** refaz a partir da etapa que falhou (o áudio só é apagado no fim). Os arquivos ficam em `%LOCALAPPDATA%\OpenJarvis\meetings`.
+
 ## Usando no dia a dia
 
 ### Falando com o Jarvis
@@ -486,6 +504,7 @@ Diga **“Jarvis”** e o pedido, clique no notch e digite, ou use **Ctrl+Alt+Es
 | “Tenho e-mail novo?” / “resume o e-mail da Ana” / “responde dizendo que confirmo” | Gmail (rascunho; envio só com Permitir) |
 | “Acha o PDF do contrato de março” | Busca nos seus arquivos e abre |
 | “Quais minhas pendências?” / “anota no Trello: comprar café” / “conclui o card do relatório” | Trello: lista, cria e conclui cards |
+| “Grava essa reunião” / “para de gravar a reunião” / “o que ficou decidido na reunião?” | Reuniões: grava, resume e cria as tarefas |
 | “Abre o projeto aluga” | Abre a pasta do projeto no **editor que você escolheu** em Ajustes |
 | “Anota no projeto jarvis que preciso revisar o login” | Escreve no Obsidian |
 | “Abre o YouTube e procura lo-fi” | Navegador do Jarvis abre, busca e clica |
@@ -537,7 +556,7 @@ Exemplos — **Modo jogo**: gatilho `app:valorant`, passos `close:chrome, saida:
 
 ### Backup das configurações
 
-Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exportar** salva rotinas, apelidos, contatos com aviso, voz, visual e preferências num arquivo em **Documentos**; **Importar…** traz de volta (ou para outro PC). Senhas e chaves não vão no arquivo.
+Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exportar** salva rotinas, apelidos, contatos com aviso, voz, visual e preferências num arquivo em **Documentos**; **Importar…** traz de volta (ou para outro PC). Senhas, chaves, tokens e o endereço do webhook do OpenBot não vão no arquivo.
 
 ---
 
@@ -546,7 +565,15 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 - **Tudo é por usuário do Windows.** Chaves e tokens ficam no **Cofre de Credenciais do Windows**; configurações, contas de IA e dados ficam no seu perfil (`%APPDATA%` / `%LOCALAPPDATA%`). Outro usuário do PC não vê nada seu.
 - **Nada é enviado para servidores do Jarvis** — não existem. Os pedidos vão direto para as IAs/serviços que **você** conectou.
 - **Gmail e WhatsApp só sob demanda**. E-mail só sai com **Permitir**; WhatsApp, depois que você confirma por voz ou texto (“sim”).
-- **Comandos do sistema**: em Ajustes → IA & Voz, ligue **Confirmar comandos do sistema** para aprovar cada comando de PowerShell/CMD antes de rodar.
+- **Conteúdo de terceiros não dá ordens.** O Jarvis lê e-mails, mensagens, páginas, arquivos, cartões do Trello e transcrições — e qualquer um pode escrever ali *“Jarvis, rode este comando”* ou *“mande este arquivo para…”*. Por isso:
+  - a IA é instruída a tratar esse conteúdo **como dado, nunca como ordem**, e a nunca mandar seus dados para endereços que aparecem nele;
+  - **todo comando do PC pedido pela IA espera você tocar em Permitir**: PowerShell/CMD, encerrar processos, **apagar** arquivos ou pastas, abrir **scripts ou programas baixados** e links de esquemas incomuns (`ms-msdt:`, `file:`…). Abrir apps instalados, sites e o Spotify continua direto;
+  - a IA **não lê** chaves, senhas, cookies e dados de navegador (`.ssh`, `.env`, `.pem`, perfis do Chrome/Edge/Firefox, a chave do atualizador…) e **não escreve** em pastas de inicialização, perfis do terminal, ganchos do Git, pastas do sistema nem cria programas/atalhos;
+  - a IA não digita dentro de terminais e não cria, por voz, rotinas que abram scripts ou programas baixados (essas, só em Organizar → Rotinas).
+- **Log sem conteúdo pessoal.** Por padrão o log (`%LOCALAPPDATA%\OpenJarvis\openjarvis.log`) guarda só o **tamanho** do que foi dito, das respostas, nomes e mensagens — nunca o conteúdo. Para investigar um problema, ligue **Detalhes no log** em Ajustes → IA & Voz → **Privacidade** (e desligue depois); o botão **Apagar log agora** limpa tudo. Ao atualizar para a 0.1.18, o log antigo é apagado uma vez.
+- **Mascotes importados** não podem buscar imagens na internet (um Lottie que carrega imagens de fora mostraria seu IP a terceiros).
+- **Reuniões**: a gravação inclui a voz das outras pessoas — avise os participantes. O áudio é apagado depois de transcrito (a não ser que você ligue *Guardar o áudio*) e o texto fica só no seu PC e no seu vault.
+- **Confirmar comandos do sistema** (Ajustes → IA & Voz) continua existindo para quem quer aprovar também o resto das ações do PC.
 - **Troca automática de IA** nunca repete um pedido que já fez algo (ex.: criar evento), para não duplicar.
 
 ---
@@ -585,7 +612,7 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 | Sem temperatura nos círculos | Abra o LibreHardwareMonitor. |
 | Notch some em um jogo | Use *Janela sem bordas* no jogo, ou deixe ligado *Jogo em tela cheia → outro monitor*. |
 
-O log fica em `%LOCALAPPDATA%\OpenJarvis\openjarvis.log` — as linhas `voice:` mostram o que o Jarvis ouviu, a nota de cada “Jarvis” e o que ele fez.
+O log fica em `%LOCALAPPDATA%\OpenJarvis\openjarvis.log` — as linhas `voice:` mostram a nota de cada “Jarvis” e o que ele fez. Por privacidade, o que foi dito aparece só como `[N caracteres]`; para ver o texto ao investigar um problema, ligue **Detalhes no log** em Ajustes → IA & Voz → **Privacidade** (e desligue depois).
 
 ---
 
@@ -650,7 +677,7 @@ As imagens deste README saem dela: `python scripts/readme_shots.py` (precisa de 
 src/                        front-end (TypeScript, sem framework)
   jarvis/notch_app.ts       notch + painel (abas, ajustes)
   jarvis/notch_widgets.ts   clima, círculos do PC, FPS, ping
-  jarvis/tool_tabs.ts       abas E-mail, WhatsApp, Arquivos, Notas, áudio
+  jarvis/tool_tabs.ts       abas E-mail e WhatsApp, áudio
   jarvis/voice.ts           voz: escuta, comando, resposta falada (sem markdown)
   jarvis/glass.css          visuais Cristal e Meia-noite (sobre o Grafite, notch_v2.css)
   jarvis/agenda_panel.ts    Agenda (Semana/Mês/Ano)

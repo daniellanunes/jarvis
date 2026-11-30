@@ -218,6 +218,14 @@ export interface Settings {
   jarvisTrelloDefaultBoard?: string;
   /** Speak a morning summary of Trello pending cards. */
   jarvisTrelloSummary?: boolean;
+  /** Meetings: tasks become Trello cards. */
+  jarvisMeetingTrello?: boolean;
+  /** Meetings: saved as a note in the Obsidian vault. */
+  jarvisMeetingObsidian?: boolean;
+  /** Meetings: keep the audio after transcribing. */
+  jarvisMeetingKeepAudio?: boolean;
+  /** Write what is said, answers and names into the log (off: only sizes). */
+  jarvisLogContent?: boolean;
   /** "local": the enrolled "Jarvis" spotted on the PC; "cloud": transcribed sentences. */
   jarvisWakeEngine?: "local" | "cloud";
   /** Local wake word: 0.35 (easier) – 0.7 (stricter). */
@@ -286,6 +294,10 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisTrelloWatch: [],
   jarvisTrelloDefaultBoard: "",
   jarvisTrelloSummary: true,
+  jarvisMeetingTrello: true,
+  jarvisMeetingObsidian: true,
+  jarvisMeetingKeepAudio: false,
+  jarvisLogContent: false,
   jarvisWakeEngine: "local",
   jarvisWakeThreshold: 0.45,
 };

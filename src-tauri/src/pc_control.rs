@@ -569,6 +569,10 @@ pub fn click(app: &str, target: &str) -> Result<String, String> {
 
 /// Types text and/or presses keys in a program (optionally in a named field).
 pub fn type_into(app: &str, text: &str, keys: &str, field: &str) -> Result<String, String> {
+    // Typed into a terminal, text would run as commands without Permitir.
+    if crate::pc_guard::type_blocked(app) {
+        return Err("Por segurança, o Jarvis não digita em terminais (PowerShell, cmd…). Para rodar um comando, peça e confirme em Permitir.".into());
+    }
     #[cfg(windows)]
     {
         if text.is_empty() && keys.trim().is_empty() {
@@ -769,6 +773,9 @@ fn protected(path: &Path) -> bool {
 /// A text file's content (the start, for big ones).
 pub fn read_file(path: &str) -> Result<String, String> {
     let p = expand(path);
+    if let Some(why) = crate::pc_guard::read_blocked(&p.to_string_lossy()) {
+        return Err(why.into());
+    }
     let bytes = std::fs::read(&p).map_err(|e| format!("Não consegui ler {}: {e}", p.display()))?;
     if bytes.iter().take(8000).any(|b| *b == 0) {
         return Err(format!("{} não é um arquivo de texto (Word, PDF, imagem…). Abra com file_open e use app_read para ver o que aparece na janela.", p.display()));
@@ -796,6 +803,9 @@ fn backup(p: &Path) -> Result<Option<PathBuf>, String> {
 /// "replace" (find → replace). The old version is kept in backups first.
 pub fn write_file(path: &str, mode: &str, content: &str, find: &str, replace: &str) -> Result<String, String> {
     let p = expand(path);
+    if let Some(why) = crate::pc_guard::write_blocked(&p.to_string_lossy()) {
+        return Err(why.into());
+    }
     if p.as_os_str().is_empty() || !p.is_absolute() {
         return Err("Preciso do caminho completo do arquivo (use file_search).".into());
     }

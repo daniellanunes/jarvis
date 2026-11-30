@@ -35,6 +35,24 @@ let player = {
 
 const now = Math.floor(Date.now() / 1000);
 
+// Fictional meetings for the Reuniões tab.
+const meetingsDemo = [
+  {
+    id: "m-1", title: "Planejamento do app Aluga", started: now - 3600 * 3, ended: now - 3600 * 2, durationSecs: 2580, status: "done", progress: "", error: "", pieces: 9,
+    summary: "O time revisou o andamento do app Aluga. O login com Google está quase pronto e a API de reservas precisa de mais testes. Ficou decidido lançar a versão beta na próxima sexta para um grupo pequeno de clientes.",
+    decisions: ["Lançar a beta na sexta para 20 clientes", "Pagamento com Pix fica para a versão 1.1"],
+    tasks: [
+      { text: "Terminar a tela de login com Google", owner: "Bia", due: "2026-12-02", cardUrl: "https://trello.com/c/x" },
+      { text: "Escrever os testes da API de reservas", owner: "Carlos", due: "2026-12-03", cardUrl: "https://trello.com/c/y" },
+      { text: "Separar a lista de clientes da beta", owner: "", due: "", cardUrl: "" },
+    ],
+    transcript: "[00:00] Bom dia, pessoal. Vamos começar pelo login.\n\n[00:05] A tela do Google está quase pronta, falta o tratamento de erro.",
+    note: "Reuniões/2026-11-30 Planejamento do app Aluga.md", sources: "microfone + som do PC",
+  },
+  { id: "m-2", title: "Reunião de 30/11 16:10", started: now - 1200, ended: now - 300, durationSecs: 900, status: "transcribing", progress: "Transcrevendo 2 de 3…", error: "", pieces: 3, summary: "", decisions: [], tasks: [], transcript: "", note: "", sources: "microfone + som do PC" },
+  { id: "m-3", title: "Alinhamento com o cliente", started: now - 86400 * 2, ended: now - 86400 * 2 + 1500, durationSecs: 1500, status: "error", progress: "transcribing", error: "Groq Whisper (429): limite de uso atingido.", pieces: 5, summary: "", decisions: [], tasks: [], transcript: "", note: "", sources: "só o microfone" },
+];
+
 // A tiny Lottie (a ball that bounces) standing in for an imported mascot.
 function demoLottie(color: number[], speed: number) {
   const pos = (t: number, y: number) => ({ t, s: [100, y, 0], i: { x: [0.5], y: [1] }, o: { x: [0.5], y: [0] } });
@@ -120,6 +138,13 @@ const answers: Record<string, (args: any) => unknown> = {
     { key: "at:0,0|DELL U2722D|1920x1080", label: "DELL U2722D — 1920×1080 at 0,0" },
     { key: "at:1920,0|LG 24MK|1920x1080", label: "LG 24MK — 1920×1080 at 1920,0" },
   ],
+  meeting_recording: () => (params.has("rec") ? { id: "r1", title: "Daily do time", elapsedSecs: 754 } : null),
+  meeting_list: () => meetingsDemo,
+  meeting_start: (a: any) => ({ id: "r2", title: a?.title || "Reunião de agora", started: now, status: "recording" }),
+  meeting_stop: () => ({ ...meetingsDemo[0], status: "transcribing" }),
+  meeting_retry: () => undefined,
+  meeting_delete: () => undefined,
+  meeting_open_note: () => "",
   mascot_list: () => mascots.map((m) => m.meta),
   mascot_save: (a: any) => {
     const meta = { id: `m${mascots.length + 1}`, name: a.name, kind: a.kind, states: a.files.map((f: any) => f.state).filter((x: string) => x !== "rive"), stateMachine: a.stateMachine ?? "" };

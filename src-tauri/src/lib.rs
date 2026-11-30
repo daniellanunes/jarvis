@@ -32,6 +32,7 @@ mod jarvis_tools;
 mod local_chat;
 mod log;
 mod mascots;
+mod meetings;
 // Admin rights asked once (main.rs uses it before the app starts).
 pub mod elevation;
 mod media_sessions;
@@ -41,6 +42,7 @@ mod notes;
 mod obs;
 mod openai_compat;
 mod pc_control;
+mod pc_guard;
 mod pc_monitor;
 mod pipe;
 mod platform;
@@ -556,6 +558,16 @@ fn jarvis_log(line: String) {
     log::line(clean);
 }
 
+/// Ajustes → Privacidade → "Apagar log agora".
+#[tauri::command]
+fn jarvis_log_clear() -> Result<(), String> {
+    let path = settings::local_dir().join("openjarvis.log");
+    if path.exists() {
+        std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Copies a dropped file into the inbox and reports its name back.
 #[tauri::command]
 fn ingest_file(path: String) -> Result<DroppedFile, String> {
@@ -891,8 +903,18 @@ pub fn run() {
             mascots::mascot_save,
             mascots::mascot_file,
             mascots::mascot_delete,
+            whatsapp::whatsapp_take_read_plan,
+            whatsapp::whatsapp_play_wait,
+            meetings::meeting_start,
+            meetings::meeting_stop,
+            meetings::meeting_recording,
+            meetings::meeting_list,
+            meetings::meeting_retry,
+            meetings::meeting_delete,
+            meetings::meeting_open_note,
             weather::weather_now,
             jarvis_log,
+            jarvis_log_clear,
             app_update::update_check,
             app_update::update_install,
             wakeword::wakeword_status,
@@ -1006,6 +1028,8 @@ pub fn run() {
             routines::spawn(handle.clone());
             alerts::spawn(handle.clone());
             trello::spawn(handle.clone());
+            meetings::init(&handle);
+            log::purge_old_content();
             dnd::spawn(handle.clone());
             wakeword::spawn(handle.clone());
             whatsapp::init(&handle);

@@ -183,7 +183,7 @@ pub async fn run_spoken(app: &AppHandle, name: &str) -> String {
         .zip(&lines)
         .filter(|(_, l)| l.starts_with("Erro"))
         .map(|(t, l)| {
-            crate::log::line(format!("rotina {}: {t} → {l}", rt.name));
+            crate::log::line(format!("rotina {}: {} → {}", rt.name, crate::log::private(&t.to_string()), l));
             parse_step(t).1
         })
         .collect();

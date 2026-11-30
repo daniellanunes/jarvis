@@ -66,6 +66,19 @@ pub fn slug(name: &str) -> String {
     if s.is_empty() { "mascote".into() } else { s }
 }
 
+/// Whether a Lottie loads images from outside the file (an http(s) address
+/// or a path), instead of carrying them inside as data: URLs.
+pub fn lottie_fetches_outside(v: &serde_json::Value) -> bool {
+    v["assets"].as_array().is_some_and(|assets| {
+        assets.iter().any(|a| {
+            let p = a["p"].as_str().unwrap_or("");
+            let u = a["u"].as_str().unwrap_or("");
+            // Image assets have "p"; precomps have "layers" and no file.
+            !p.is_empty() && !p.starts_with("data:") || u.starts_with("http") || u.starts_with("//")
+        })
+    })
+}
+
 /// The file a state is stored in.
 fn file_for(kind: &str, state: &str) -> Option<String> {
     match kind {
@@ -114,6 +127,9 @@ pub fn mascot_save(name: String, kind: String, files: Vec<MascotFileIn>, state_m
             let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| "Esse arquivo não é um JSON do Lottie.".to_string())?;
             if !v["layers"].is_array() {
                 return Err("Esse JSON não parece uma animação Lottie (sem \"layers\").".into());
+            }
+            if lottie_fetches_outside(&v) {
+                return Err("Essa animação busca imagens na internet (o que mostraria seu IP a terceiros). Baixe a versão com as imagens embutidas.".into());
             }
         } else if !bytes.starts_with(b"RIVE") {
             return Err("Esse arquivo não parece um .riv do Rive.".into());
@@ -183,6 +199,17 @@ mod tests {
         assert!(valid_id("meu-gato-1a2b3c"));
         assert!(!valid_id("../etc"));
         assert!(!valid_id("Maiúscula"));
+    }
+
+    #[test]
+    fn lottie_images_must_come_inside_the_file() {
+        let inside = serde_json::json!({ "assets": [{ "id": "i", "p": "data:image/png;base64,AAAA", "u": "" }, { "id": "c", "layers": [] }] });
+        assert!(!lottie_fetches_outside(&inside));
+        let outside = serde_json::json!({ "assets": [{ "id": "i", "p": "img.png", "u": "https://cdn.example.com/" }] });
+        assert!(lottie_fetches_outside(&outside));
+        let relative = serde_json::json!({ "assets": [{ "id": "i", "p": "img_0.png", "u": "images/" }] });
+        assert!(lottie_fetches_outside(&relative));
+        assert!(!lottie_fetches_outside(&serde_json::json!({ "layers": [] })));
     }
 
     #[test]

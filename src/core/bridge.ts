@@ -328,6 +328,19 @@ export const Bridge = {
   trelloAddCard: (listId: string, name: string) => callOrThrow<void>("trello_add_card", { listId, name }),
   trelloSetDone: (cardId: string, done: boolean) => callOrThrow<void>("trello_set_done", { cardId, done }),
   trelloArchive: (cardId: string) => callOrThrow<void>("trello_archive", { cardId }),
+  // ── Meetings ─────────────────────────────────────────────────────────────
+  meetingStart: (title: string | null) => callOrThrow<Meeting>("meeting_start", { title }),
+  meetingStop: () => callOrThrow<Meeting>("meeting_stop"),
+  meetingRecording: () => call<MeetingRecording | null>("meeting_recording"),
+  meetingList: () => callOrThrow<Meeting[]>("meeting_list"),
+  meetingRetry: (id: string) => callOrThrow<void>("meeting_retry", { id }),
+  meetingDelete: (id: string) => callOrThrow<void>("meeting_delete", { id }),
+  meetingOpenNote: (id: string) => callOrThrow<string>("meeting_open_note", { id }),
+  // ── WhatsApp: reading with voice notes ───────────────────────────────────
+  /** The reading just prepared with voice notes in it (null when there is none). */
+  whatsappTakeReadPlan: () => call<WaReadPlan | null>("whatsapp_take_read_plan"),
+  /** Plays a voice note and resolves when it is over. */
+  whatsappPlayWait: (chat: string, id: string, secs: number) => callOrThrow<void>("whatsapp_play_wait", { chat, id, secs }),
   // ── Imported mascots (Lottie / Rive) ─────────────────────────────────────
   mascotList: () => callOrThrow<MascotMeta[]>("mascot_list"),
   /** `files`: Lottie → one per state ("idle" required); Rive → one with state "rive". */
@@ -383,6 +396,8 @@ export const Bridge = {
     onEvent<{ downloaded: number; total: number; phase: "downloading" | "installing" }>("update-progress", fn),
   /** A line in the app log (voice diagnostics). */
   jarvisLog: (line: string) => call<void>("jarvis_log", { line }),
+  /** Deletes openjarvis.log. */
+  jarvisLogClear: () => callOrThrow<void>("jarvis_log_clear"),
   setVolume: (percent: number) => call<string>("jarvis_set_volume", { percent }),
   // ── Gmail: only when the user opens the E-mail tab or asks ───────────────
   gmailList: (query: string) => callOrThrow<MailItem[]>("gmail_list", { query }),
@@ -610,6 +625,46 @@ export interface TrelloCard {
   board: string;
   boardId: string;
   url: string;
+}
+
+export interface MeetingTask {
+  text: string;
+  owner: string;
+  /** "AAAA-MM-DD" or "". */
+  due: string;
+  cardUrl: string;
+}
+
+export interface Meeting {
+  id: string;
+  title: string;
+  /** Unix seconds. */
+  started: number;
+  ended: number;
+  durationSecs: number;
+  status: "recording" | "transcribing" | "summarizing" | "done" | "error";
+  progress: string;
+  error: string;
+  pieces: number;
+  transcript: string;
+  summary: string;
+  decisions: string[];
+  tasks: MeetingTask[];
+  note: string;
+  sources: string;
+}
+
+export interface MeetingRecording {
+  id: string;
+  title: string;
+  elapsedSecs: number;
+}
+
+export type WaReadStep = { kind: "say"; text: string } | { kind: "play"; id: string; secs: number };
+
+export interface WaReadPlan {
+  chat: string;
+  steps: WaReadStep[];
 }
 
 export interface MascotMeta {

@@ -48,14 +48,14 @@ pub fn hold_whatsapp(contact: &str, count: u32, why: &str) {
     } else {
         held.push(Held::Whatsapp(contact.to_string(), count.max(1)));
     }
-    crate::log::line(format!("não perturbe: mensagem de {contact} guardada para depois"));
+    crate::log::line(format!("não perturbe: mensagem de {} guardada para depois", crate::log::private(contact)));
 }
 
 /// A reminder, held for later.
 pub fn hold_alert(text: &str, why: &str) {
     note_why(why);
     HELD.lock().unwrap_or_else(|e| e.into_inner()).push(Held::Alert(text.to_string()));
-    crate::log::line(format!("não perturbe: lembrete guardado ({text})"));
+    crate::log::line(format!("não perturbe: lembrete guardado ({})", crate::log::private(text)));
 }
 
 /// What to say once it is over; and the single contact to offer reading, if any.
@@ -96,7 +96,7 @@ pub fn spawn(app: AppHandle) {
             let held = std::mem::take(&mut *HELD.lock().unwrap_or_else(|e| e.into_inner()));
             let why = WHY.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let (text, one) = summary(&held, if why.is_empty() { "estava ocupado" } else { &why });
-            crate::log::line(format!("não perturbe acabou: {text}"));
+            crate::log::line(format!("não perturbe acabou: {}", crate::log::private(&text)));
             match one {
                 Some((contact, n)) => {
                     crate::whatsapp::offer_reading(&contact, n);

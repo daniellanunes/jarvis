@@ -891,6 +891,8 @@ pub fn add_reminder_internal(title: &str, time: &str) {
 
 /// Settings that only make sense on this PC (folders, devices, programs).
 const NOT_EXPORTED: &[&str] = &[
+    // May carry a token in its address: never in a file that gets shared.
+    "jarvisOpenbotWebhookUrl",
     "jarvisObsidianVault",
     "jarvisProjectsDir",
     "jarvisMicDevice",

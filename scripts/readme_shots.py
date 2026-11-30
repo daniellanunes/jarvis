@@ -105,12 +105,11 @@ def main() -> None:
         ("panel-home", "open=home"),
         ("panel-agenda", "open=agenda"),
         ("panel-trello", "open=trello"),
+        ("panel-meetings", "open=meetings&rec=1"),
         ("panel-spotify", "open=music"),
         ("panel-mail", "open=mail"),
         ("panel-whatsapp", "open=whatsapp"),
         ("panel-whatsapp-chat", "open=whatsapp&wachat=Ana Souza&call=active&theme=glass"),
-        ("panel-files", "open=files&fq=contrato"),
-        ("panel-notes", "open=notes"),
         ("panel-pc", "open=pc&scroll=end"),
         ("panel-routines", "open=tasks&sub=Rotinas"),
         ("panel-contacts", "open=tasks&sub=Contatos"),
@@ -147,7 +146,7 @@ def main() -> None:
     sheet.save(OUT / "notch-themes.png", optimize=True)
     print("ok notch-themes")
 
-    tour = ["panel-home", "panel-agenda", "panel-spotify", "panel-mail", "panel-files", "panel-notes", "panel-whatsapp", "panel-pc"]
+    tour = ["panel-home", "panel-agenda", "panel-spotify", "panel-mail", "panel-whatsapp", "panel-pc"]
     gif("tour", [imgs[n].crop(box) for n in tour], 1600, 900)
 
 

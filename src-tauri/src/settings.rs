@@ -148,6 +148,14 @@ pub struct Settings {
     pub jarvis_trello_default_board: String,
     /// Speak a morning summary of the Trello pending cards once a day.
     pub jarvis_trello_summary: bool,
+    /// Meetings: the tasks found become Trello cards.
+    pub jarvis_meeting_trello: bool,
+    /// Meetings: written as a note in the Obsidian vault (Reuniões/).
+    pub jarvis_meeting_obsidian: bool,
+    /// Meetings: keep the audio after transcribing (deleted by default).
+    pub jarvis_meeting_keep_audio: bool,
+    /// Write what is said, names and messages into the log (off: only sizes).
+    pub jarvis_log_content: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -241,6 +249,10 @@ impl Default for Settings {
             jarvis_trello_watch: Vec::new(),
             jarvis_trello_default_board: String::new(),
             jarvis_trello_summary: true,
+            jarvis_meeting_trello: true,
+            jarvis_meeting_obsidian: true,
+            jarvis_meeting_keep_audio: false,
+            jarvis_log_content: false,
         }
     }
 }
@@ -256,10 +268,13 @@ fn settings_path() -> PathBuf {
 }
 
 pub fn load() -> Settings {
-    load_from(&settings_path())
+    let s = load_from(&settings_path());
+    crate::log::LOG_CONTENT.store(s.jarvis_log_content, std::sync::atomic::Ordering::Relaxed);
+    s
 }
 
 pub fn save(settings: &Settings) -> std::io::Result<()> {
+    crate::log::LOG_CONTENT.store(settings.jarvis_log_content, std::sync::atomic::Ordering::Relaxed);
     let dir = config_dir();
     crate::platform::ensure_private_dir(&dir)?;
     save_to(&settings_path(), settings)
@@ -556,7 +571,11 @@ mod tests {
   "jarvisBirthday": "07/08",
   "jarvisTrelloWatch": ["b1", "b2"],
   "jarvisTrelloDefaultBoard": "b1",
-  "jarvisTrelloSummary": false
+  "jarvisTrelloSummary": false,
+  "jarvisMeetingTrello": false,
+  "jarvisMeetingObsidian": false,
+  "jarvisMeetingKeepAudio": true,
+  "jarvisLogContent": true
 }"##;
 
     fn custom() -> Value {
@@ -999,6 +1018,10 @@ mod tests {
                 "jarvisTrelloWatch",
                 "jarvisTrelloDefaultBoard",
                 "jarvisTrelloSummary",
+                "jarvisMeetingTrello",
+                "jarvisMeetingObsidian",
+                "jarvisMeetingKeepAudio",
+                "jarvisLogContent",
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);

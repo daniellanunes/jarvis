@@ -1,3 +1,4 @@
+import { forLog } from "../core/privacy";
 import "./notch.css";
 import "./notch_v2.css";
 import "./notch_motion.css";
@@ -27,7 +28,7 @@ import { State, type Settings } from "../core/state";
 import { BODY_FINISHES, BotEngine, hexToRGB, type BodyFinish } from "../mochi/engine";
 import { SPECIES, parseSpecies, speciesInfo, type Species } from "../mochi/species";
 import { createCustomMascot, forgetMascot, tickCustomMascots } from "../mochi/custom_mascot";
-import type { MascotMeta } from "../core/bridge";
+import type { MascotMeta, WaReadPlan } from "../core/bridge";
 import type { Outfit } from "../mochi/wardrobe";
 import { CATEGORY_META, renderMemoryGraph } from "../dashboard/memory_graph";
 import { clear, h } from "../views/dom";
@@ -35,6 +36,8 @@ import { Voice, asksBack, listenCue } from "./voice";
 import { createMusicPanel } from "./music_panel";
 import { createAgendaPanel, eventSpan } from "./agenda_panel";
 import { createTrelloPanel } from "./trello_panel";
+import { clockOf, createMeetingsTab } from "./meetings_tab";
+import type { Meeting } from "../core/bridge";
 import { createNotchWidgets } from "./notch_widgets";
 import { createToolTabs } from "./tool_tabs";
 import type { MediaNow, PcMetrics, WaCall } from "../core/bridge";
@@ -51,14 +54,13 @@ type TabId =
   | "music"
   | "agenda"
   | "trello"
+  | "meetings"
   | "clipboard"
   | "routines"
   | "nicknames"
   | "pc"
   | "mail"
   | "whatsapp"
-  | "files"
-  | "notes"
   | "settings";
 
 type OrganizeSubTab = "tasks" | "reminders" | "timers" | "habits" | "routines" | "nicknames" | "clipboard";
@@ -276,6 +278,7 @@ const ICONS = {
   chevronUp: "M18 15l-6-6-6 6",
   calendar: "M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4",
   trello: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 7h3v9H7z M14 7h3v5h-3z",
+  meetings: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8",
 };
 
 const OUTFIT_GROUPS: { title: string; items: { id: Outfit; label: string }[] }[] = [
@@ -423,6 +426,14 @@ export async function startJarvisNotch(root: HTMLElement) {
       openTab("settings");
     },
   });
+  /** The meeting being recorded (meetings.rs), shown as REC in the notch. */
+  let meetingRec: { id: string; title: string; startedAt: number } | null = null;
+  const meetingsTab = createMeetingsTab({
+    rerender: () => render(),
+    saveSettings: (s) => saveSettings(s),
+    toast: (t) => showToast(t),
+    recording: () => meetingRec,
+  });
   async function refreshTodayEvents() {
     try {
       const evts = await agendaPanel.today();
@@ -493,6 +504,20 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   /** Jarvis asked a question out loud: listen for the answer, no "Jarvis" needed.
    *  Quiet for ~6 s and it gives up on its own. */
+  /** Speaks a WhatsApp reading and plays its voice notes in order. */
+  async function performReadPlan(plan: WaReadPlan) {
+    for (const step of plan.steps) {
+      if (step.kind === "say") {
+        await Voice.speak(step.text);
+      } else {
+        showToast("🔊 Tocando o áudio…", Math.max(4000, (step.secs + 2) * 1000));
+        await Bridge.whatsappPlayWait(plan.chat, step.id, step.secs).catch(async () => {
+          await Voice.speak("Não consegui tocar esse áudio.");
+        });
+      }
+    }
+  }
+
   function listenForAnswer() {
     window.setTimeout(() => {
       // Something else started meanwhile (a new command, a recording).
@@ -932,12 +957,16 @@ export async function startJarvisNotch(root: HTMLElement) {
       Sound.play("finish");
       // Asked by voice and he asks back: the answer is heard right after he speaks.
       const followUp = viaVoice && !pendingItems.length && asksBack(reply.text);
-      void Voice.speak(reply.text).then(() => {
+      // WhatsApp messages with voice notes: read out step by step, each note
+      // played where it came, "Quer responder?" at the end.
+      const plan = await Bridge.whatsappTakeReadPlan().catch(() => null);
+      const spoken = plan?.steps.length ? performReadPlan(plan) : Voice.speak(reply.text);
+      void spoken.then(() => {
         if (followUp) listenForAnswer();
       });
       answer = reply.text;
       void Bridge.jarvisLog(
-        `resposta (${reply.providerUsed})${reply.actions.length ? ` · ações: ${reply.actions.join(" | ")}` : " · sem ação"}: "${reply.text.slice(0, 120)}"`,
+        `resposta (${reply.providerUsed})${reply.actions.length ? ` · ações: ${forLog(reply.actions.join(" | "))}` : " · sem ação"}: "${forLog(reply.text.slice(0, 120))}"`,
       );
 
       if (pendingItems.length > 0 && !expanded) {
@@ -955,7 +984,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       if (fresh) data = { ...data, ...fresh };
     } catch (err) {
       const msg = String(err).replace(/^Error:\s*/, "");
-      void Bridge.jarvisLog(`erro no pedido "${q.slice(0, 80)}": ${msg.slice(0, 200)}`);
+      void Bridge.jarvisLog(`erro no pedido "${forLog(q.slice(0, 80))}": ${msg.slice(0, 200)}`);
       // The brain did not answer: the sidebar status says so until one does.
       aiError = msg;
       chatLog.push({ role: "assistant", content: msg, meta: "Erro" });
@@ -2865,6 +2894,55 @@ export async function startJarvisNotch(root: HTMLElement) {
   }
 
   /** Backup: routines, nicknames, watched contacts, voice and looks, in a file. */
+  /** Ajustes → IA & Voz → Privacidade: what the log may keep. */
+  function renderPrivacySettings(): HTMLElement {
+    const on = State.settings.jarvisLogContent ?? false;
+    const status = h("span", { class: "tt-row-meta" });
+    return h(
+      "div",
+      { class: "tt-card", style: "margin-bottom:8px" },
+      h("div", { class: "tt-card-title", text: "Privacidade" }),
+      h(
+        "div",
+        { class: "row", style: "gap:6px;flex-wrap:wrap;align-items:center" },
+        h("button", {
+          class: `outfit-chip ${on ? "on" : ""}`,
+          text: "Detalhes no log",
+          title: "Grava no log o que foi dito, as respostas e nomes — só para diagnosticar um problema",
+          onclick: async () => {
+            await saveSettings({ ...State.settings, jarvisLogContent: !on });
+            render();
+          },
+        }),
+        h("button", {
+          class: "btn btn-ghost btn-sm",
+          text: "Apagar log agora",
+          onclick: async () => {
+            try {
+              await Bridge.jarvisLogClear();
+              status.textContent = "Log apagado.";
+            } catch (e) {
+              status.textContent = String(e).replace(/^Error:\s*/, "");
+            }
+          },
+        }),
+        status,
+      ),
+      h("div", {
+        class: "tt-hint",
+        style: "margin:6px 0 0",
+        text: on
+          ? "Ligado: o log (no seu PC) guarda o que você diz, as respostas e nomes. Desligue quando terminar de investigar o problema."
+          : "Desligado (recomendado): o log guarda só o tamanho do que foi dito, nunca o conteúdo, os nomes ou as mensagens.",
+      }),
+      h("div", {
+        class: "tt-hint",
+        style: "margin:4px 0 0",
+        text: "Comandos do PC pedidos pela IA (PowerShell, apagar arquivos, abrir scripts ou programas baixados) sempre esperam você tocar em Permitir.",
+      }),
+    );
+  }
+
   function renderBackup(): HTMLElement {
     const status = h("div", { class: "tt-hint", style: "margin:6px 0 0" });
     const picker = h("input", { type: "file", accept: ".json,application/json", style: "display:none" }) as HTMLInputElement;
@@ -3175,7 +3253,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     return h(
       "div",
       {},
-      field("jarvisObsidianVault", "Vault do Obsidian", "Automático: Documentos\\Obsidian Vault\\Memoria-Unificada", "Pasta das suas notas (aba Notas e memória do Jarvis). Vazio = automático."),
+      field("jarvisObsidianVault", "Vault do Obsidian", "Automático: Documentos\\Obsidian Vault\\Memoria-Unificada", "Pasta das suas notas (memória do Jarvis e \"anota no Obsidian\"). Vazio = automático."),
       field("jarvisProjectsDir", "Pasta de projetos", "Automático: D:\\Projetos ou Usuário\\Projetos", "Onde o Jarvis procura seus projetos (aba Projetos e busca de arquivos)."),
       field("jarvisOpenbotWebhookUrl", "Webhook do OpenBot (opcional)", "https://…", "Para delegar tarefas e mandar WhatsApp pelo seu OpenBot."),
       secretField(),
@@ -4334,6 +4412,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       renderBrowserLogins(),
       renderFolderSettings(),
       sectionHead("Sobre"),
+      renderPrivacySettings(),
       renderBackup(),
       renderAboutUpdates(),
     );
@@ -4372,7 +4451,8 @@ export async function startJarvisNotch(root: HTMLElement) {
       const busy = isListening || isExecuting || isThinking || Boolean(toastReply) || Boolean(waCall);
 
       // Hidden mode, nothing going on: only the invisible wake strip remains.
-      if (notchHidden() && !revealed && !busy) {
+      // Recording a meeting: the notch stays in sight (REC), even when hidden.
+      if (notchHidden() && !revealed && !busy && !meetingRec) {
         const strip = h("div", { class: "wake-strip", title: "Abrir o Jarvis" });
         const reveal = () => {
           if (expanded || revealed) return;
@@ -4589,7 +4669,27 @@ export async function startJarvisNotch(root: HTMLElement) {
               })
             : "",
         ),
-        h("div", { class: "notch-pill-right" }, widgets.el, h("span", { class: "notch-clock", text: clock })),
+        h(
+          "div",
+          { class: "notch-pill-right" },
+          meetingRec
+            ? h(
+                "span",
+                {
+                  class: "rec-badge",
+                  title: `Gravando: ${meetingRec.title}`,
+                  onclick: (e: Event) => {
+                    e.stopPropagation();
+                    setExpanded(true, "meetings");
+                  },
+                },
+                h("span", { class: "rec-dot" }),
+                h("span", { class: "rec-time", "data-since": String(meetingRec.startedAt), text: `REC ${clockOf((Date.now() - meetingRec.startedAt) / 1000)}` }),
+              )
+            : "",
+          widgets.el,
+          h("span", { class: "notch-clock", text: clock }),
+        ),
       );
       if (animatePill) {
         pill.classList.add("appear");
@@ -4611,11 +4711,10 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "memory", label: "Projetos", icon: ICONS.projects, badge: projCount > 0 ? String(projCount) : undefined },
       { id: "agenda", label: "Agenda", icon: ICONS.calendar, badge: todayEvents.length ? String(todayEvents.length) : undefined },
       { id: "trello", label: "Trello", icon: ICONS.trello },
+      { id: "meetings", label: "Reuniões", icon: ICONS.meetings, badge: meetingRec ? "●" : undefined },
       { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
       { id: "mail", label: "E-mail", icon: ICONS.mail },
       { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
-      { id: "files", label: "Arquivos", icon: ICONS.fileSearch },
-      { id: "notes", label: "Notas", icon: ICONS.notes },
       {
         id: "tasks",
         label: "Organizar",
@@ -4723,6 +4822,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           main.append(agendaPanel.el);
           void agendaPanel.show();
           break;
+        case "meetings": meetingsTab.render(main); break;
         case "trello":
           main.classList.add("main-flush");
           main.append(trelloPanel.el);
@@ -4734,8 +4834,6 @@ export async function startJarvisNotch(root: HTMLElement) {
           break;
         case "mail": toolTabs.renderMail(main); break;
         case "whatsapp": toolTabs.renderWhatsApp(main); break;
-        case "files": toolTabs.renderFiles(main); break;
-        case "notes": toolTabs.renderNotes(main); break;
         case "settings": renderSettings(main); break;
       }
     }
@@ -4824,7 +4922,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     if (sending) {
       // Still answering the previous one: run this one right after, not never.
       queuedVoice = { text, screen };
-      void Bridge.jarvisLog(`voice: na fila (Jarvis ocupado): "${text.slice(0, 80)}"`);
+      void Bridge.jarvisLog(`voice: na fila (Jarvis ocupado): "${forLog(text.slice(0, 80))}"`);
       return;
     }
     void askJarvis(text, screen, !expanded, true);
@@ -4890,6 +4988,23 @@ export async function startJarvisNotch(root: HTMLElement) {
     Sound.play("question");
     showToast(`🔔 ${a.title} — ${a.body}`, 25000);
     void Voice.speak(`Lembrete: ${a.title}, ${a.body}.`);
+  });
+
+  // Meetings: recording (REC in the notch), progress and the end.
+  const meetingStatus = (m: Meeting) => {
+    if (m.status === "recording") meetingRec = { id: m.id, title: m.title, startedAt: m.started * 1000 };
+    else if (meetingRec?.id === m.id) meetingRec = null;
+  };
+  await onEvent<Meeting>("meeting-update", (m) => {
+    meetingStatus(m);
+    meetingsTab.onUpdate(m);
+    render();
+  });
+  void Bridge.meetingRecording().then((r) => {
+    if (r) {
+      meetingRec = { id: r.id, title: r.title, startedAt: Date.now() - r.elapsedSecs * 1000 };
+      render();
+    }
   });
 
   // Routines started by their trigger, and their "say:" steps.
@@ -5068,6 +5183,11 @@ export async function startJarvisNotch(root: HTMLElement) {
         }
       }
     }
+    // The REC time, in the notch and on the Reuniões tab.
+    root.querySelectorAll<HTMLElement>(".rec-time[data-since]").forEach((el) => {
+      const t = clockOf((Date.now() - Number(el.dataset.since)) / 1000);
+      el.textContent = el.classList.contains("meet-rec-time") ? t : `REC ${t}`;
+    });
     if (!expanded) {
       const clockEl = root.querySelector(".notch-clock");
       if (clockEl) {

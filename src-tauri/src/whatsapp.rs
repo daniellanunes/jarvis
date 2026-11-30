@@ -990,7 +990,7 @@ pub async fn call(chat: &str, video: bool) -> Result<String, String> {
         found
     };
     if found.get("x").is_none() {
-        crate::log::line(format!("whatsapp: sem botão de chamada; cabeçalho: {}", found["labels"]));
+        crate::log::line(format!("whatsapp: sem botão de chamada; cabeçalho: {}", crate::log::private(&found["labels"].to_string())));
         return Err("O WhatsApp Web desta conta não mostrou o botão de ligar nessa conversa (as chamadas no navegador ainda estão chegando aos poucos). Ligue pelo celular ou pelo app do WhatsApp.".into());
     }
     // Voice calls stay hidden (the notch has the controls); a video call needs
@@ -1030,7 +1030,7 @@ pub async fn call(chat: &str, video: bool) -> Result<String, String> {
     if !chose {
         crate::log::line("whatsapp: o WhatsApp não mostrou a escolha voz/vídeo; seguindo");
     }
-    crate::log::line(format!("whatsapp: chamada de {} para {title}", if video { "vídeo" } else { "voz" }));
+    crate::log::line(format!("whatsapp: chamada de {} para {}", if video { "vídeo" } else { "voz" }, crate::log::private(&title)));
     // What WhatsApp says right after (errors, "no microphone"…): only its
     // notices and the call box, never the messages.
     let probe = r#"(() => {
@@ -1251,7 +1251,7 @@ fn spawn_call_watch() {
             *CALL_NOW.lock().unwrap_or_else(|e| e.into_inner()) = now.clone();
             if now != last {
                 if now.state != last.state {
-                    crate::log::line(format!("whatsapp: chamada {} {}", now.state, now.name));
+                    crate::log::line(format!("whatsapp: chamada {} {}", now.state, crate::log::private(&now.name)));
                 }
                 let _ = tauri::Emitter::emit_to(app, crate::island::WINDOW_LABEL, "whatsapp-call", &now);
                 last = now;
@@ -1292,8 +1292,55 @@ fn last_incoming_js() -> String {
     )
 }
 
-/// Every few seconds: a new message from a watched contact → the notch says so
-/// and asks before reading (nothing is read on its own).
+/// A run of messages from one watched contact, waiting to be told at once.
+#[derive(Debug, Clone)]
+struct Burst {
+    title: String,
+    count: u32,
+    /// `count` is the chat's unread total (else: messages counted one by one).
+    total: bool,
+    first: Instant,
+    last: Instant,
+}
+
+/// Quiet this long after the last message: the run is over, tell it.
+const BURST_SETTLE: Duration = Duration::from_secs(10);
+/// A run that never stops is told after this long anyway.
+const BURST_MAX_WAIT: Duration = Duration::from_secs(30);
+/// After telling about a contact, the next announcement about them waits this long.
+const TELL_COOLDOWN: Duration = Duration::from_secs(180);
+
+/// Adds new messages to a contact's run.
+fn add_to_burst(bursts: &mut std::collections::HashMap<String, Burst>, title: &str, count: u32, total: bool, now: Instant) {
+    let b = bursts.entry(fold(title)).or_insert_with(|| Burst { title: title.to_string(), count: 0, total, first: now, last: now });
+    b.count = if total { b.count.max(count) } else { b.count + count };
+    b.total |= total;
+    b.last = now;
+}
+
+/// The runs ready to be told: quiet for BURST_SETTLE, or waiting BURST_MAX_WAIT.
+fn ready_bursts(bursts: &std::collections::HashMap<String, Burst>, now: Instant) -> Vec<String> {
+    let mut keys: Vec<String> = bursts
+        .iter()
+        .filter(|(_, b)| now.duration_since(b.last) >= BURST_SETTLE || now.duration_since(b.first) >= BURST_MAX_WAIT)
+        .map(|(k, _)| k.clone())
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// What to say about a run.
+fn burst_text(title: &str, count: u32) -> String {
+    if count > 1 {
+        format!("{title} te mandou {count} mensagens no WhatsApp. Quer que eu leia?")
+    } else {
+        format!("{title} te mandou uma mensagem no WhatsApp. Quer que eu leia?")
+    }
+}
+
+/// Every few seconds: new messages from a watched contact → once the run of
+/// messages is over, the notch says so a single time and asks before reading
+/// (nothing is read on its own).
 fn spawn_message_watch() {
     static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -1303,6 +1350,8 @@ fn spawn_message_watch() {
         // What was last seen per contact; the first look only notes it down.
         let mut seen: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         let mut open_seen: Option<(String, String)> = None;
+        let mut bursts: std::collections::HashMap<String, Burst> = std::collections::HashMap::new();
+        let mut told: std::collections::HashMap<String, Instant> = std::collections::HashMap::new();
         let lastin_js = last_incoming_js();
         loop {
             tokio::time::sleep(Duration::from_secs(6)).await;
@@ -1326,47 +1375,64 @@ fn spawn_message_watch() {
             let last_in = if open.is_empty() { String::new() } else { tab.eval(&lastin_js).await.ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default() };
             drop(_busy);
 
-            let mut news: Vec<(String, u32)> = Vec::new();
+            let mut news: Vec<(String, u32, bool)> = Vec::new();
             for w in &watched {
                 let key = fold(w);
                 if let Some(c) = chats.iter().find(|c| fold(&c.title) == key) {
                     let sig = format!("{}|{}|{}", c.last, c.time, c.unread);
                     let before = seen.insert(key.clone(), sig.clone());
                     if c.unread > 0 && before.is_some_and(|b| b != sig) {
-                        news.push((c.title.clone(), c.unread));
+                        news.push((c.title.clone(), c.unread, true));
                     }
                 }
                 // That chat is the one open in the page: its messages are read
                 // at once, so a new one is told by the last message itself.
                 if fold(&open) == key && !last_in.is_empty() {
                     let before = open_seen.replace((key.clone(), last_in.clone()));
-                    if before.is_some_and(|(k, b)| k == key && b != last_in) && !news.iter().any(|(t, _)| fold(t) == key) {
-                        news.push((open.clone(), 1));
+                    if before.is_some_and(|(k, b)| k == key && b != last_in) && !news.iter().any(|(t, _, _)| fold(t) == key) {
+                        news.push((open.clone(), 1, false));
                     }
                 }
             }
-            for (title, count) in news {
-                // Already asked about this one a moment ago: only the count grows.
+            let now = Instant::now();
+            for (title, count, total) in news {
+                add_to_burst(&mut bursts, &title, count, total, now);
+            }
+            for key in ready_bursts(&bursts, now) {
+                let Some(b) = bursts.remove(&key) else { continue };
+                // A conversation about this contact is going on: fold into it.
                 let pending = INCOMING.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                if let Some((Incoming::AskRead(t, n), at)) = pending {
-                    if fold(&t) == fold(&title) && at.elapsed() < Duration::from_secs(60) {
-                        *INCOMING.lock().unwrap_or_else(|e| e.into_inner()) = Some((Incoming::AskRead(t, n.max(count)), at));
-                        continue;
+                if let Some((step, at)) = pending.filter(|(_, at)| at.elapsed() < HOLD_FOR) {
+                    match step {
+                        // Still asking "quer que eu leia?": only the count grows.
+                        Incoming::AskRead(t, n) if fold(&t) == key => {
+                            let n = if b.total { n.max(b.count) } else { n + b.count };
+                            *INCOMING.lock().unwrap_or_else(|e| e.into_inner()) = Some((Incoming::AskRead(t, n), at));
+                            continue;
+                        }
+                        // Reading or replying to them right now: told once that is over.
+                        Incoming::AskReply(t) | Incoming::Dictate(t) if fold(&t) == key => {
+                            bursts.insert(key, Burst { last: now, first: now, ..b });
+                            continue;
+                        }
+                        _ => {}
                     }
+                }
+                // Told about them a moment ago: one more announcement only after a while.
+                if told.get(&key).is_some_and(|t| t.elapsed() < TELL_COOLDOWN) {
+                    bursts.insert(key, b);
+                    continue;
                 }
                 // Full screen / OBS on air: told when it is over.
                 if let Some(why) = crate::dnd::quiet().await {
-                    crate::dnd::hold_whatsapp(&title, count, why);
+                    crate::dnd::hold_whatsapp(&b.title, b.count, why);
                     continue;
                 }
-                let text = if count > 1 {
-                    format!("{title} te mandou {count} mensagens no WhatsApp. Quer que eu leia?")
-                } else {
-                    format!("{title} te mandou uma mensagem no WhatsApp. Quer que eu leia?")
-                };
-                crate::log::line(format!("whatsapp: mensagem nova de {title} (avisando)"));
-                set_incoming(Some(Incoming::AskRead(title.clone(), count)));
-                let _ = tauri::Emitter::emit_to(app, crate::island::WINDOW_LABEL, "whatsapp-incoming", json!({ "contact": title, "text": text }));
+                told.insert(key, now);
+                let text = burst_text(&b.title, b.count);
+                crate::log::line(format!("whatsapp: {} mensagem(ns) nova(s) de {} (avisando uma vez)", b.count, crate::log::private(&b.title)));
+                set_incoming(Some(Incoming::AskRead(b.title.clone(), b.count)));
+                let _ = tauri::Emitter::emit_to(app, crate::island::WINDOW_LABEL, "whatsapp-incoming", json!({ "contact": b.title, "text": text }));
             }
         }
     });
@@ -1392,16 +1458,143 @@ fn spoken_message(m: &WaMessage) -> String {
     }
 }
 
-/// Reads the contact's newest messages (the `count` last ones they sent).
+/// How many of the newest messages are read out at most.
+const READ_MAX: usize = 10;
+
+/// One step of reading messages out: something to say, or a voice note to play.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ReadStep {
+    Say { text: String },
+    Play { id: String, secs: u32 },
+}
+
+/// The reading the notch performs in order (speech, then the voice notes in
+/// place, then "Quer responder?").
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadPlan {
+    pub chat: String,
+    pub steps: Vec<ReadStep>,
+}
+
+static READ_PLAN: std::sync::Mutex<Option<ReadPlan>> = std::sync::Mutex::new(None);
+
+/// "1:05" → 65.
+fn duration_secs(d: &str) -> u32 {
+    let parts: Vec<u32> = d.trim().split(':').filter_map(|p| p.trim().parse().ok()).collect();
+    match parts.as_slice() {
+        [m, s] => m * 60 + s,
+        [h, m, s] => h * 3600 + m * 60 + s,
+        [s] => *s,
+        _ => 0,
+    }
+}
+
+/// "12 segundos" / "1 minuto e 5 segundos".
+fn spoken_duration(secs: u32) -> String {
+    let (m, s) = (secs / 60, secs % 60);
+    let mins = match m {
+        0 => String::new(),
+        1 => "1 minuto".into(),
+        m => format!("{m} minutos"),
+    };
+    let secs_s = match s {
+        0 => String::new(),
+        1 => "1 segundo".into(),
+        s => format!("{s} segundos"),
+    };
+    match (mins.is_empty(), secs_s.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => mins,
+        (true, false) => secs_s,
+        (false, false) => format!("{mins} e {secs_s}"),
+    }
+}
+
+/// The steps for reading `msgs` (the contact's newest), voice notes played in place.
+fn read_steps(title: &str, msgs: &[&WaMessage], skipped: usize) -> Vec<ReadStep> {
+    let mut steps: Vec<ReadStep> = Vec::new();
+    let mut said: Vec<String> = Vec::new();
+    let flush = |said: &mut Vec<String>, steps: &mut Vec<ReadStep>| {
+        if !said.is_empty() {
+            steps.push(ReadStep::Say { text: format!("{}.", said.join(". Depois, ")) });
+            said.clear();
+        }
+    };
+    if skipped > 0 {
+        said.push(format!("{title} mandou {} mensagens; vou ler as últimas {}", skipped + msgs.len(), msgs.len()));
+    }
+    for (i, m) in msgs.iter().enumerate() {
+        let lead = if i == 0 && skipped == 0 { format!("{title} ") } else { String::new() };
+        if m.kind == "audio" {
+            let secs = duration_secs(&m.duration);
+            let long = spoken_duration(secs);
+            said.push(format!("{lead}mandou um áudio{}", if long.is_empty() { String::new() } else { format!(" de {long}") }));
+            flush(&mut said, &mut steps);
+            steps.push(ReadStep::Play { id: m.id.clone(), secs });
+        } else {
+            said.push(format!("{lead}{}", spoken_message(m)));
+        }
+    }
+    flush(&mut said, &mut steps);
+    steps.push(ReadStep::Say { text: "Quer responder?".into() });
+    steps
+}
+
+/// Reads the contact's newest messages (the `count` last ones they sent). With
+/// voice notes among them, the notch performs the reading step by step
+/// (`whatsapp_take_read_plan`) and plays each note where it came.
 async fn read_new(contact: &str, count: u32) -> Result<String, String> {
-    let t = thread(contact, 30).await?;
+    let t = thread(contact, 40).await?;
     let theirs: Vec<&WaMessage> = t.messages.iter().filter(|m| !m.mine).collect();
-    let n = (count.max(1) as usize).min(6).min(theirs.len());
-    if n == 0 {
+    let want = (count.max(1) as usize).min(theirs.len());
+    if want == 0 {
         return Ok(format!("Abri a conversa com {}, mas não achei a mensagem.", t.title));
     }
-    let lines: Vec<String> = theirs[theirs.len() - n..].iter().map(|m| spoken_message(m)).collect();
-    Ok(format!("{} {}. Quer responder?", t.title, lines.join(". Depois, ")))
+    let n = want.min(READ_MAX);
+    let msgs = &theirs[theirs.len() - n..];
+    let steps = read_steps(&t.title, msgs, want - n);
+    let text = steps
+        .iter()
+        .map(|s| match s {
+            ReadStep::Say { text } => text.clone(),
+            ReadStep::Play { .. } => "(tocando o áudio)".into(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let has_audio = steps.iter().any(|s| matches!(s, ReadStep::Play { .. }));
+    *READ_PLAN.lock().unwrap_or_else(|e| e.into_inner()) = has_audio.then(|| ReadPlan { chat: t.title.clone(), steps });
+    Ok(text)
+}
+
+/// Whether a voice note is still playing in the open chat.
+async fn audio_playing(id: &str) -> bool {
+    let _busy = BUSY.lock().await;
+    let Ok(mut tab) = ready_tab().await else { return false };
+    matches!(
+        tab.eval(&in_msg(id, r#"return r.querySelector('[data-icon*="audio-pause"]') ? 'playing' : 'paused';"#)).await,
+        Ok(Value::String(s)) if s == "playing"
+    )
+}
+
+/// Plays a voice note and returns once it is over (or after its length plus a margin).
+pub async fn play_audio_to_end(chat: &str, id: &str, secs: u32) -> Result<(), String> {
+    let state = play_audio(chat, id).await?;
+    if state != "playing" {
+        // It was playing already (a click paused it): start it again.
+        play_audio(chat, id).await?;
+    }
+    let limit = Duration::from_secs(u64::from(secs.clamp(3, 600)) + 4);
+    let start = Instant::now();
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    while start.elapsed() < limit {
+        if !audio_playing(id).await {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(700)).await;
+    }
+    Ok(())
 }
 
 /// "Responde que já tô chegando" → "já tô chegando".
@@ -1870,6 +2063,18 @@ pub async fn whatsapp_play(chat: String, id: String) -> Result<String, String> {
     play_audio(&chat, &id).await
 }
 
+/// The reading just prepared with voice notes in it (taken once), for the notch to perform.
+#[tauri::command]
+pub fn whatsapp_take_read_plan() -> Option<ReadPlan> {
+    READ_PLAN.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// Plays a voice note of the reading and waits until it is over.
+#[tauri::command]
+pub async fn whatsapp_play_wait(chat: String, id: String, secs: u32) -> Result<(), String> {
+    play_audio_to_end(&chat, &id, secs).await
+}
+
 #[tauri::command]
 pub async fn whatsapp_image(chat: String, id: String) -> Result<String, String> {
     image(&chat, &id).await
@@ -1909,6 +2114,58 @@ pub async fn whatsapp_send(chat: String, text: String) -> Result<String, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_of_messages_is_told_once_when_it_settles() {
+        let mut b = std::collections::HashMap::new();
+        let t0 = Instant::now();
+        // Unread totals from the list: the biggest one counts.
+        add_to_burst(&mut b, "Bia Souza", 1, true, t0);
+        add_to_burst(&mut b, "Bia Souza", 3, true, t0 + Duration::from_secs(4));
+        add_to_burst(&mut b, "Bia Souza", 5, true, t0 + Duration::from_secs(8));
+        assert!(ready_bursts(&b, t0 + Duration::from_secs(12)).is_empty(), "still arriving");
+        assert_eq!(ready_bursts(&b, t0 + Duration::from_secs(19)), vec![fold("Bia Souza")]);
+        assert_eq!(b[&fold("Bia Souza")].count, 5);
+        // Messages that never stop are told after the longest wait anyway.
+        let mut c = std::collections::HashMap::new();
+        for i in 0..8 {
+            add_to_burst(&mut c, "Ana", 1, false, t0 + Duration::from_secs(i * 5));
+        }
+        assert_eq!(c[&fold("Ana")].count, 8, "open chat: counted one by one");
+        assert_eq!(ready_bursts(&c, t0 + Duration::from_secs(36)).len(), 1);
+        assert_eq!(burst_text("Ana", 8), "Ana te mandou 8 mensagens no WhatsApp. Quer que eu leia?");
+        assert_eq!(burst_text("Ana", 1), "Ana te mandou uma mensagem no WhatsApp. Quer que eu leia?");
+    }
+
+    #[test]
+    fn voice_notes_are_played_where_they_came() {
+        let msg = |id: &str, kind: &str, text: &str, duration: &str| WaMessage {
+            id: id.into(),
+            kind: kind.into(),
+            text: text.into(),
+            duration: duration.into(),
+            ..Default::default()
+        };
+        let a = msg("m1", "text", "oi", "");
+        let b = msg("m2", "audio", "", "0:12");
+        let c = msg("m3", "text", "me liga", "");
+        let steps = read_steps("Bia", &[&a, &b, &c], 0);
+        assert_eq!(
+            steps,
+            vec![
+                ReadStep::Say { text: "Bia disse: oi. Depois, mandou um áudio de 12 segundos.".into() },
+                ReadStep::Play { id: "m2".into(), secs: 12 },
+                ReadStep::Say { text: "disse: me liga.".into() },
+                ReadStep::Say { text: "Quer responder?".into() },
+            ]
+        );
+        assert_eq!(duration_secs("1:05"), 65);
+        assert_eq!(spoken_duration(65), "1 minuto e 5 segundos");
+        assert_eq!(spoken_duration(0), "");
+        // More than what is read out: said so first.
+        let steps = read_steps("Bia", &[&a], 4);
+        assert_eq!(steps[0], ReadStep::Say { text: "Bia mandou 5 mensagens; vou ler as últimas 1. Depois, disse: oi.".into() });
+    }
 
     #[test]
     fn the_user_themself_by_many_names() {

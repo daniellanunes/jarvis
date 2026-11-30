@@ -135,6 +135,15 @@ static ACTION_SEQ: AtomicU64 = AtomicU64::new(0);
 static THINKING_UNSUPPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A rough risk label for the confirmation card.
+/// A routine step the AI may not set up by itself (it would run later without
+/// Permitir): opening a script, a downloaded program or an odd link.
+fn unsafe_routine_target(targets: &[String]) -> Option<String> {
+    targets.iter().find_map(|t| match crate::routines::parse_step(t) {
+        ("open", v) if crate::pc_guard::open_needs_confirmation(&v) => Some(v),
+        _ => None,
+    })
+}
+
 fn risk_level(command: &str) -> &'static str {
     let lower = command.to_lowercase();
     const DANGER: &[&str] = &[
@@ -194,7 +203,8 @@ Regras de ouro de comportamento e precisão:
 5. Navegador: só ABRIR um site para o usuário olhar ("abre o YouTube", "abre o Gmail", "abre o site X") → `open_target` com a URL ou o nome: abre no navegador do usuário, onde ele já está logado. Quando VOCÊ precisa ver, ler, clicar, digitar ou buscar dentro do site → `browser_open` (o navegador do Jarvis; o usuário faz login nele uma vez em Ajustes e fica salvo). Para interagir, use os números [n] do snapshot mais recente com `browser_click`, `browser_type`, `browser_select`, `browser_press`, `browser_scroll`. Cada ação devolve um snapshot novo: CONFIRME nele que a ação teve efeito (página mudou, campo com o valor, item marcado/selecionado) antes de dizer que fez. Se não mudou, tente outro elemento ou outra abordagem; se não conseguir, diga claramente o que faltou. Nunca diga "selecionei"/"cliquei" sem essa confirmação.
 6. Seja rápido e curto: chame as ferramentas direto, sem explicar o plano antes. A resposta final tem 1 ou 2 frases.
 7. Agenda (Google Agenda): "me lembra / me avisa / notifica / alarme / despertador" vira evento com `remind_minutes` (o Google notifica no celular e o Jarvis avisa no PC). "Daqui a X minutos" é o HORÁRIO do evento (Agora + X) com `remind_minutes` 0 — não é "X minutos antes". Alarme/despertador: `alarm` true (no PC toca como despertador). Não crie timer junto, a não ser que ele peça timer. Use `calendar_list`, `calendar_create`, `calendar_update`, `calendar_delete`. Datas/horas sempre no horário LOCAL no formato AAAA-MM-DDTHH:MM, calculadas a partir de "Agora" abaixo ("amanhã às 15h", "sexta que vem"). Sem duração dita, use 1 hora. Para mudar ou apagar, chame `calendar_list` antes para pegar o id. Só apague se o usuário pediu claramente para apagar/cancelar aquele evento.
-8. Trello: "minhas pendências / o que tenho pra fazer / meus cards" → `trello_pending`. "anota no trello / cria um card / adiciona tarefa" → `trello_create` (com `due` AAAA-MM-DDTHH:MM só se ele disser prazo). "conclui / terminei / marca como feito o card X" → `trello_done`. Pendência com prazo é diferente de lembrete da Agenda: só use a Agenda quando ele pedir lembrete/alarme com hora; "tarefa/card/pendência" vai pro Trello."#;
+8. Trello: "minhas pendências / o que tenho pra fazer / meus cards" → `trello_pending`. "anota no trello / cria um card / adiciona tarefa" → `trello_create` (com `due` AAAA-MM-DDTHH:MM só se ele disser prazo). "conclui / terminei / marca como feito o card X" → `trello_done`. Pendência com prazo é diferente de lembrete da Agenda: só use a Agenda quando ele pedir lembrete/alarme com hora; "tarefa/card/pendência" vai pro Trello.
+9. Reuniões: "grava essa reunião" → `meeting_start`; "para de gravar a reunião" → `meeting_stop`; "o que ficou decidido / quais as tarefas da reunião" → `meeting_recall`. "Começa a gravar" sem "reunião" é o OBS."#;
 
 const JARVIS_SYSTEM_PROMPT_TAGS: &str = r#"
 
@@ -652,6 +662,10 @@ async fn jarvis_ask_inner(
             .unwrap_or_else(|e| e);
         return Ok(JarvisReply { text, provider_used: "Ditado".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
     }
+    // "Grava essa reunião" / "para de gravar a reunião": before OBS's "começa a gravar".
+    if let Some(text) = crate::meetings::quick(&prompt).await {
+        return Ok(JarvisReply { text, provider_used: "Reuniões".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
+    }
     // "Começa a gravar", "troca para a cena X": OBS, at once.
     if let Some(text) = crate::obs::quick(&prompt).await {
         return Ok(JarvisReply { text, provider_used: "OBS".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
@@ -694,8 +708,9 @@ async fn jarvis_ask_inner(
 
     let data = jarvis_store::load_data();
     let mut system_prompt = format!(
-        "{JARVIS_SYSTEM_PROMPT}{}\nNome do usuário: {}.\nAgora: {}.",
+        "{JARVIS_SYSTEM_PROMPT}{}\n{}\nNome do usuário: {}.\nAgora: {}.",
         crate::jarvis_tools::PROMPT_RULES,
+        crate::pc_guard::UNTRUSTED_RULE,
         data.user_name,
         crate::google_calendar::now_context()
     );
@@ -1249,6 +1264,128 @@ pub async fn jarvis_transcribe(audio_base64: String, mime_type: String) -> Resul
         1 => Err(errors.remove(0)),
         _ => Err(format!("Nenhuma chave conseguiu transcrever. {}", errors.join(" · "))),
     }
+}
+
+// ── Long audio and plain requests (meetings.rs) ───────────────────────────────
+
+/// Every saved Groq key, the active one first.
+fn groq_keys() -> Vec<String> {
+    let mut keys: Vec<String> = jarvis_accounts::usable_accounts("groq").into_iter().map(|(_, t)| t).collect();
+    if let Some((t, _)) = jarvis_accounts::get_active_credentials("groq") {
+        if !keys.contains(&t) {
+            keys.insert(0, t);
+        }
+    }
+    keys
+}
+
+/// Every Gemini key, then the signed-in account.
+fn gemini_auths() -> Vec<GeminiAuth> {
+    let mut v: Vec<GeminiAuth> = jarvis_accounts::usable_accounts("gemini").into_iter().map(|(_, t)| GeminiAuth::ApiKey(t)).collect();
+    match jarvis_accounts::get_active_credentials("gemini") {
+        Some((t, m)) if m == "oauth" => v.push(GeminiAuth::OAuth(t)),
+        Some((t, _)) if !v.iter().any(|g| matches!(g, GeminiAuth::ApiKey(k) if *k == t)) => v.insert(0, GeminiAuth::ApiKey(t)),
+        _ => {}
+    }
+    if let Some(t) = read_gemini_oauth_token() {
+        if !v.iter().any(|g| matches!(g, GeminiAuth::OAuth(k) if *k == t)) {
+            v.push(GeminiAuth::OAuth(t));
+        }
+    }
+    v
+}
+
+/// The text of a Gemini answer (all parts joined).
+fn gemini_text(body: &serde_json::Value) -> String {
+    body["candidates"][0]["content"]["parts"]
+        .as_array()
+        .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join(""))
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// A long recording (a meeting's 5-minute WAV piece) to text: Groq Whisper
+/// first, then Gemini — the same keys as voice commands.
+pub(crate) async fn transcribe_long(bytes: Vec<u8>) -> Result<String, String> {
+    let mut errors: Vec<String> = Vec::new();
+    for key in groq_keys() {
+        let id = stt_key("groq", &key);
+        if stt_resting(&id) {
+            continue;
+        }
+        match groq_transcribe(&key, bytes.clone(), "audio/wav").await {
+            Ok(text) => return Ok(text),
+            Err(e) => {
+                if is_quota(&e) {
+                    stt_rest(&id, 60);
+                }
+                errors.push(e);
+            }
+        }
+    }
+    let b64 = encode_base64(&bytes);
+    for auth in gemini_auths() {
+        let payload = json!({
+            "contents": [{
+                "role": "user",
+                "parts": [
+                    { "text": "Transcreva fielmente esta gravação de uma reunião, em português do Brasil. Comece cada fala nova numa linha nova. Retorne só a transcrição, sem comentários. Se não houver fala, retorne vazio." },
+                    { "inline_data": { "mime_type": "audio/wav", "data": b64 } }
+                ]
+            }],
+            "generationConfig": { "temperature": 0.0, "maxOutputTokens": 8192 }
+        });
+        match call_gemini_generate(&auth, &payload).await {
+            Ok(body) => return Ok(gemini_text(&body)),
+            Err(e) => errors.push(e),
+        }
+    }
+    Err(match errors.len() {
+        0 => "Conecte uma conta Groq ou Gemini em Ajustes → IA & Voz para transcrever reuniões.".into(),
+        _ => format!("Não consegui transcrever: {}", errors.join(" · ")),
+    })
+}
+
+/// A one-off request to the configured AIs, without tools: text in, text out
+/// (Groq, then Gemini, then OpenAI).
+pub(crate) async fn complete_text(system: &str, prompt: &str) -> Result<String, String> {
+    let mut errors: Vec<String> = Vec::new();
+    for key in groq_keys() {
+        match call_groq(&key, system, prompt, &[]).await {
+            Ok(t) if !t.trim().is_empty() => return Ok(t),
+            Ok(_) => errors.push("Groq: resposta vazia".into()),
+            Err(e) => errors.push(e),
+        }
+    }
+    for auth in gemini_auths() {
+        let payload = json!({
+            "systemInstruction": { "parts": [{ "text": system }] },
+            "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
+            "generationConfig": { "temperature": 0.2, "maxOutputTokens": 8192 }
+        });
+        match call_gemini_generate(&auth, &payload).await {
+            Ok(body) => {
+                let t = gemini_text(&body);
+                if !t.is_empty() {
+                    return Ok(t);
+                }
+                errors.push("Gemini: resposta vazia".into());
+            }
+            Err(e) => errors.push(e),
+        }
+    }
+    for (_, key) in jarvis_accounts::usable_accounts("openai") {
+        match call_openai(&key, system, prompt, &[], None).await {
+            Ok(t) if !t.trim().is_empty() => return Ok(t),
+            Ok(_) => errors.push("OpenAI: resposta vazia".into()),
+            Err(e) => errors.push(e),
+        }
+    }
+    Err(match errors.len() {
+        0 => "Conecte uma IA (Groq, Gemini ou OpenAI) em Ajustes → IA & Voz.".into(),
+        _ => errors.join(" · "),
+    })
 }
 
 /// Synthesizes natural pt-BR neural speech via Edge TTS (`pt-BR-AntonioNeural`)
@@ -1835,6 +1972,21 @@ fn gemini_tool_declarations() -> serde_json::Value {
                 }
             },
             {
+                "name": "meeting_start",
+                "description": "Começa a gravar uma reunião (microfone + som do PC) para transcrever e resumir depois. Use para \"grava essa reunião\", \"começa a gravar a reunião\".",
+                "parameters": { "type": "OBJECT", "properties": { "title": { "type": "STRING", "description": "Nome da reunião, se ele disser." } } }
+            },
+            {
+                "name": "meeting_stop",
+                "description": "Para a gravação da reunião; depois o Jarvis transcreve, resume e cria as tarefas no Trello.",
+                "parameters": { "type": "OBJECT", "properties": {} }
+            },
+            {
+                "name": "meeting_recall",
+                "description": "Conta o resumo, as decisões e as tarefas da última reunião gravada (ou de uma pelo nome). Use para \"o que ficou decidido na reunião\", \"quais as tarefas da reunião de ontem\".",
+                "parameters": { "type": "OBJECT", "properties": { "query": { "type": "STRING", "description": "Parte do nome da reunião (opcional)." } } }
+            },
+            {
                 "name": "trello_pending",
                 "description": "Lista as pendências do usuário no Trello (cards abertos atribuídos a ele). Use quando pedir \"minhas pendências\", \"o que tá pendente\", \"o que tenho pra fazer\", \"meus cards do trello\".",
                 "parameters": { "type": "OBJECT", "properties": {} }
@@ -1930,6 +2082,9 @@ fn describe_tool_status(name: &str, args: &serde_json::Value) -> (String, String
         "trello_pending" => ("Vendo o Trello…".to_string(), String::new()),
         "trello_create" => ("Criando card…".to_string(), args["name"].as_str().unwrap_or("").to_string()),
         "trello_done" => ("Concluindo card…".to_string(), args["name"].as_str().unwrap_or("").to_string()),
+        "meeting_start" => ("Gravando a reunião…".to_string(), String::new()),
+        "meeting_stop" => ("Parando a gravação…".to_string(), String::new()),
+        "meeting_recall" => ("Lembrando da reunião…".to_string(), args["query"].as_str().unwrap_or("").to_string()),
         _ => ("Executando ação…".to_string(), name.to_string()),
     }
 }
@@ -2003,6 +2158,15 @@ async fn run_calendar_tool(name: &str, args: &serde_json::Value) -> Result<Strin
             let done = crate::trello::complete(s("name").ok_or("Diga qual card concluir.")?).await?;
             Ok(format!("Concluído no Trello: {done}."))
         }
+        "meeting_start" => {
+            let m = crate::meetings::start(s("title"))?;
+            Ok(format!("Gravando \"{}\": seu microfone e o som do PC. Avise os participantes.", m.title))
+        }
+        "meeting_stop" => {
+            let m = crate::meetings::stop().await?;
+            Ok(format!("Parei de gravar \"{}\". Vou transcrever e resumir; te aviso quando terminar.", m.title))
+        }
+        "meeting_recall" => Ok(crate::meetings::recall(s("query"))),
         other => Err(format!("Ferramenta desconhecida: {other}")),
     }
 }
@@ -2154,6 +2318,10 @@ async fn execute_native_tool(
                 let _ = app.emit_to(crate::island::WINDOW_LABEL, "jarvis-open-tab", "settings".to_string());
                 let msg = "Abrindo Configurações do Jarvis".to_string();
                 (true, msg.clone(), msg)
+            } else if crate::pc_guard::open_needs_confirmation(&target) {
+                // A script, a downloaded program or an odd link: Permitir first.
+                pending.push(queue_pending("open", &target, &format!("Abrir {target}")));
+                (true, AWAITING_CONFIRMATION.to_string(), format!("Aguardando confirmação: abrir {target}"))
             } else {
                 match jarvis_pc::jarvis_open_target(target) {
                     Ok(msg) => (true, msg.clone(), msg),
@@ -2164,20 +2332,10 @@ async fn execute_native_tool(
         "run_powershell" => {
             let cmd = args["command"].as_str().unwrap_or("").trim().to_string();
             let desc = args["description"].as_str().unwrap_or("PowerShell").trim().to_string();
-            if jarvis_config::confirm_system_actions() {
-                pending.push(queue_pending("powershell", &cmd, &desc));
-                return (true, AWAITING_CONFIRMATION.to_string(), format!("Aguardando confirmação: {desc}"));
-            }
-            let res = tokio::task::spawn_blocking(move || jarvis_pc::execute_pc_action("powershell", &cmd))
-                .await
-                .unwrap_or_else(|e| Err(format!("Falha thread PowerShell: {e}")));
-            match res {
-                Ok(out) => {
-                    let first = out.lines().next().unwrap_or("Executado").trim();
-                    (true, out.clone(), format!("{desc}: {first}"))
-                }
-                Err(err) => (false, err.clone(), format!("Erro ({desc}): {err}")),
-            }
+            // A shell command never runs on the AI's word alone (pc_guard.rs):
+            // it waits for Permitir, whatever the settings.
+            pending.push(queue_pending("powershell", &cmd, &desc));
+            (true, AWAITING_CONFIRMATION.to_string(), format!("Aguardando confirmação: {desc}"))
         }
         "get_pc_state" => {
             let inc_proc = args["include_processes"].as_bool().unwrap_or(false);
@@ -2234,6 +2392,9 @@ async fn execute_native_tool(
                         .map(|s| s.trim().to_string())
                         .filter(|s| !s.is_empty())
                         .collect();
+                    if let Some(bad) = unsafe_routine_target(&targets) {
+                        return (false, format!("Por segurança, uma rotina criada por voz não abre scripts, programas baixados nem links incomuns ({bad}). Crie essa rotina em Organizar → Rotinas."), "Rotina recusada por segurança".into());
+                    }
                     // Said back: what each step will open, and what is not on the PC.
                     let mut found = Vec::new();
                     let mut missing = Vec::new();
@@ -2698,6 +2859,10 @@ fn extract_and_run_actions(
                         let _ = app.emit_to("island", "jarvis-open-tab", "settings".to_string());
                         Ok("Abrindo Configurações do Jarvis".to_string())
                     }
+                    "open" if crate::pc_guard::open_needs_confirmation(a) => {
+                        pending_actions.push(queue_pending("open", a, &format!("Abrir {a}")));
+                        Ok(format!("Aguardando confirmação: abrir {a}"))
+                    }
                     "open" => {
                         if a.to_lowercase().contains("spotify") {
                             opened_spotify = true;
@@ -2782,16 +2947,24 @@ fn extract_and_run_actions(
                                 .map(|s| s.trim().to_string())
                                 .filter(|s| !s.is_empty())
                                 .collect();
-                            jarvis_store::add_routine_internal(parts[0], parts[1], targets);
-                            Ok(format!("Comando/Rotina '{}' criado!", parts[0]))
+                            if let Some(bad) = unsafe_routine_target(&targets) {
+                                Err(format!("Por segurança, uma rotina criada por voz não abre scripts, programas baixados nem links incomuns ({bad}). Crie em Organizar → Rotinas."))
+                            } else {
+                                jarvis_store::add_routine_internal(parts[0], parts[1], targets);
+                                Ok(format!("Comando/Rotina '{}' criado!", parts[0]))
+                            }
                         } else if parts.len() == 2 {
                             let targets: Vec<String> = parts[1]
                                 .split(',')
                                 .map(|s| s.trim().to_string())
                                 .filter(|s| !s.is_empty())
                                 .collect();
-                            jarvis_store::add_routine_internal(parts[0], "Comando personalizado", targets);
-                            Ok(format!("Comando/Rotina '{}' criado!", parts[0]))
+                            if let Some(bad) = unsafe_routine_target(&targets) {
+                                Err(format!("Por segurança, uma rotina criada por voz não abre scripts, programas baixados nem links incomuns ({bad}). Crie em Organizar → Rotinas."))
+                            } else {
+                                jarvis_store::add_routine_internal(parts[0], "Comando personalizado", targets);
+                                Ok(format!("Comando/Rotina '{}' criado!", parts[0]))
+                            }
                         } else {
                             Err("Formato de rotina inválido".into())
                         }
@@ -2807,18 +2980,10 @@ fn extract_and_run_actions(
                             Err(format!("Rotina não encontrada: {a}"))
                         }
                     }
-                    "powershell" if confirm => {
+                    // Never on the AI's word alone (pc_guard.rs).
+                    "powershell" => {
                         pending_actions.push(queue_pending("powershell", a, "PowerShell"));
                         Ok("Aguardando confirmação: PowerShell".to_string())
-                    }
-                    "powershell" => {
-                        match jarvis_pc::execute_pc_action("powershell", a) {
-                            Ok(out) => {
-                                let first_line = out.lines().next().unwrap_or("Executado").trim();
-                                Ok(format!("PowerShell: {first_line}"))
-                            }
-                            Err(e) => Err(e),
-                        }
                     }
                     "pc_exec" => {
                         let (exec_kind, exec_cmd) = if let Some((first, second)) = a.split_once('|') {
@@ -2838,7 +3003,15 @@ fn extract_and_run_actions(
                             exec_kind.to_lowercase().as_str(),
                             "powershell" | "ps" | "terminal" | "cmd"
                         );
-                        if confirm && is_shell {
+                        // Shell, processes, deleting and opening scripts wait for
+                        // Permitir, whatever the settings (pc_guard.rs).
+                        let lk = exec_kind.to_lowercase();
+                        let needs = is_shell
+                            || lk == "process"
+                            || (lk == "file" && (exec_cmd.starts_with("delete:") || exec_cmd.strip_prefix("open:").is_some_and(|p| crate::pc_guard::open_needs_confirmation(p))))
+                            || (matches!(lk.as_str(), "open" | "app" | "url") && crate::pc_guard::open_needs_confirmation(exec_cmd))
+                            || (confirm && is_shell);
+                        if needs {
                             pending_actions.push(queue_pending(exec_kind, exec_cmd, exec_kind));
                             actions.push(format!("Aguardando confirmação: {exec_kind}"));
                             rest = &after_prefix[end + 2..];
