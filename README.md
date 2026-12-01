@@ -61,19 +61,23 @@ Uma pílula no topo da tela, com o mascote, a música tocando e as informações
 | <img src="docs/images/notch-youtube.png" alt="Notch mostrando um vídeo do YouTube"> | Mostra o que toca em **qualquer app** (YouTube, VLC, Netflix…), não só no Spotify. |
 | <img src="docs/images/notch-alert.png" alt="Lembrete no notch"> | **Lembretes** da agenda aparecem com som e voz na hora certa. |
 
-**Seis visuais e três formatos** em Ajustes → Notch: **Grafite** (sóbrio, cinza neutro), **Cristal** (vidro no estilo do iOS, com luz colorida e bordas brilhantes), **Meia-noite** (vidro azul), **Aurora** (vidro violeta e rosa) **Esmeralda** (vidro verde) e **Vidro Líquido** (no estilo do Liquid Glass: refrata a luz atrás e a borda brilha onde está o mouse) — no formato **Notch** (preso à borda), **Ilha** (uma cápsula flutuando, como a Ilha Dinâmica) ou **Aba** (cantos quase retos).
+**Uma identidade só, em claro ou escuro.** O visual é o de uma folha técnica: linhas finas de 1 px, títulos pequenos em maiúsculas, números em fonte mono e luzes de status em vez de brilhos. Em Ajustes → **Aparência** você escolhe o **Modo** (**Sistema**, que segue o Windows, **Claro** ou **Escuro**), a **cor de destaque** (Lima, Ciano, Âmbar, Violeta ou Grafite) e o **plano de fundo** do painel. O notch em si fica sempre escuro, como a borda da tela. Três formatos: **Notch** (preso à borda), **Ilha** (uma cápsula flutuando, como a Ilha Dinâmica) ou **Aba** (cantos quase retos).
 
-<img src="docs/images/notch-themes.png" width="820" alt="A pílula nos visuais Grafite, Cristal, Meia-noite, Aurora e Esmeralda e nos três formatos">
+| Claro | Escuro |
+|---|---|
+| <img src="docs/images/panel-light.png" alt="Painel no modo claro"> | <img src="docs/images/panel-dark.png" alt="Painel no modo escuro"> |
 
 Numa **ligação do WhatsApp**, o notch mostra quem é, o tempo e os botões (silenciar, desligar — ou atender e recusar):
 
 <img src="docs/images/notch-call.png" width="640" alt="Ligação do WhatsApp no notch">
 
-**Vidro Líquido** — o vidro refrata a luz atrás dele e a borda acende onde está o mouse:
+**Plano de fundo** — liso, um padrão técnico (**Grade**, **Pontos** ou **Linhas**), uma **imagem sua** ou o **papel de parede do Windows**. Imagens ficam desfocadas sob uma camada da cor do painel, e o controle **Legibilidade** ajusta o quanto ela cobre:
 
-<img src="docs/images/panel-liquid.png" width="720" alt="Visual Vidro Líquido">
+| Papel de parede (claro) | Grade (escuro, destaque Ciano) |
+|---|---|
+| <img src="docs/images/panel-wallpaper.png" alt="Painel com o papel de parede do Windows ao fundo"> | <img src="docs/images/panel-grid.png" alt="Painel com o padrão de grade e destaque ciano"> |
 
-**Temas da época** — no Natal, neve caindo, pinheiro e luzinhas sob o notch; na Festa Junina, bandeirinhas e fogueira; e assim no Ano Novo (fogos), Carnaval (confete), Páscoa, Halloween (morcegos) e no seu aniversário (balões), com contagem regressiva no Início:
+**Temas da época** — discretos: a época empresta a sua cor ao destaque, uma faixa fina desenhada em linha corre no topo do painel (guirlanda no Natal, bandeirinhas na Festa Junina, fogos no Ano Novo, serpentinas no Carnaval, ovos na Páscoa, morcegos no Halloween e balões no seu aniversário), um emblema marca a época no Início, com contagem regressiva, e o mascote veste a roupa dela. Partículas (neve, confete…) só no dia especial:
 
 | Natal | Festa Junina |
 |---|---|
@@ -82,8 +86,6 @@ Numa **ligação do WhatsApp**, o notch mostra quem é, o tempo e os botões (si
 Em Ajustes → Notch → **Temas da época**, cada época tem a sua prévia (com o mascote já vestido):
 
 <img src="docs/images/settings-seasons.png" width="720" alt="Escolha dos temas da época">
-
-<img src="docs/images/panel-glass.png" width="820" alt="Painel no visual Cristal">
 
 O notch pode ficar **sempre visível** ou **escondido** (aparece ao passar o mouse no meio da borda de cima ou quando você fala com o Jarvis), no monitor principal, num monitor específico ou **nos dois** (segue o mouse).
 
@@ -154,7 +156,7 @@ Clique no notch para abrir o painel.
 - **Conversa natural em português**, por voz (palavra de ativação “Jarvis”) ou texto.
 - **Cadastro da sua voz**: o “Jarvis” é reconhecido no próprio PC — na hora, sem internet e mesmo com barulho em volta.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
-- **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o notch ganha guirlanda de luzes, animações e enfeites, e o mascote veste a roupa da época — sozinho.
+- **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o painel ganha a cor, a faixa e o emblema da época, e o mascote veste a roupa dela — sozinho.
 - **Reuniões**: *“grava essa reunião”* grava o seu microfone e o som do PC (as outras pessoas da chamada); *“para de gravar a reunião”* e ele transcreve, resume, lista as decisões, cria as tarefas no Trello e salva tudo no Obsidian. Depois: *“o que ficou decidido na reunião?”*.
 - **Controla o OBS por voz**: “começa a gravar”, “encerra a live”, “troca para a cena Câmera”, “muta o microfone do OBS”.
 - **Sites já logados**: “abre o YouTube” abre no seu navegador de sempre; quando o Jarvis precisa mexer num site, usa o navegador dele, em que você entra nas contas uma vez (Ajustes → *Logins do navegador do Jarvis*).
@@ -383,15 +385,15 @@ Agora “toca Dawn FM do The Weeknd” toca **exatamente** isso.
 
 Ajustes → **Notch**:
 
-<img src="docs/images/settings-visual.png" width="720" alt="Escolha do visual">
+<img src="docs/images/settings-appearance.png" width="720" alt="Ajustes de aparência: modo, cor de destaque e plano de fundo">
 
 <img src="docs/images/settings-notch.png" width="720" alt="Ajustes do notch">
 
 | Opção | O que faz |
 |---|---|
-| **Visual** | **Grafite**, **Cristal**, **Meia-noite**, **Aurora**, **Esmeralda** ou **Vidro Líquido**. Muda na hora, sem reiniciar. |
+| **Aparência** | **Modo** (*Sistema*, *Claro* ou *Escuro*), **Cor de destaque** (Lima, Ciano, Âmbar, Violeta, Grafite), **Plano de fundo** (Liso, Grade, Pontos, Linhas, *Imagem própria* — JPG, PNG, WebP ou BMP até 15 MB — ou *Papel de parede* do Windows) e **Legibilidade** (o quanto a cor do painel cobre a imagem). Muda na hora, sem reiniciar. |
 | **Formato do notch** | **Notch** (preso à borda de cima), **Ilha** (cápsula flutuante) ou **Aba** (cantos quase retos). |
-| **Temas da época** | Cartões com a prévia de cada época (o mascote já vestido). **Automático** (padrão): Natal (dezembro), Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e o seu aniversário (*Seu aniversário*: DD/MM) mudam o notch e o mascote sozinhos — e no dia especial o mascote acena e faz a festa da época (neve, confete, estrelas). Também dá para escolher uma época na mão, ou **Desligado**. |
+| **Temas da época** | Cartões com a prévia de cada época (o mascote já vestido). **Automático** (padrão): Natal (dezembro), Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e o seu aniversário (*Seu aniversário*: DD/MM) mudam o notch e o mascote sozinhos — a época dá a cor de destaque, a faixa no topo do painel e o emblema; no dia especial o mascote acena e caem partículas (neve, confete, estrelas). Também dá para escolher uma época na mão, ou **Desligado**. |
 | **Quando o notch aparece** | *Sempre visível* ou *Escondido* (aparece ao passar o mouse na borda de cima ou ao falar com o Jarvis). |
 | **Em qual monitor** | Principal, um específico, ou *os dois* (vai para o monitor onde está o mouse). |
 | **Clima** | Digite sua cidade e **Salvar** — ele mostra o que vai aparecer. |
@@ -710,7 +712,7 @@ cargo test -p openjarvis       # Rust
 ### Prévia sem o app (no navegador)
 
 Com `npx vite` rodando, abra `http://localhost:1420/dev/notch-preview.html` — o notch inteiro com dados fictícios. Parâmetros úteis:
-`?open=agenda` (abre uma aba), `?open=whatsapp&wachat=Ana Souza` (uma conversa), `?theme=glass` / `?theme=midnight` (visual), `?widgets=1` / `?widgets=fps&game=1` (widgets), `?alert=1` (lembrete), `?net=off`.
+`?open=agenda` (abre uma aba), `?open=whatsapp&wachat=Ana Souza` (uma conversa), `?scheme=light` / `?accent=cyan` / `?bg=grid` ou `?bg=wallpaper` (aparência), `?widgets=1` / `?widgets=fps&game=1` (widgets), `?alert=1` (lembrete), `?net=off`.
 
 As imagens deste README saem dela: `python scripts/readme_shots.py` (precisa de Chrome/Edge e `pip install pillow`).
 
@@ -722,7 +724,8 @@ src/                        front-end (TypeScript, sem framework)
   jarvis/notch_widgets.ts   clima, círculos do PC, FPS, ping
   jarvis/tool_tabs.ts       abas E-mail e WhatsApp, áudio
   jarvis/voice.ts           voz: escuta, comando, resposta falada (sem markdown)
-  jarvis/glass.css          visuais Cristal e Meia-noite (sobre o Grafite, notch_v2.css)
+  jarvis/identity.css       identidade visual: tokens claro/escuro, cores de destaque, planos de fundo
+  jarvis/seasons.css, season_fx.ts  temas da época (cor, faixa e emblema em linha, partículas do dia especial)
   jarvis/agenda_panel.ts    Agenda (Semana/Mês/Ano)
   jarvis/music_panel.ts     Spotify
   mochi/                    o mascote (Canvas 2D): personagens, roupas, acabamentos e mascotes importados (Lottie/Rive)
@@ -745,6 +748,7 @@ src-tauri/src/              back-end (Rust)
   wakeword.rs               cadastro de voz e “Jarvis” reconhecido no PC (cpal + Rustpotter)
   media_sessions.rs         mídia de qualquer app (SMTC)
   alerts.rs                 lembretes e notificações
+  appearance.rs             imagem de fundo própria e papel de parede do Windows
   routines.rs               rotinas com gatilho
   file_search.rs, notes.rs  busca de arquivos, Obsidian
   island.rs                 janela do notch, monitores, clique

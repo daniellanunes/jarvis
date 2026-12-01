@@ -1,0 +1,505 @@
+/* Jarvis identity — "Folha técnica".
+   The look of an electronic component's datasheet: deep graphite or clean
+   technical white, 1 px hairlines, small tracked labels for headings, figures
+   in a monospaced face only where they are measurements (time, size, counts),
+   status as LEDs, and one signature: a dimension line under each page title.
+   Light, dark or the system's choice (data-scheme on <html>); an accent from
+   five (data-accent); an optional panel background (data-bg).
+   Loaded last: it owns every colour token the other sheets read. */
+
+/* ── Accents: a fill for each scheme, and a text shade that reads on light. ── */
+html {
+  --acc-d: #a3e635;
+  --acc-d-hi: #bef264;
+  --acc-l: #84cc16;
+  --acc-l-hi: #65a30d;
+  --acc-l-fg: #0b0d0f;
+  --acc-l-text: #3f6212;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+}
+html[data-accent="cyan"] {
+  --acc-d: #22d3ee;
+  --acc-d-hi: #67e8f9;
+  --acc-l: #0891b2;
+  --acc-l-hi: #0e7490;
+  --acc-l-fg: #ffffff;
+  --acc-l-text: #0e7490;
+}
+html[data-accent="amber"] {
+  --acc-d: #fbbf24;
+  --acc-d-hi: #fcd34d;
+  --acc-l: #d97706;
+  --acc-l-hi: #b45309;
+  --acc-l-fg: #ffffff;
+  --acc-l-text: #b45309;
+}
+html[data-accent="violet"] {
+  --acc-d: #a78bfa;
+  --acc-d-hi: #c4b5fd;
+  --acc-l: #7c3aed;
+  --acc-l-hi: #6d28d9;
+  --acc-l-fg: #ffffff;
+  --acc-l-text: #6d28d9;
+}
+html[data-accent="graphite"] {
+  --acc-d: #e8ecf0;
+  --acc-d-hi: #ffffff;
+  --acc-l: #1b2026;
+  --acc-l-hi: #2d343c;
+  --acc-l-fg: #ffffff;
+  --acc-l-text: #1b2026;
+}
+
+/* ── Dark (default), and the surfaces that are always dark: the notch itself
+   is a piece of hardware at the top of the screen, whatever the scheme. ── */
+:root,
+html[data-scheme="dark"],
+.notch-pill,
+.notch-voice-bar,
+.notch-tip,
+.wake-strip {
+  color-scheme: dark;
+  --ink: 233 237 241;
+  --bg: #0d0f12;
+  --sidebar: #0a0c0e;
+  --card: #13161a;
+  --card-2: #191d22;
+  --surface: var(--card);
+  --surface-2: var(--card-2);
+  --well: #08090b;
+  --text-strong: #ffffff;
+  --text: #e8ecf0;
+  --text-1: var(--text);
+  --text-2: #b0b8c1;
+  --text-3: #808994;
+  --muted: #8b939d;
+  --border: rgb(var(--ink) / 0.08);
+  --border-hi: rgb(var(--ink) / 0.15);
+  --line: rgb(var(--ink) / 0.07);
+  --hover: rgb(var(--ink) / 0.05);
+  --press: rgb(var(--ink) / 0.09);
+  --tick: rgb(var(--ink) / 0.28);
+  --accent: var(--acc-d);
+  --accent-hover: var(--acc-d-hi);
+  --accent-fg: #0b0d0f;
+  --accent-text: var(--acc-d);
+  --focus: var(--acc-d);
+  --live: #34d399;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --red: #f87171;
+  --danger: #ef4444;
+  --panel-shadow: 0 24px 64px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
+  --card-shadow: none;
+}
+
+html[data-scheme="light"] {
+  color-scheme: light;
+  --ink: 17 21 26;
+  --bg: #f3f4f6;
+  --sidebar: #ebedf0;
+  --card: #ffffff;
+  --card-2: #f6f7f9;
+  --surface: var(--card);
+  --surface-2: var(--card-2);
+  --well: #e9ecef;
+  --text-strong: #06080a;
+  --text: #13171c;
+  --text-1: var(--text);
+  --text-2: #3b434c;
+  --text-3: #5d6671;
+  --muted: #5f6873;
+  --border: rgb(var(--ink) / 0.11);
+  --border-hi: rgb(var(--ink) / 0.19);
+  --line: rgb(var(--ink) / 0.09);
+  --hover: rgb(var(--ink) / 0.05);
+  --press: rgb(var(--ink) / 0.08);
+  --tick: rgb(var(--ink) / 0.32);
+  --accent: var(--acc-l);
+  --accent-hover: var(--acc-l-hi);
+  --accent-fg: var(--acc-l-fg);
+  --accent-text: var(--acc-l-text);
+  --focus: var(--acc-l-text);
+  --live: #059669;
+  --ok: #059669;
+  --warn: #b45309;
+  --red: #dc2626;
+  --danger: #dc2626;
+  --panel-shadow: 0 24px 56px rgb(15 18 22 / 0.18), 0 2px 8px rgb(15 18 22 / 0.08);
+  --card-shadow: 0 1px 2px rgb(15 18 22 / 0.05);
+}
+/* The always-dark notch keeps its own tokens inside a light page. */
+html[data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: dark;
+  --ink: 233 237 241;
+  --text: #e8ecf0;
+  --text-2: #b0b8c1;
+  --text-3: #808994;
+  --border: rgb(var(--ink) / 0.08);
+  --border-hi: rgb(var(--ink) / 0.15);
+  --hover: rgb(var(--ink) / 0.05);
+  --press: rgb(var(--ink) / 0.09);
+  --accent: var(--acc-d);
+  --accent-text: var(--acc-d);
+  --accent-fg: #0b0d0f;
+}
+
+html,
+body {
+  font-family: var(--font-ui);
+}
+
+/* ── The panel ─────────────────────────────────────────────────────────────── */
+.notch-panel {
+  background: var(--bg);
+  border: 1px solid var(--border-hi);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  box-shadow: var(--panel-shadow);
+  color: var(--text);
+}
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+}
+.nav-item {
+  color: var(--text-2);
+}
+.nav-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-item.active {
+  background: var(--press);
+  color: var(--text-strong);
+}
+.nav-item.active .nav-icon {
+  color: var(--accent-text);
+  opacity: 1;
+}
+.nav-item.active::before {
+  content: none;
+}
+
+/* Headings are small tracked labels, the way a datasheet names its blocks. */
+.sec-title,
+.tt-card-title,
+.mascot-label,
+.mascot-group-title,
+.meet-sec-title {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+/* The signature: a dimension line under the page title, its width measured
+   by the title itself, with a tick at each end. */
+.page-title {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  padding-bottom: 8px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+}
+.page-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  background:
+    linear-gradient(var(--tick), var(--tick)) left center / 100% 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) left center / 1px 7px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) right center / 1px 7px no-repeat;
+  pointer-events: none;
+}
+.page-sub {
+  color: var(--text-3);
+}
+
+/* Cards: hairline, flat, one radius. */
+.card,
+.tt-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--card-shadow);
+}
+
+/* Controls */
+.btn {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 1px solid transparent;
+}
+.btn:hover {
+  background: var(--accent-hover);
+}
+.btn-ghost,
+.btn.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border-hi);
+  color: var(--text);
+}
+.btn-ghost:hover,
+.btn.btn-ghost:hover {
+  background: var(--hover);
+}
+.input {
+  background: var(--card);
+  border: 1px solid var(--border-hi);
+  color: var(--text);
+}
+.input::placeholder {
+  color: var(--text-3);
+}
+.input:focus {
+  outline: none;
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.filter-chip.on,
+.outfit-chip.on,
+.species-card.on {
+  background: var(--press);
+  border-color: color-mix(in srgb, var(--accent-text) 55%, transparent);
+  color: var(--text-strong);
+}
+
+/* Native checkboxes, radios and sliders take the accent. */
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+/* Status as LEDs: a lit dot with a dark bezel, no glow. */
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.28);
+  background-image: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.55) 0 22%, transparent 45%);
+}
+.status-dot.green {
+  background-color: var(--live);
+}
+
+/* Figures that are measurements read in the mono face, aligned. */
+.notch-clock,
+.stat-num,
+.meet-rec-time,
+.rec-time,
+.tr-count,
+.mp-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* Browser surfaces */
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-strong);
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--ink) / 0.14);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--ink) / 0.24);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Panel background (Ajustes → Notch → Aparência) ────────────────────────── */
+.notch-panel {
+  position: relative;
+  isolation: isolate;
+}
+.panel-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.panel-bg.grid {
+  background-image:
+    linear-gradient(rgb(var(--ink) / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ink) / 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+}
+.panel-bg.dots {
+  background-image: radial-gradient(rgb(var(--ink) / 0.16) 1px, transparent 1.6px);
+  background-size: 14px 14px;
+}
+.panel-bg.lines {
+  background-image: repeating-linear-gradient(135deg, rgb(var(--ink) / 0.045) 0 1px, transparent 1px 11px);
+}
+.panel-bg.photo::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  background: var(--bg-image) center / cover no-repeat;
+  filter: blur(var(--bg-blur, 18px)) saturate(1.1);
+}
+/* The scheme's ground over the picture, so text stays readable. */
+.panel-bg.photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: var(--bg-dim, 0.62);
+}
+/* With a background, the shell lets it through. */
+html[data-bg] .main {
+  background: transparent;
+}
+html[data-bg="photo"] .sidebar {
+  background: color-mix(in srgb, var(--sidebar) 70%, transparent);
+}
+html[data-bg="photo"] :is(.card, .tt-card) {
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+}
+
+/* ── Ajustes → Aparência ──────────────────────────────────────────────────── */
+.appearance-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--well);
+  border: 1px solid var(--border);
+}
+.appearance-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.appearance-seg button.on {
+  background: var(--card);
+  color: var(--text-strong);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+.accent-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.accent-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.accent-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+}
+.accent-swatch.on {
+  border-color: var(--accent-text);
+  color: var(--text-strong);
+  background: var(--press);
+}
+.bg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.bg-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.bg-option:hover {
+  background: var(--hover);
+}
+.bg-option.on {
+  border-color: var(--accent-text);
+  color: var(--text-strong);
+  background: var(--press);
+}
+.bg-thumb {
+  position: relative;
+  height: 52px;
+  border-radius: 6px;
+  background-color: var(--bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.bg-thumb.photo {
+  background: var(--bg-image, var(--well)) center / cover no-repeat;
+}
+.bg-thumb.photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0.35;
+}
+.bg-thumb .bg-thumb-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  color: var(--text-2);
+}
+
+/* A white mascot would vanish on the light ground: a hairline of shadow. */
+html[data-scheme="light"] .notch-panel canvas:not(.season-canvas) {
+  filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.45)) drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.18));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+  }
+}

@@ -13,11 +13,11 @@
   --card-2: #212125;
   --surface: #1a1a1d;
   --surface-2: #212125;
-  --hover: rgba(255, 255, 255, 0.05);
-  --press: rgba(255, 255, 255, 0.08);
-  --border: rgba(255, 255, 255, 0.07);
-  --border-hi: rgba(255, 255, 255, 0.12);
-  --line: rgba(255, 255, 255, 0.07);
+  --hover: rgb(var(--ink) / 0.05);
+  --press: rgb(var(--ink) / 0.08);
+  --border: rgb(var(--ink) / 0.07);
+  --border-hi: rgb(var(--ink) / 0.12);
+  --line: rgb(var(--ink) / 0.07);
   --text: #ececee;
   --text-2: #a8a8b0;
   --text-3: #74747c;
@@ -54,7 +54,7 @@ button {
 .notch-pill,
 .notch-voice-bar {
   background: #0d0d0f;
-  border-color: rgba(255, 255, 255, 0.09);
+  border-color: rgb(var(--ink) / 0.09);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
 }
 .notch-pill:hover {
@@ -73,7 +73,7 @@ button {
 .notch-voice-bar.thinking,
 .notch-voice-bar.executing {
   background: #0f0f11;
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: rgb(var(--ink) / 0.12);
 }
 .status-dot.thinking,
 .thinking-dots i {
@@ -83,7 +83,7 @@ button {
 /* ── Panel shell ───────────────────────────────────────────────────────────── */
 .notch-panel {
   background: var(--bg);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgb(var(--ink) / 0.09);
   border-top: none;
   border-radius: 0 0 14px 14px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
@@ -240,7 +240,7 @@ button {
   color: var(--accent-fg);
 }
 .circle-btn.primary:hover {
-  background: #fff;
+  background: var(--accent-hover);
 }
 
 /* ── Home ──────────────────────────────────────────────────────────────────── */
@@ -464,7 +464,7 @@ button {
 .sys-confirm-cmd {
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 11.5px;
-  background: #0d0d0f;
+  background: var(--well);
   border-radius: var(--r-sm);
 }
 
@@ -642,7 +642,7 @@ button {
   flex: 1;
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--ink) / 0.1);
   cursor: pointer;
   position: relative;
 }
@@ -715,7 +715,7 @@ button {
   transition: transform 0.08s;
 }
 .mp-play:hover {
-  background: #fff;
+  background: var(--accent-hover);
 }
 .mp-play:active {
   transform: scale(0.95);
@@ -937,7 +937,7 @@ button {
 }
 .mp-side::-webkit-scrollbar-thumb,
 .mp-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--ink) / 0.1);
   border-radius: 3px;
 }
 
@@ -1020,7 +1020,7 @@ button {
   cursor: pointer;
 }
 .mp-primary:hover {
-  background: #fff;
+  background: var(--accent-hover);
 }
 .mp-primary:disabled {
   opacity: 0.6;
@@ -1136,7 +1136,7 @@ button {
   width: 5px;
 }
 .ag-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--ink) / 0.1);
   border-radius: 3px;
 }
 .ag-day {

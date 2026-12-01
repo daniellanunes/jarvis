@@ -152,6 +152,12 @@ const answers: Record<string, (args: any) => unknown> = {
     }
   },
   jarvis_local_ai: () => ({ up: params.get("ollama") !== "off", model: "qwen2.5:1.5b", online: true }),
+  // A fictional "wallpaper" for the background option (a soft landscape-like gradient).
+  appearance_wallpaper: () =>
+    "data:image/svg+xml;base64," +
+    btoa('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b5876"/><stop offset="1" stop-color="#e8a87c"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/><path d="M0 620 L300 480 L520 600 L800 420 L1100 610 L1600 470 L1600 900 L0 900Z" fill="#1d2b3a"/><path d="M0 720 L400 610 L760 720 L1200 600 L1600 700 L1600 900 L0 900Z" fill="#0f1822"/></svg>'),
+  appearance_image: () => null,
+  appearance_save_image: () => undefined,
   meeting_recording: () => (params.has("rec") ? { id: "r1", title: "Daily do time", elapsedSecs: 754 } : null),
   meeting_list: () => meetingsDemo,
   meeting_start: (a: any) => ({ id: "r2", title: a?.title || "Reunião de agora", started: now, status: "recording" }),
@@ -284,7 +290,7 @@ const answers: Record<string, (args: any) => unknown> = {
   wakeword_status: () => ({ active: params.has("enrolled"), enrolled: params.has("enrolled"), samples: 0, samplesWanted: 6, error: "" }),
   wakeword_restart: () => null,
   weather_now: (a: any) => ({ place: a?.city ? `${a.city}, Pernambuco` : "Recife, Pernambuco", temp: 30.9, feels: 35.5, max: 31.3, min: 25.8, rainChance: 40, code: 2, isDay: true, kind: params.get("wkind") ?? "partly", label: "Parcialmente nublado" }),
-  boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisTheme: params.get("theme") ?? "graphite", jarvisNotchShape: params.get("shape") ?? "notch", jarvisSeason: params.get("season") ?? "off", ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),
+  boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisScheme: params.get("scheme") ?? "dark", jarvisAccent: params.get("accent") ?? "lime", jarvisBackground: params.get("bg") ?? "none", jarvisNotchShape: params.get("shape") ?? "notch", jarvisSeason: params.get("season") ?? "off", ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),
   jarvis_data_load: () => data,
   jarvis_brain_status: () => ({
     groqConfigured: true, geminiConfigured: true, openaiConfigured: false, claudeConfigured: true, ollamaUrl: "", brainMode: "auto",

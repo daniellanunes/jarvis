@@ -36,7 +36,7 @@
   padding: 0 8px;
   border-radius: 10px;
   background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
+  color: var(--red);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -63,7 +63,7 @@
   font-size: 22px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #fca5a5;
+  color: var(--red);
 }
 .meet-start {
   display: inline-flex;
@@ -87,14 +87,14 @@
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  background: var(--card, rgba(255, 255, 255, 0.03));
+  background: var(--card, rgb(var(--ink) / 0.03));
   color: inherit;
   font: inherit;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 .meet-row:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--ink) / 0.07);
 }
 .meet-row-title {
   font-weight: 600;
@@ -116,10 +116,10 @@
   flex: none;
 }
 .meet-status.done {
-  color: #86efac;
+  color: var(--ok);
 }
 .meet-status.error {
-  color: #fca5a5;
+  color: var(--red);
 }
 .meet-status.pulse {
   animation: meet-blink 1.4s ease-in-out infinite;
@@ -168,7 +168,7 @@
   gap: 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink) / 0.03);
   border: 1px solid var(--border);
   font-size: 13px;
 }
@@ -184,7 +184,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   background: rgba(239, 68, 68, 0.12);
-  color: #fca5a5;
+  color: var(--red);
   font-size: 12.5px;
 }
 .meet-transcript {
@@ -200,7 +200,7 @@
   white-space: pre-wrap;
 }
 .btn.danger {
-  color: #fca5a5;
+  color: var(--red);
 }
 
 @media (prefers-reduced-motion: reduce) {

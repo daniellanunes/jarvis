@@ -226,6 +226,14 @@ export interface Settings {
   jarvisMeetingKeepAudio?: boolean;
   /** Write what is said, answers and names into the log (off: only sizes). */
   jarvisLogContent?: boolean;
+  /** "system" (follow Windows) | "light" | "dark". */
+  jarvisScheme?: "system" | "light" | "dark";
+  /** "lime" | "cyan" | "amber" | "violet" | "graphite". */
+  jarvisAccent?: string;
+  /** "none" | "grid" | "dots" | "lines" | "image" | "wallpaper". */
+  jarvisBackground?: string;
+  /** How much of the scheme's ground covers a picture background (20–90). */
+  jarvisBackgroundDim?: number;
   /** "local": the enrolled "Jarvis" spotted on the PC; "cloud": transcribed sentences. */
   jarvisWakeEngine?: "local" | "cloud";
   /** Local wake word: 0.35 (easier) – 0.7 (stricter). */
@@ -298,6 +306,10 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisMeetingObsidian: true,
   jarvisMeetingKeepAudio: false,
   jarvisLogContent: false,
+  jarvisScheme: "system",
+  jarvisAccent: "lime",
+  jarvisBackground: "none",
+  jarvisBackgroundDim: 62,
   jarvisWakeEngine: "local",
   jarvisWakeThreshold: 0.45,
 };

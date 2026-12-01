@@ -109,21 +109,23 @@ def main() -> None:
         ("panel-spotify", "open=music"),
         ("panel-mail", "open=mail"),
         ("panel-whatsapp", "open=whatsapp"),
-        ("panel-whatsapp-chat", "open=whatsapp&wachat=Ana Souza&call=active&theme=glass"),
+        ("panel-whatsapp-chat", "open=whatsapp&wachat=Ana Souza&call=active"),
         ("panel-pc", "open=pc&scroll=end"),
         ("panel-routines", "open=tasks&sub=Rotinas"),
         ("panel-contacts", "open=tasks&sub=Contatos"),
-        ("panel-season-natal", "open=home&season=natal&theme=glass"),
-        ("panel-season-junina", "open=home&season=junina&theme=glass"),
-        ("panel-liquid", "open=home&theme=liquid&glint=420,230"),
+        ("panel-season-natal", "open=home&season=natal&scheme=dark"),
+        ("panel-season-junina", "open=home&season=junina&scheme=light"),
+        ("panel-dark", "open=home&scheme=dark"),
+        ("panel-light", "open=home&scheme=light"),
+        ("panel-wallpaper", "open=home&scheme=light&bg=wallpaper"),
+        ("panel-grid", "open=home&scheme=dark&bg=grid&accent=cyan"),
+        ("settings-appearance", "open=settings&sub=Notch&scroll=Aparência"),
         ("settings-seasons", "open=settings&sub=Notch&season=auto&scroll=Temas da época"),
         ("settings-obs-backup", "open=settings&scroll=OBS Studio"),
         ("settings-ai", "open=settings&scroll=Trocar de IA automaticamente"),
         ("settings-notch", "open=settings&sub=Notch&scroll=Informações no notch"),
         ("settings-voice", "open=settings&enrolled=1&scroll=Reconhecimento da sua voz"),
-        ("settings-visual", "open=settings&sub=Notch&theme=glass"),
         ("settings-voice-picker", "open=settings&scroll=Voz do Jarvis"),
-        ("panel-glass", "open=home&widgets=1&theme=glass"),
         ("settings-folders", "open=settings&scroll=Editor de código dos projetos"),
         ("settings-mascots", "open=settings&sub=Mascote&species=fox&color=fb923c"),
         ("settings-ollama-off", "open=settings&ollama=off&scroll=IA local (sem internet)"),
@@ -135,19 +137,6 @@ def main() -> None:
     for n, img in imgs.items():
         img.crop(box).save(OUT / f"{n}.png", optimize=True)
         print("ok", n)
-    # The three looks of the pill, one under the other.
-    pills = []
-    for theme in ["graphite", "glass", "midnight"]:
-        p = raw(f"widgets=1&theme={theme}", 4200)
-        pills.append(p.crop(content_box(p, 40)))
-    w = max(i.width for i in pills)
-    sheet = Image.new("RGB", (w, sum(i.height for i in pills) + 40), pills[0].getpixel((2, 2)))
-    y = 0
-    for i in pills:
-        sheet.paste(i, ((w - i.width) // 2, y))
-        y += i.height + 20
-    sheet.save(OUT / "notch-themes.png", optimize=True)
-    print("ok notch-themes")
 
     tour = ["panel-home", "panel-agenda", "panel-spotify", "panel-mail", "panel-whatsapp", "panel-pc"]
     gif("tour", [imgs[n].crop(box) for n in tour], 1600, 900)

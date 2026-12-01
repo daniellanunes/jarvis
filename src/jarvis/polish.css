@@ -4,7 +4,7 @@
 /* ── Browser surfaces ────────────────────────────────────────────────────── */
 ::selection {
   background: rgba(140, 170, 255, 0.35);
-  color: #fff;
+  color: var(--accent-fg);
 }
 input,
 textarea,
@@ -89,7 +89,7 @@ textarea,
   font-weight: 600;
 }
 .ollama-status.ok {
-  color: #86efac;
+  color: var(--ok);
 }
 .ollama-status.off {
   color: var(--muted);
@@ -103,7 +103,7 @@ textarea,
 .ollama-steps code {
   padding: 1px 6px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--ink) / 0.08);
   font-size: 12px;
 }
 .ollama-models {
@@ -126,7 +126,7 @@ textarea,
   cursor: pointer;
 }
 .ollama-model:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--ink) / 0.05);
   border-style: solid;
 }
 .ollama-model-name {
@@ -141,7 +141,7 @@ textarea,
   height: 6px;
   margin-top: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--ink) / 0.08);
   overflow: hidden;
 }
 .ollama-bar-fill {
@@ -152,5 +152,5 @@ textarea,
 }
 .ollama-test {
   font-size: 12px;
-  color: #86efac;
+  color: var(--ok);
 }

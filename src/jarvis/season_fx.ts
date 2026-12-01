@@ -1,9 +1,9 @@
-// The living part of the seasonal looks (seasons.ts): a canvas over the open
-// panel with each season's particles — snow, fireworks, confetti, bats,
-// balloons, embers — plus the garland under the pill, the corner ornament
-// and the season card on Início. One canvas for the whole app, moved into
-// each new panel so the animation never restarts; 30 fps at most, and it
-// sleeps while the panel is closed or the window hidden.
+// The seasonal looks (seasons.ts), drawn like the rest of the identity: one
+// thin line in the season's accent. A small emblem per season (Início and
+// Ajustes), a fine illustrated strip along the top of the open panel, and the
+// particles — only on the special day itself. One canvas for the whole app,
+// moved into each new panel so the animation never restarts; 30 fps at most,
+// and it sleeps while the panel is closed or the window hidden.
 
 import { h } from "../views/dom";
 import type { SeasonId } from "./seasons";
@@ -366,108 +366,71 @@ export function attachSeasonCanvas(panel: HTMLElement, season: SeasonId | null) 
   fx.wake();
 }
 
-// ── The garland under the pill ──────────────────────────────────────────────
+// ── Line art: emblems and the strip ─────────────────────────────────────────
+// Every mark is one stroke of currentColor (the season's accent), 24 units
+// high, round caps; nothing filled, nothing in a second colour.
 
-const BULBS: Record<SeasonId, string[]> = {
-  natal: ["#ef4444", "#22c55e", "#facc15", "#3b82f6", "#f97316"],
-  anonovo: ["#facc15", "#fde68a", "#fef3c7"],
-  carnaval: ["#ec4899", "#a855f7", "#facc15", "#22c55e", "#38bdf8"],
-  pascoa: ["#f9a8d4", "#a7f3d0", "#fde68a", "#c4b5fd"],
-  junina: ["#ef4444", "#facc15", "#22c55e", "#3b82f6", "#f97316"],
-  halloween: ["#f97316", "#a855f7"],
-  aniversario: ["#f472b6", "#60a5fa", "#facc15", "#34d399", "#a78bfa"],
+/** A 24×24 emblem per season. */
+const EMBLEM: Record<SeasonId, string> = {
+  natal: `<path d="M12 2.8 L6.4 10.6 H9 L5 16.6 H19 L15 10.6 H17.6 Z"/><path d="M12 16.6 V21"/><path d="M9.6 13.4 h0.01 M14.2 12.2 h0.01 M12 7.6 h0.01"/>`,
+  anonovo: `<path d="M12 3.5 V8 M12 16 V20.5 M3.5 12 H8 M16 12 H20.5 M6 6 L9 9 M15 15 L18 18 M18 6 L15 9 M9 15 L6 18"/><circle cx="12" cy="12" r="1.6"/>`,
+  carnaval: `<path d="M3 9.2 C6 6.4 9.2 7.2 12 9 C14.8 7.2 18 6.4 21 9.2 C21 14 18.2 16.2 15 15.2 C13.6 14.7 12.8 13.4 12 12.8 C11.2 13.4 10.4 14.7 9 15.2 C5.8 16.2 3 14 3 9.2 Z"/><ellipse cx="8" cy="11" rx="2" ry="1.3"/><ellipse cx="16" cy="11" rx="2" ry="1.3"/>`,
+  pascoa: `<path d="M12 3.2 C8.2 3.2 5.8 9 5.8 13.6 C5.8 17.6 8.6 20.6 12 20.6 C15.4 20.6 18.2 17.6 18.2 13.6 C18.2 9 15.8 3.2 12 3.2 Z"/><path d="M6.4 12 L8.8 14 L11.2 12 L13.6 14 L16 12 L17.8 13.4"/>`,
+  junina: `<path d="M12 3 L17.4 9.4 L12 18.4 L6.6 9.4 Z"/><path d="M6.6 9.4 H17.4 M8.9 6.2 H15.1 M8.6 12.8 H15.4"/><path d="M12 18.4 C11 19.8 11.2 21 12 21.6 C12.8 21 13 19.8 12 18.4"/>`,
+  halloween: `<path d="M12 7.2 C6.4 7.2 4 10 4 13.8 C4 17.8 7 20.2 12 20.2 C17 20.2 20 17.8 20 13.8 C20 10 17.6 7.2 12 7.2 Z"/><path d="M12 7.2 C9.8 10.2 9.8 17.2 12 20.2 M12 7.2 C14.2 10.2 14.2 17.2 12 20.2"/><path d="M12 7.2 C12 5.2 13 4 14.6 3.6"/>`,
+  aniversario: `<path d="M5 20.4 H19 V12.6 H5 Z"/><path d="M5 15.6 C6.2 16.8 7.6 16.8 8.6 15.6 C9.8 16.8 11.2 16.8 12.2 15.6 C13.4 16.8 14.8 16.8 15.8 15.6 C16.8 16.6 18 16.6 19 15.6"/><path d="M12 12.6 V8.6"/><path d="M12 4.4 C10.9 5.9 11.1 7.2 12 7.6 C12.9 7.2 13.1 5.9 12 4.4"/>`,
 };
 
-/** A wire hanging in loops under the pill, with bulbs (or little flags) on it. */
-export function garland(season: SeasonId): HTMLElement {
-  const flags = season === "junina" || season === "aniversario";
-  const n = 13;
-  const colors = BULBS[season];
-  const loops = 4;
-  // The wire dips between the hooks: y = sag · |sin(π·loops·x)|.
-  const wire = Array.from({ length: 81 }, (_, i) => {
-    const x = i / 80;
-    return `${(x * 100).toFixed(2)},${(1.5 + 6.5 * Math.abs(Math.sin(Math.PI * loops * x))).toFixed(2)}`;
-  }).join(" ");
-  const el = h("div", { class: `season-garland ${flags ? "flags" : "bulbs"}` });
-  el.innerHTML = `<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><polyline points="${wire}" fill="none" stroke="rgba(30,30,30,0.9)" stroke-width="0.7" vector-effect="non-scaling-stroke"/></svg>`;
-  for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) / n;
-    const y = 1.5 + 6.5 * Math.abs(Math.sin(Math.PI * loops * x));
-    const b = h("i", { class: "season-bulb" });
-    b.style.left = `${x * 100}%`;
-    b.style.top = `${y * 10}%`;
-    b.style.setProperty("--c", colors[i % colors.length]);
-    b.style.animationDelay = `${(i % 5) * 0.32}s`;
-    el.append(b);
-  }
-  return el;
-}
-
-// ── The corner ornament ─────────────────────────────────────────────────────
-
-const ART: Partial<Record<SeasonId, string>> = {
-  natal: `<svg viewBox="0 0 90 110"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22c55e"/><stop offset="1" stop-color="#15803d"/></linearGradient></defs>
-    <polygon points="45,6 50,16 61,16 52,23 56,34 45,27 34,34 38,23 29,16 40,16" fill="#facc15" class="art-star"/>
-    <path d="M45 22 L70 52 H58 L78 78 H62 L84 104 H6 L28 78 H12 L32 52 H20 Z" fill="url(#tg)"/>
-    <path d="M24 70 Q45 80 66 66 M18 94 Q45 104 74 90" stroke="#fde68a" stroke-width="1.4" fill="none" opacity="0.8"/>
-    <circle cx="36" cy="58" r="3.2" fill="#ef4444" class="art-tw"/><circle cx="56" cy="62" r="3.2" fill="#3b82f6" class="art-tw d2"/>
-    <circle cx="30" cy="86" r="3.4" fill="#facc15" class="art-tw d3"/><circle cx="52" cy="82" r="3.4" fill="#ef4444" class="art-tw d4"/>
-    <circle cx="66" cy="96" r="3.4" fill="#a855f7" class="art-tw d2"/><circle cx="42" cy="98" r="3" fill="#22d3ee" class="art-tw"/>
-    <rect x="40" y="104" width="10" height="6" fill="#7c2d12"/></svg>`,
-  anonovo: `<svg viewBox="0 0 100 100"><g class="art-clink-l"><path d="M30 20 L44 20 L40 50 Q37 58 37 66 L37 84 L45 88 L27 88 L35 84 L35 66 Q35 58 32 50 Z" fill="rgba(253,230,138,0.25)" stroke="#fde68a" stroke-width="1.6"/><path d="M32 30 L42 30 L39.5 48 L34 48 Z" fill="#facc15" opacity="0.8"/></g>
-    <g class="art-clink-r"><path d="M56 20 L70 20 L68 50 Q65 58 65 66 L65 84 L73 88 L55 88 L63 84 L63 66 Q63 58 60 50 Z" fill="rgba(253,230,138,0.25)" stroke="#fde68a" stroke-width="1.6"/><path d="M58 30 L68 30 L66.5 48 L61 48 Z" fill="#facc15" opacity="0.8"/></g>
-    <g fill="#fde68a" class="art-tw"><circle cx="50" cy="12" r="2"/><circle cx="40" cy="8" r="1.4"/><circle cx="60" cy="8" r="1.4"/></g></svg>`,
-  carnaval: `<svg viewBox="0 0 110 80"><path d="M10 30 Q20 12 42 22 Q55 30 68 22 Q90 12 100 30 Q98 52 76 54 Q62 54 55 42 Q48 54 34 54 Q12 52 10 30 Z" fill="#a855f7" stroke="#facc15" stroke-width="2"/>
-    <ellipse cx="34" cy="36" rx="9" ry="6" fill="#0b0712"/><ellipse cx="76" cy="36" rx="9" ry="6" fill="#0b0712"/>
-    <path d="M100 30 Q112 10 104 0 M98 28 Q116 22 110 8" stroke="#ec4899" stroke-width="3" fill="none" class="art-sway"/>
-    <circle cx="20" cy="24" r="2" fill="#facc15"/><circle cx="90" cy="24" r="2" fill="#22c55e"/><circle cx="55" cy="30" r="2.4" fill="#38bdf8"/></svg>`,
-  pascoa: `<svg viewBox="0 0 110 80"><ellipse cx="34" cy="44" rx="13" ry="17" fill="#f9a8d4"/><path d="M22 44 Q34 36 46 44" stroke="#fff" stroke-width="2.4" fill="none"/>
-    <ellipse cx="58" cy="40" rx="13" ry="18" fill="#a7f3d0"/><path d="M46 38 L52 44 L58 38 L64 44 L70 38" stroke="#fff" stroke-width="2" fill="none"/>
-    <ellipse cx="80" cy="46" rx="12" ry="16" fill="#fde68a"/><circle cx="76" cy="42" r="2" fill="#f472b6"/><circle cx="84" cy="50" r="2" fill="#a78bfa"/><circle cx="82" cy="40" r="2" fill="#60a5fa"/>
-    <path d="M14 52 H98 L90 76 H22 Z" fill="#b45309"/><path d="M18 60 H94 M20 68 H92" stroke="#92400e" stroke-width="2"/></svg>`,
-  junina: `<svg viewBox="0 0 100 100"><path d="M22 92 L78 70 M22 70 L78 92 M30 96 L70 64" stroke="#78350f" stroke-width="7" stroke-linecap="round"/>
-    <path d="M50 76 C30 60 42 44 40 28 C52 40 58 30 56 16 C70 34 74 52 62 66 C70 62 72 54 70 48 C80 62 72 80 50 76 Z" fill="#f97316" class="art-flame"/>
-    <path d="M50 74 C40 64 46 54 46 46 C54 54 58 48 58 40 C64 52 64 64 50 74 Z" fill="#facc15" class="art-flame d2"/></svg>`,
-  halloween: `<svg viewBox="0 0 110 110"><g stroke="rgba(255,255,255,0.35)" stroke-width="1" fill="none">
-    <path d="M110 0 L40 70 M110 0 L60 90 M110 0 L80 100 M110 0 L20 40 M110 0 L0 10"/>
-    <path d="M86 24 Q90 30 96 28 Q94 34 98 40 M66 30 Q76 40 86 38 Q84 48 92 58 M46 34 Q62 52 74 52 Q72 66 84 80"/></g>
-    <g class="art-spider"><line x1="70" y1="0" x2="70" y2="58" stroke="rgba(255,255,255,0.4)" stroke-width="0.8"/><circle cx="70" cy="62" r="5" fill="#0b0712"/><circle cx="70" cy="56" r="3.2" fill="#0b0712"/>
-    <path d="M65 60 L58 56 M65 63 L57 64 M65 66 L59 70 M75 60 L82 56 M75 63 L83 64 M75 66 L81 70" stroke="#0b0712" stroke-width="1.4"/></g>
-</svg>`,
-  aniversario: `<svg viewBox="0 0 100 100"><rect x="18" y="52" width="64" height="34" rx="5" fill="#f9a8d4"/><path d="M18 62 Q26 70 34 62 Q42 70 50 62 Q58 70 66 62 Q74 70 82 62" fill="none" stroke="#fff" stroke-width="3"/>
-    <rect x="12" y="84" width="76" height="6" rx="3" fill="#e5e7eb"/><rect x="47" y="34" width="6" height="18" rx="2" fill="#60a5fa"/>
-    <path d="M50 20 C45 27 46 32 50 33 C54 32 55 27 50 20 Z" fill="#facc15" class="art-flame"/>
-    <g class="art-tw"><circle cx="28" cy="74" r="2" fill="#facc15"/><circle cx="44" cy="76" r="2" fill="#60a5fa"/><circle cx="60" cy="74" r="2" fill="#34d399"/><circle cx="74" cy="76" r="2" fill="#a78bfa"/></g></svg>`,
+/** One repeating tile per season for the strip: [width, drawing]. */
+const STRIP: Record<SeasonId, [number, string]> = {
+  natal: [
+    96,
+    `<path d="M0 5 Q24 12.5 48 5 Q72 12.5 96 5"/><path d="M24 9 V12.4"/><circle cx="24" cy="15.4" r="3"/><path d="M72 9 V11.2"/><circle cx="72" cy="13.8" r="2.6"/><path d="M48 13.6 L49 16.4 L51.8 17.4 L49 18.4 L48 21.2 L47 18.4 L44.2 17.4 L47 16.4 Z"/>`,
+  ],
+  anonovo: [
+    90,
+    `<path d="M20 6.5 V9.5 M20 14.5 V17.5 M14.5 12 H17.5 M22.5 12 H25.5 M16.2 8.2 L18.2 10.2 M21.8 13.8 L23.8 15.8 M23.8 8.2 L21.8 10.2 M18.2 13.8 L16.2 15.8"/><path d="M60 4.5 V7 M60 10 V12.5 M56.5 8.5 H59 M61 8.5 H63.5"/><circle cx="40" cy="17" r="0.9"/><circle cx="79" cy="16" r="0.9"/><circle cx="7" cy="5" r="0.8"/>`,
+  ],
+  carnaval: [
+    110,
+    `<path d="M0 15 C10 4 20 4 26 12 C32 20 42 20 46 11 C50 3 60 5 62 12"/><path d="M84 5 L88 10.5 L84 16 L80 10.5 Z"/><circle cx="100" cy="17" r="1"/><circle cx="72" cy="6" r="0.9"/>`,
+  ],
+  pascoa: [
+    84,
+    `<path d="M20 5.5 C17.2 5.5 15.4 9.6 15.4 12.8 C15.4 15.6 17.4 17.6 20 17.6 C22.6 17.6 24.6 15.6 24.6 12.8 C24.6 9.6 22.8 5.5 20 5.5 Z"/><path d="M15.8 11.4 L17.6 12.9 L19.4 11.4 L21.2 12.9 L23 11.4 L24.4 12.4"/><path d="M50 19 Q54 12 59 7"/><path d="M53.2 13.6 Q50.2 12.4 49.4 9.6 Q52.6 10.4 53.2 13.6 Z M56.2 10.2 Q58.8 8 61.6 8.6 Q59.6 11 56.2 10.2 Z"/>`,
+  ],
+  junina: [
+    72,
+    `<path d="M0 3 Q18 7 36 3 Q54 7 72 3"/><path d="M6 4 L16 5.3 L11 13.6 Z"/><path d="M42 4.2 L52 4.3 L47 12.8 Z"/><path d="M24 5 L32 4.1 L28.4 11.4 Z"/><path d="M60 4.6 L68 3.8 L64.2 11 Z"/>`,
+  ],
+  halloween: [
+    100,
+    `<path d="M14 10.5 Q18 6.5 21 9.4 Q22.2 7.4 24 8.4 Q25.8 7.4 27 9.4 Q30 6.5 34 10.5 Q30.4 9.8 28.4 12.6 Q26.4 10.6 24 12.6 Q21.6 10.6 19.6 12.6 Q17.6 9.8 14 10.5 Z"/><path d="M75 4 A7 7 0 1 0 80.4 15 A5.6 5.6 0 1 1 75 4 Z"/><circle cx="52" cy="5" r="0.8"/><circle cx="92" cy="18" r="0.8"/><circle cx="6" cy="18" r="0.8"/>`,
+  ],
+  aniversario: [
+    96,
+    `<ellipse cx="20" cy="8.6" rx="4.4" ry="5.4"/><path d="M20 14 L19 15.4 H21 Z"/><path d="M20 15.4 Q18 18.6 21 22"/><path d="M45 5 L48.4 7 M60 15.5 L58.4 18.6 M38 17 L41 16"/><circle cx="70" cy="7" r="1"/><ellipse cx="82" cy="9.4" rx="3.4" ry="4.4"/><path d="M82 13.8 Q80.4 17 82.8 20.4"/>`,
+  ],
 };
 
-const PUMPKIN = `<svg viewBox="0 0 60 50"><ellipse cx="30" cy="28" rx="28" ry="21" fill="#f97316"/><path d="M30 8 Q28 1 35 -1" stroke="#15803d" stroke-width="3.5" fill="none"/>
-  <path d="M17 23 L23 17 L25 25 Z M35 25 L37 17 L43 23 Z M16 33 Q30 45 44 33 L39 35 L35 31 L30 37 L25 31 L21 35 Z" fill="#fde047" class="art-tw"/></svg>`;
+const svgOpen = (vb: string, size: string) =>
+  `<svg viewBox="${vb}" ${size} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`;
 
-/** A small drawn mark for the season (the card on Início, never emoji). */
+/** The season's emblem, in line (Início and Ajustes; never emoji). */
 export function seasonIcon(season: SeasonId, size = 34): HTMLElement {
   const el = h("span", { class: `season-icon art-${season}`, "aria-hidden": "true" });
   el.style.width = `${size}px`;
   el.style.height = `${size}px`;
-  el.innerHTML = season === "halloween" ? PUMPKIN : ART[season] ?? "";
+  el.innerHTML = `${svgOpen("0 0 24 24", `width="${size}" height="${size}"`)}${EMBLEM[season]}</svg>`;
   return el;
 }
 
-/** The season's ornament for a corner of the panel. */
-export function cornerArt(season: SeasonId): HTMLElement | null {
-  if (season === "halloween") {
-    const wrap = h("div", { "aria-hidden": "true", style: "display:contents" });
-    const web = h("div", { class: "season-art art-halloween" });
-    web.innerHTML = ART.halloween ?? "";
-    const pumpkin = h("div", { class: "season-art art-pumpkin" });
-    pumpkin.innerHTML = PUMPKIN;
-    wrap.append(web, pumpkin);
-    return wrap;
-  }
-  const svg = ART[season];
-  if (!svg) return null;
-  const el = h("div", { class: `season-art art-${season}`, "aria-hidden": "true" });
-  el.innerHTML = svg;
+/** The fine illustrated strip along the top of the panel (or a preview). */
+export function seasonStrip(season: SeasonId): HTMLElement {
+  const [w, art] = STRIP[season];
+  const el = h("div", { class: `season-strip strip-${season}`, "aria-hidden": "true" });
+  const id = `strip-${season}-${Math.random().toString(36).slice(2, 7)}`;
+  el.innerHTML = `<svg width="100%" height="24" fill="none" aria-hidden="true"><defs><pattern id="${id}" width="${w}" height="24" patternUnits="userSpaceOnUse"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">${art}</g></pattern></defs><rect width="100%" height="24" fill="url(#${id})"/></svg>`;
   return el;
 }
 

@@ -2,14 +2,12 @@ import { forLog } from "../core/privacy";
 import "./notch.css";
 import "./notch_v2.css";
 import "./notch_motion.css";
-import "./glass.css";
-import "./liquid.css";
 import "./seasons.css";
 import "./polish.css";
+import "./identity.css";
 import { lineIcon } from "./line_icons";
-import { setLiquidGlass } from "./liquid";
 import { SEASONS, SEASON_WHEN, activeSeason, nextSeason, seasonGreeting, seasonInfo, type SeasonId } from "./seasons";
-import { attachSeasonCanvas, cornerArt, garland, seasonCountdown, seasonIcon } from "./season_fx";
+import { attachSeasonCanvas, seasonCountdown, seasonIcon, seasonStrip } from "./season_fx";
 import {
   Bridge,
   onEvent,
@@ -338,6 +336,12 @@ let mochiFinish: BodyFinish = "solid";
 /** The character and style every dressed mascot is drawn as (data.mochiSpecies / mochiPixel). */
 let mochiSpecies: Species = "mochi";
 let mochiPixel = false;
+/** Windows' light/dark preference ("Sistema" follows it). */
+const systemDark = typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: dark)") : undefined;
+/** The picture behind the panel (own image or Windows wallpaper), as a data: URL. */
+let bgImage = "";
+let bgImageFor = "";
+let bgMsg = "";
 /** Imported mascots, and the one in use (data.mochiCustom). */
 let customMascots: MascotMeta[] = [];
 let mochiCustom: MascotMeta | null = null;
@@ -829,35 +833,28 @@ export async function startJarvisNotch(root: HTMLElement) {
     decorateSeason();
   }
   /** The garland under the pill, the animation and ornament in the panel. */
+  /**
+   * The season on the open panel: a fine line strip along the top of the main
+   * column, in the season's accent; the particles only on the special day.
+   */
   function decorateSeason() {
     const season = currentSeason();
     for (const el of Array.from(root.children) as HTMLElement[]) {
-      if (el.matches(".notch-pill, .notch-voice-bar")) {
-        el.querySelector(":scope > .season-garland")?.remove();
-        if (season) el.append(garland(season));
-      } else if (el.matches(".notch-panel")) {
-        for (const old of el.querySelectorAll(":scope > .season-art, :scope > [data-season-art], :scope > .season-garland")) old.remove();
-        attachSeasonCanvas(el, season);
-        const art = season ? cornerArt(season) : null;
-        if (art) {
-          art.setAttribute("data-season-art", "");
-          el.append(art);
-        }
-        // Festa Junina and birthdays: bunting across the top of the panel.
-        if (season === "junina" || season === "aniversario") {
-          const flags = garland(season);
-          flags.classList.add("panel-top");
-          // Over the main column only (the sidebar keeps the mascot and name clear).
-          const mainCol = el.querySelector<HTMLElement>(":scope > main");
-          flags.style.left = mainCol ? `${mainCol.offsetLeft}px` : "0";
-          el.append(flags);
-        }
-      }
+      if (!el.matches(".notch-panel")) continue;
+      el.querySelector(":scope > .season-strip")?.remove();
+      const special = season ? seasonGreeting(new Date(), season, "") !== null : false;
+      attachSeasonCanvas(el, special ? season : null);
+      if (!season) continue;
+      const strip = seasonStrip(season);
+      // Over the main column only (the sidebar keeps the mascot and name clear).
+      const mainCol = el.querySelector<HTMLElement>(":scope > main");
+      strip.style.left = mainCol ? `${mainCol.offsetLeft}px` : "0";
+      el.append(strip);
     }
   }
-  // Every render builds the pill / panel anew: they get decorated as they come.
+  // Every render builds the panel anew: it gets decorated as it comes.
   new MutationObserver(() => {
-    if (currentSeason() || root.querySelector(".season-garland, .season-art, .season-canvas")) decorateSeason();
+    if (currentSeason() || root.querySelector(".season-strip, .season-canvas")) decorateSeason();
   }).observe(root, { childList: true });
   window.setInterval(() => {
     const before = [...document.documentElement.classList].find((c) => c.startsWith("season-")) ?? "";
@@ -866,19 +863,195 @@ export async function startJarvisNotch(root: HTMLElement) {
     if (before !== after) render();
   }, 600_000);
 
-  /** The chosen look (glass.css): classes on <html>, applied at once. */
+  /** Light, dark or the system's; the accent; the panel background (identity.css). */
   function applyTheme() {
-    const t = State.settings.jarvisTheme || "graphite";
-    const cl = document.documentElement.classList;
-    cl.toggle("glass", ["glass", "midnight", "aurora", "emerald", "liquid"].includes(t));
-    for (const v of ["midnight", "aurora", "emerald", "liquid"]) cl.toggle(v, t === v);
-    setLiquidGlass(t === "liquid");
+    const html = document.documentElement;
+    html.dataset.scheme = resolvedScheme();
+    const accent = State.settings.jarvisAccent || "lime";
+    if (accent === "lime") delete html.dataset.accent;
+    else html.dataset.accent = accent;
+    const bg = backgroundKind();
+    if (bg === "none") delete html.dataset.bg;
+    else html.dataset.bg = bg === "image" || bg === "wallpaper" ? "photo" : bg;
+    void loadBackgroundImage();
+    const cl = html.classList;
     const shape = State.settings.jarvisNotchShape || "notch";
     cl.toggle("shape-island", shape === "island");
     cl.toggle("shape-tab", shape === "tab");
     applySeason();
     // The window's clickable area follows the new shape.
     requestAnimationFrame(() => pushVisibleRect());
+  }
+
+  // ── Appearance: scheme, accent, background ──────────────────────────────────
+  systemDark?.addEventListener("change", () => {
+    if ((State.settings.jarvisScheme ?? "system") === "system") {
+      applyTheme();
+      render();
+    }
+  });
+  /** "light" or "dark", following Windows when the setting is "Sistema". */
+  function resolvedScheme(): "light" | "dark" {
+    const s = State.settings.jarvisScheme ?? "system";
+    if (s === "light" || s === "dark") return s;
+    return systemDark && !systemDark.matches ? "light" : "dark";
+  }
+  function backgroundKind(): string {
+    return State.settings.jarvisBackground || "none";
+  }
+  async function loadBackgroundImage(force = false) {
+    const kind = backgroundKind();
+    if (kind !== "image" && kind !== "wallpaper") {
+      bgImage = "";
+      bgImageFor = "";
+      return;
+    }
+    if (!force && bgImageFor === kind && bgImage) return;
+    bgImageFor = kind;
+    try {
+      bgImage = (kind === "image" ? await Bridge.appearanceImage() : await Bridge.appearanceWallpaper()) ?? "";
+      bgMsg = bgImage ? "" : kind === "image" ? "Escolha uma imagem." : "";
+    } catch (e) {
+      bgImage = "";
+      bgMsg = String(e).replace(/^Error:\s*/, "");
+    }
+    render();
+  }
+  /** The layer behind the panel's content. */
+  function panelBackground(): HTMLElement | "" {
+    const kind = backgroundKind();
+    if (kind === "none") return "";
+    if (kind === "image" || kind === "wallpaper") {
+      if (!bgImage) return "";
+      const dim = Math.max(0, Math.min(90, State.settings.jarvisBackgroundDim ?? 62)) / 100;
+      return h("div", { class: "panel-bg photo", style: `--bg-image:url("${bgImage}");--bg-dim:${dim}` });
+    }
+    return h("div", { class: `panel-bg ${kind}` });
+  }
+
+  const ACCENTS: { id: string; label: string; dark: string; light: string }[] = [
+    { id: "lime", label: "Lima", dark: "#a3e635", light: "#84cc16" },
+    { id: "cyan", label: "Ciano", dark: "#22d3ee", light: "#0891b2" },
+    { id: "amber", label: "Âmbar", dark: "#fbbf24", light: "#d97706" },
+    { id: "violet", label: "Violeta", dark: "#a78bfa", light: "#7c3aed" },
+    { id: "graphite", label: "Grafite", dark: "#e8ecf0", light: "#1b2026" },
+  ];
+
+  /** Ajustes → Notch → Aparência. */
+  function renderAppearance(): HTMLElement {
+    const scheme = State.settings.jarvisScheme ?? "system";
+    const accent = State.settings.jarvisAccent || "lime";
+    const kind = backgroundKind();
+    const set = async (patch: Partial<Settings>) => {
+      await saveSettings({ ...State.settings, ...patch });
+      applyTheme();
+      render();
+    };
+    const seg = h(
+      "div",
+      { class: "appearance-seg", role: "radiogroup", "aria-label": "Modo" },
+      ...(
+        [
+          ["system", "Sistema"],
+          ["light", "Claro"],
+          ["dark", "Escuro"],
+        ] as const
+      ).map(([id, label]) =>
+        h("button", { class: scheme === id ? "on" : "", role: "radio", "aria-checked": String(scheme === id), text: label, onclick: () => void set({ jarvisScheme: id }) }),
+      ),
+    );
+    const accents = h(
+      "div",
+      { class: "accent-row" },
+      ...ACCENTS.map((a) =>
+        h(
+          "button",
+          { class: `accent-swatch ${accent === a.id ? "on" : ""}`, title: a.label, onclick: () => void set({ jarvisAccent: a.id }) },
+          h("i", { style: `background:${resolvedScheme() === "light" ? a.light : a.dark}` }),
+          a.label,
+        ),
+      ),
+    );
+    const picker = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none" }) as HTMLInputElement;
+    picker.addEventListener("change", async () => {
+      const f = picker.files?.[0];
+      picker.value = "";
+      if (!f) return;
+      if (f.size > 15 * 1024 * 1024) {
+        bgMsg = "Imagem grande demais (máximo 15 MB).";
+        render();
+        return;
+      }
+      const b64 = await new Promise<string>((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, ""));
+        r.onerror = () => rej(new Error("Não consegui ler a imagem."));
+        r.readAsDataURL(f);
+      });
+      try {
+        await Bridge.appearanceSaveImage(b64);
+        bgImageFor = "";
+        await set({ jarvisBackground: "image" });
+        await loadBackgroundImage(true);
+      } catch (e) {
+        bgMsg = String(e).replace(/^Error:\s*/, "");
+        render();
+      }
+    });
+    const option = (id: string, label: string, thumb: HTMLElement, onclick?: () => void) =>
+      h(
+        "button",
+        { class: `bg-option ${kind === id ? "on" : ""}`, onclick: onclick ?? (() => void set({ jarvisBackground: id })) },
+        thumb,
+        h("span", { text: label }),
+      );
+    const thumb = (cls: string, label = "") =>
+      h("div", { class: `bg-thumb` }, h("div", { class: `panel-bg ${cls}`, style: "z-index:0" }), label ? h("span", { class: "bg-thumb-label", text: label }) : "");
+    const photoThumb = (which: string, label: string) =>
+      h(
+        "div",
+        { class: "bg-thumb photo", style: kind === which && bgImage ? `--bg-image:url("${bgImage}")` : "" },
+        kind === which && bgImage ? "" : h("span", { class: "bg-thumb-label", text: label }),
+      );
+    const dimOn = kind === "image" || kind === "wallpaper";
+    const dim = h("input", { type: "range", min: 20, max: 90, step: 1, value: State.settings.jarvisBackgroundDim ?? 62, class: "tt-range", style: "flex:1" }) as HTMLInputElement;
+    dim.addEventListener("change", () => void set({ jarvisBackgroundDim: Number(dim.value) }));
+
+    return h(
+      "div",
+      { class: "tt-card", style: "display:flex;flex-direction:column;gap:14px" },
+      h("div", {}, h("div", { class: "tt-card-title", text: "Modo" }), seg, h("div", { class: "tt-hint", style: "margin:6px 0 0", text: scheme === "system" ? `Segue o Windows (agora: ${resolvedScheme() === "light" ? "claro" : "escuro"}).` : "" })),
+      h("div", {}, h("div", { class: "tt-card-title", text: "Cor de destaque" }), accents),
+      h(
+        "div",
+        {},
+        h("div", { class: "tt-card-title", text: "Plano de fundo" }),
+        h(
+          "div",
+          { class: "bg-grid" },
+          option("none", "Liso", thumb("none")),
+          option("grid", "Grade", thumb("grid")),
+          option("dots", "Pontos", thumb("dots")),
+          option("lines", "Linhas", thumb("lines")),
+          option("image", "Imagem própria", photoThumb("image", "Escolher…"), () => (kind === "image" && bgImage ? void set({ jarvisBackground: "image" }) : picker.click())),
+          option("wallpaper", "Papel de parede", photoThumb("wallpaper", "Windows"), () => {
+            bgImageFor = "";
+            void set({ jarvisBackground: "wallpaper" }).then(() => loadBackgroundImage(true));
+          }),
+        ),
+        picker,
+        kind === "image" && bgImage ? h("button", { class: "link-btn", style: "margin-top:6px", text: "Trocar imagem…", onclick: () => picker.click() }) : "",
+        dimOn
+          ? h(
+              "div",
+              { class: "row", style: "gap:10px;align-items:center;margin-top:10px" },
+              h("span", { class: "tt-row-meta", text: "Legibilidade" }),
+              dim,
+            )
+          : "",
+        bgMsg ? h("div", { class: "tt-row-meta", style: "color:var(--red);margin-top:6px", text: bgMsg }) : "",
+      ),
+    );
   }
 
   function getAgentsList(): AgentOption[] {
@@ -1386,7 +1559,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         : item.resultOutput
           ? h("div", {
               class: "sys-confirm-desc",
-              style: item.status === "error" ? "color:#fca5a5" : item.status === "approved" ? "color:#6ee7b7" : "",
+              style: item.status === "error" ? "color:var(--red)" : item.status === "approved" ? "color:var(--ok)" : "",
               text: item.resultOutput,
             })
           : "",
@@ -1598,7 +1771,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                   svgIcon(ICONS.close, 11),
                 ),
               ),
-              h("div", { style: "font-weight:600;font-size:12.5px;color:#fff", text: item.label }),
+              h("div", { style: "font-weight:600;font-size:12.5px;color:var(--text-strong)", text: item.label }),
               item.notes
                 ? h("div", {
                     style: "font-size:11px;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden",
@@ -1650,7 +1823,7 @@ export async function startJarvisNotch(root: HTMLElement) {
             svgIcon(ICONS.close, 12),
           ),
         ),
-        h("div", { style: "font-weight:600;font-size:13px;color:#fff", text: selectedMemory.label }),
+        h("div", { style: "font-weight:600;font-size:13px;color:var(--text-strong)", text: selectedMemory.label }),
         selectedMemory.notes
           ? h("div", { style: "font-size:11px;color:var(--muted);white-space:pre-wrap;line-height:1.35", text: selectedMemory.notes })
           : "",
@@ -2310,7 +2483,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         h("div", { style: "font-size:10.5px;color:var(--muted);margin-bottom:6px", text: sub }),
         h(
           "div",
-          { style: "height:3px;background:rgba(255,255,255,0.08);border-radius:99px;overflow:hidden" },
+          { style: "height:3px;background:rgb(var(--ink) / 0.08);border-radius:99px;overflow:hidden" },
           h("div", { style: `height:100%;width:${Math.min(100, barPct)}%;background:var(--live)` }),
         ),
       );
@@ -2350,7 +2523,7 @@ export async function startJarvisNotch(root: HTMLElement) {
             "div",
             { class: "donut-center" },
             mochiCenter,
-            h("span", { style: "font-size:11.5px;font-weight:700;color:#fff;margin-top:2px", text: `${pct}%` }),
+            h("span", { style: "font-size:11.5px;font-weight:700;color:var(--text-strong);margin-top:2px", text: `${pct}%` }),
           ),
         ),
         h(
@@ -2424,7 +2597,6 @@ export async function startJarvisNotch(root: HTMLElement) {
       render();
     });
 
-    const theme = State.settings.jarvisTheme || "graphite";
     const shape = State.settings.jarvisNotchShape || "notch";
     const shapeOption = (id: string, title: string, desc: string) =>
       h(
@@ -2441,34 +2613,9 @@ export async function startJarvisNotch(root: HTMLElement) {
         h("div", { style: "font-weight:600;font-size:12.5px;margin-bottom:4px", text: title }),
         h("div", { style: "font-size:11.5px;color:var(--text-3);line-height:1.4", text: desc }),
       );
-    const themeOption = (id: string, title: string, desc: string) =>
-      h(
-        "button",
-        {
-          class: `brain-card ${theme === id ? "selected" : ""}`,
-          style: "text-align:left",
-          onclick: async () => {
-            await saveSettings({ ...State.settings, jarvisTheme: id });
-            render();
-          },
-        },
-        h("div", { class: `theme-swatch ${id}` }),
-        h("div", { style: "font-weight:600;font-size:12.5px;margin-bottom:4px", text: title }),
-        h("div", { style: "font-size:11.5px;color:var(--text-3);line-height:1.4", text: desc }),
-      );
-
     main.append(
-      sectionHead("Visual"),
-      h(
-        "div",
-        { style: "display:grid;grid-template-columns:repeat(3,1fr);gap:10px" },
-        themeOption("graphite", "Grafite", "Sóbrio e plano, cinza neutro. O visual clássico do Jarvis."),
-        themeOption("glass", "Cristal", "Vidro com brilho nas bordas e luz suave colorida, no estilo do iOS."),
-        themeOption("midnight", "Meia-noite", "O mesmo vidro em tons de azul profundo."),
-        themeOption("aurora", "Aurora", "Vidro com luz violeta e rosa."),
-        themeOption("emerald", "Esmeralda", "Vidro com luz verde e turquesa."),
-        themeOption("liquid", "Vidro Líquido", "Vidro que entorta a luz atrás dele, com brilho nas bordas que segue o mouse — no estilo do Liquid Glass."),
-      ),
+      sectionHead("Aparência"),
+      renderAppearance(),
       sectionHead("Temas da época"),
       renderSeasonSettings(),
       sectionHead("Formato do notch"),
@@ -3076,7 +3223,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       h("div", { class: "row between", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("div", { class: "tt-card-title", style: "margin:0", text: "IA local (Ollama)" }), status),
       h("div", { class: "tt-searchbar", style: "margin-top:8px" }, urlIn, h("button", { class: "btn", text: "Conectar", onclick: () => void connect() })),
       ...body,
-      ollamaMsg ? h("div", { class: "tt-row-meta", style: "color:#f87171;margin-top:6px", text: ollamaMsg }) : "",
+      ollamaMsg ? h("div", { class: "tt-row-meta", style: "color:var(--red);margin-top:6px", text: ollamaMsg }) : "",
       h("div", {
         class: "tt-hint",
         style: "margin:8px 0 0",
@@ -3594,7 +3741,7 @@ export async function startJarvisNotch(root: HTMLElement) {
 
     const seasonPreview = (id: SeasonId) => {
       const box = h("div", { class: `season-swatch sw-${id}` });
-      box.append(garland(id));
+      box.append(seasonStrip(id), seasonIcon(id, 18));
       const mochi = createDressedMochi(26, data.mochiColor || "#f4f4f5", seasonInfo(id).outfit, "idle", true);
       mochi.classList.add("season-swatch-mochi");
       box.append(mochi);
@@ -3602,7 +3749,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     };
     const autoPreview = () => {
       const box = h("div", { class: `season-swatch sw-auto ${current ? `sw-${current}` : ""}` });
-      if (current) box.append(garland(current));
+      if (current) box.append(seasonStrip(current), seasonIcon(current, 18));
       const mochi = createDressedMochi(26, data.mochiColor || "#f4f4f5", currentOutfit(), "idle");
       mochi.classList.add("season-swatch-mochi");
       box.append(mochi);
@@ -3906,7 +4053,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           title: "Abrir personagens no Rive",
           onclick: () => void Bridge.jarvisOpenTarget("https://rive.app/marketplace/"),
         }),
-        importMsg ? h("span", { class: "tt-row-meta", style: "color:#f87171", text: importMsg }) : "",
+        importMsg ? h("span", { class: "tt-row-meta", style: "color:var(--red)", text: importMsg }) : "",
       ),
     );
   }
@@ -4338,7 +4485,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 h(
                   "div",
                   {},
-                  h("div", { style: "font-weight:600;color:#fff", text: groqOk ? "● Groq conectada" : "○ Groq desconectada" }),
+                  h("div", { style: "font-weight:600;color:var(--text-strong)", text: groqOk ? "● Groq conectada" : "○ Groq desconectada" }),
                   h("div", { style: "font-size:11px;color:var(--muted)", text: "Respostas rápidas e transcrição Whisper." }),
                 ),
                 h(
@@ -4367,7 +4514,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 h(
                   "div",
                   {},
-                  h("div", { style: "font-weight:600;color:#fff", text: gemOk ? "● Gemini conectada" : "○ Gemini desconectada" }),
+                  h("div", { style: "font-weight:600;color:var(--text-strong)", text: gemOk ? "● Gemini conectada" : "○ Gemini desconectada" }),
                   h("div", { style: "font-size:11px;color:var(--muted)", text: "Reserva e análise de capturas de tela." }),
                 ),
                 h(
@@ -4396,7 +4543,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 h(
                   "div",
                   {},
-                  h("div", { style: "font-weight:600;color:#fff", text: openaiOk ? "● OpenAI conectada" : "○ OpenAI desconectada" }),
+                  h("div", { style: "font-weight:600;color:var(--text-strong)", text: openaiOk ? "● OpenAI conectada" : "○ OpenAI desconectada" }),
                   h("div", { style: "font-size:11px;color:var(--muted)", text: "Chave OpenAI / ChatGPT API." }),
                 ),
                 h(
@@ -4424,7 +4571,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 h(
                   "div",
                   {},
-                  h("div", { style: "font-weight:600;color:#fff", text: claudeOk ? "● Claude conectada" : "○ Claude desconectada" }),
+                  h("div", { style: "font-weight:600;color:var(--text-strong)", text: claudeOk ? "● Claude conectada" : "○ Claude desconectada" }),
                   h("div", { style: "font-size:11px;color:var(--muted)", text: "Chave Anthropic / Claude API." }),
                 ),
                 h(
@@ -4530,7 +4677,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       h(
         "div",
         { class: "card row between" },
-        h("div", { style: "font-size:11.5px;font-weight:600;color:#fff", text: "Agente padrão" }),
+        h("div", { style: "font-size:11.5px;font-weight:600;color:var(--text-strong)", text: "Agente padrão" }),
         h(
           "div",
           { class: "agent-chip-group" },
@@ -5031,7 +5178,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       }
     }
 
-    const panel = h("div", { class: `notch-panel ${animateOpen ? "opening" : ""}` }, sidebar, main);
+    const panel = h("div", { class: `notch-panel ${animateOpen ? "opening" : ""}` }, panelBackground(), sidebar, main);
     animateOpen = false;
     root.append(panel);
     pruneDressedMochis();

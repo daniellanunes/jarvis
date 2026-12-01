@@ -398,6 +398,10 @@ export const Bridge = {
   jarvisLog: (line: string) => call<void>("jarvis_log", { line }),
   /** Deletes openjarvis.log. */
   jarvisLogClear: () => callOrThrow<void>("jarvis_log_clear"),
+  // ── Appearance: the panel's background picture ───────────────────────────
+  appearanceSaveImage: (base64: string) => callOrThrow<void>("appearance_save_image", { base64 }),
+  appearanceImage: () => call<string | null>("appearance_image"),
+  appearanceWallpaper: () => callOrThrow<string>("appearance_wallpaper"),
   /** The local AI (Ollama): running, its model, and whether the internet answers. */
   jarvisLocalAi: () => call<{ up: boolean; model: string; online: boolean }>("jarvis_local_ai"),
   /** Ajustes → IA local: a short question to the model, with how long it took. */

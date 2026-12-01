@@ -3,6 +3,7 @@
 mod agent_hooks;
 mod app_update;
 mod alerts;
+mod appearance;
 mod agents;
 mod audio;
 mod chat;
@@ -915,6 +916,9 @@ pub fn run() {
             weather::weather_now,
             jarvis_log,
             jarvis_log_clear,
+            appearance::appearance_save_image,
+            appearance::appearance_image,
+            appearance::appearance_wallpaper,
             jarvis_brain::jarvis_local_ai,
             jarvis_brain::jarvis_ollama_test,
             jarvis_brain::jarvis_ollama_pull,

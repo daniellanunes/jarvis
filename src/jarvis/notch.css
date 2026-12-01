@@ -3,8 +3,8 @@
   --sidebar: #0e1015;
   --card: #13161d;
   --card-2: #191d26;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hi: rgba(255, 255, 255, 0.15);
+  --border: rgb(var(--ink) / 0.08);
+  --border-hi: rgb(var(--ink) / 0.15);
   --text: #f3f4f6;
   --muted: #8a91a2;
   --accent: #f4f4f5;
@@ -48,7 +48,7 @@ body {
   min-width: 176px;
   padding: 0 13px 0 8px;
   background: #090a0e;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgb(var(--ink) / 0.1);
   border-top: none;
   border-radius: 0 0 15px 15px;
   display: flex;
@@ -62,7 +62,7 @@ body {
 
 .notch-pill:hover {
   background: #111319;
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: rgb(var(--ink) / 0.2);
   transform: translateY(1px);
 }
 
@@ -73,7 +73,7 @@ body {
   max-width: 540px;
   padding: 0 10px 0 10px;
   background: #0c0e13;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgb(var(--ink) / 0.18);
   border-top: none;
   border-radius: 0 0 16px 16px;
   display: flex;
@@ -98,7 +98,7 @@ body {
   max-width: 620px;
   padding: 7px 14px;
   background: #0d1016;
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: rgb(var(--ink) / 0.22);
   border-radius: 0 0 20px 20px;
 }
 
@@ -200,7 +200,7 @@ body {
   width: 12px;
   height: 12px;
   border-radius: 99px;
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border: 1.5px solid rgb(var(--ink) / 0.16);
   border-top-color: var(--live);
   animation: execSpin 0.75s linear infinite;
   flex-shrink: 0;
@@ -256,8 +256,8 @@ body {
 }
 
 .icon-action:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-strong);
+  background: rgb(var(--ink) / 0.08);
 }
 
 /* ── 3. Expanded Notch Panel ── */
@@ -265,7 +265,7 @@ body {
   width: 820px;
   height: 492px;
   background: rgba(11, 12, 16, 0.98);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgb(var(--ink) / 0.1);
   border-top: none;
   border-radius: 0 0 20px 20px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
@@ -314,7 +314,7 @@ body {
 .brand-name {
   font-weight: 600;
   font-size: 13px;
-  color: #fff;
+  color: var(--text-strong);
   letter-spacing: -0.01em;
 }
 
@@ -370,14 +370,14 @@ body {
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.045);
+  background: rgb(var(--ink) / 0.045);
   color: var(--text);
 }
 
 .nav-item.active {
-  background: rgba(255, 255, 255, 0.085);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: rgb(var(--ink) / 0.085);
+  border-color: rgb(var(--ink) / 0.1);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
@@ -407,14 +407,14 @@ body {
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--ink) / 0.07);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .nav-item.active .nav-badge {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  background: rgb(var(--ink) / 0.14);
+  color: var(--accent-fg);
 }
 
 /* ── Main Content Area ── */
@@ -432,7 +432,7 @@ body {
   width: 5px;
 }
 .main::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--ink) / 0.12);
   border-radius: 99px;
 }
 
@@ -440,7 +440,7 @@ body {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--text-strong);
 }
 
 .page-sub {
@@ -477,14 +477,14 @@ body {
 }
 
 .prompt-bar:focus-within {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgb(var(--ink) / 0.28);
 }
 
 .prompt-bar input {
   flex: 1;
   background: transparent;
   border: none;
-  color: #fff;
+  color: var(--text-strong);
   font-size: 12.5px;
   outline: none;
 }
@@ -498,8 +498,8 @@ body {
   height: 28px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
-  color: #d1d5db;
+  background: rgb(var(--ink) / 0.04);
+  color: var(--text-2);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -509,8 +509,8 @@ body {
 }
 
 .circle-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: rgb(var(--ink) / 0.1);
+  color: var(--text-strong);
 }
 
 .circle-btn.primary {
@@ -521,7 +521,7 @@ body {
 }
 
 .circle-btn.primary:hover {
-  background: #ffffff;
+  background: var(--accent-hover);
 }
 
 .circle-btn.recording {
@@ -573,15 +573,15 @@ body {
 
 .mini-bubble.user {
   align-self: flex-end;
-  background: rgba(255, 255, 255, 0.1);
-  color: #f3f4f6;
+  background: rgb(var(--ink) / 0.1);
+  color: var(--text);
 }
 
 .mini-bubble.assistant {
   align-self: flex-start;
-  background: rgba(255, 255, 255, 0.035);
+  background: rgb(var(--ink) / 0.035);
   border: 1px solid var(--border);
-  color: #d1d5db;
+  color: var(--text-2);
 }
 
 .stat-strip {
@@ -611,7 +611,7 @@ body {
 .stat-num {
   font-size: 16px;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -627,7 +627,7 @@ body {
   gap: 10px;
   padding: 12px 13px;
   background: linear-gradient(180deg, #151922 0%, #12151c 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgb(var(--ink) / 0.09);
 }
 
 .spotify-top {
@@ -642,7 +642,7 @@ body {
   height: 42px;
   border-radius: 8px;
   background: #1b1f29;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgb(var(--ink) / 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -666,7 +666,7 @@ body {
 .spotify-title {
   font-weight: 600;
   font-size: 12.5px;
-  color: #fff;
+  color: var(--text-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -687,7 +687,7 @@ body {
   justify-content: space-between;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgb(var(--ink) / 0.06);
 }
 
 .spotify-status {
@@ -699,7 +699,7 @@ body {
 }
 
 .spotify-status.playing {
-  color: #d1d5db;
+  color: var(--text-2);
 }
 
 .spotify-controls {
@@ -712,8 +712,8 @@ body {
   width: 30px;
   height: 30px;
   border-radius: 99px;
-  background: #fff;
-  color: #090a0f;
+  background: var(--text-strong);
+  color: var(--bg);
   border: none;
   cursor: pointer;
   display: inline-flex;
@@ -747,13 +747,13 @@ body {
   gap: 8px;
   padding: 6px 9px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink) / 0.03);
   border: 1px solid transparent;
   transition: background 0.12s, border-color 0.12s;
 }
 
 .proj-quick-row:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgb(var(--ink) / 0.06);
   border-color: var(--border);
 }
 
@@ -806,7 +806,7 @@ body {
 }
 
 .btn:hover {
-  background: #ffffff;
+  background: var(--accent-hover);
 }
 
 .btn-sm {
@@ -816,14 +816,14 @@ body {
 }
 
 .btn-ghost {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--ink) / 0.05);
   color: var(--text);
   border: 1px solid var(--border);
   font-weight: 500;
 }
 
 .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--ink) / 0.1);
 }
 
 .btn-danger {
@@ -847,7 +847,7 @@ body {
 }
 
 .input:focus {
-  border-color: rgba(255, 255, 255, 0.32);
+  border-color: rgb(var(--ink) / 0.32);
 }
 
 /* ── Chat ── */
@@ -879,16 +879,16 @@ body {
 
 .msg.user {
   align-self: flex-end;
-  background: rgba(255, 255, 255, 0.11);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f9fafb;
+  background: rgb(var(--ink) / 0.11);
+  border: 1px solid rgb(var(--ink) / 0.12);
+  color: var(--text);
 }
 
 .msg.assistant {
   align-self: flex-start;
   background: var(--card);
   border: 1px solid var(--border);
-  color: #e5e7eb;
+  color: var(--text);
 }
 
 .msg-meta {
@@ -909,7 +909,7 @@ body {
 .graph-canvas {
   width: 100%;
   height: 270px;
-  background: #0c0e13;
+  background: var(--well);
   border: 1px solid var(--border);
   border-radius: 12px;
 }
@@ -959,7 +959,7 @@ body {
   padding: 4px 10px;
   border-radius: 99px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink) / 0.03);
   color: var(--muted);
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
@@ -967,13 +967,13 @@ body {
 
 .filter-chip:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--ink) / 0.07);
 }
 
 .filter-chip.on {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
+  background: rgb(var(--ink) / 0.12);
+  border-color: rgb(var(--ink) / 0.22);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
@@ -1013,7 +1013,7 @@ body {
 }
 
 .check-list .done {
-  color: #e5e7eb;
+  color: var(--text-3);
 }
 
 /* ── Brain & Settings Cards ── */
@@ -1041,7 +1041,7 @@ body {
 }
 
 .brain-card.selected {
-  border-color: rgba(255, 255, 255, 0.35);
+  border-color: rgb(var(--ink) / 0.35);
   background: var(--card-2);
 }
 
@@ -1059,16 +1059,16 @@ body {
   padding: 5px 9px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink) / 0.03);
   color: var(--muted);
   font-size: 11px;
   cursor: pointer;
 }
 
 .outfit-chip.on {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.28);
-  color: #fff;
+  background: rgb(var(--ink) / 0.12);
+  border-color: rgb(var(--ink) / 0.28);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
@@ -1124,7 +1124,7 @@ body {
   gap: 7px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-strong);
 }
 
 .sys-confirm-badge {
@@ -1132,7 +1132,7 @@ body {
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--ink) / 0.07);
   border: 1px solid var(--border);
   color: var(--muted);
   flex-shrink: 0;
@@ -1140,15 +1140,15 @@ body {
 
 .sys-confirm-desc {
   font-size: 11.5px;
-  color: #d1d5db;
+  color: var(--text-2);
   line-height: 1.42;
 }
 
 .sys-confirm-cmd {
   font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
   font-size: 11px;
-  color: #e5e7eb;
-  background: #0b0d12;
+  color: var(--text);
+  background: var(--well);
   border: 1px solid var(--border);
   border-radius: 7px;
   padding: 7px 10px;
@@ -1183,7 +1183,7 @@ body {
 }
 
 .btn-allow:hover {
-  background: #ffffff;
+  background: var(--accent-hover);
 }
 
 .btn-allow.safe {
@@ -1196,8 +1196,8 @@ body {
 }
 
 .btn-cancel {
-  background: rgba(255, 255, 255, 0.05);
-  color: #d1d5db;
+  background: rgb(var(--ink) / 0.05);
+  color: var(--text-2);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 12px;
@@ -1242,7 +1242,7 @@ body {
   align-items: center;
   gap: 3px;
   padding: 2px;
-  background: #0b0d12;
+  background: var(--well);
   border: 1px solid var(--border);
   border-radius: 8px;
 }
@@ -1264,8 +1264,8 @@ body {
 }
 
 .auth-mode-btn.on {
-  background: rgba(255, 255, 255, 0.11);
-  color: #ffffff;
+  background: rgb(var(--ink) / 0.11);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
@@ -1325,7 +1325,7 @@ body {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-strong);
 }
 
 .account-sub {
@@ -1342,7 +1342,7 @@ body {
   padding: 1px 7px;
   border-radius: 99px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink) / 0.03);
   color: var(--muted);
 }
 
@@ -1388,7 +1388,7 @@ body {
 }
 
 .btn-connect-account {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--ink) / 0.07);
   color: #ffffff;
   border: 1px solid var(--border-hi);
   border-radius: 7px;
@@ -1404,8 +1404,8 @@ body {
 }
 
 .btn-connect-account:hover {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: rgb(var(--ink) / 0.13);
+  border-color: rgb(var(--ink) / 0.28);
 }
 
 .account-list {
@@ -1413,7 +1413,7 @@ body {
   flex-direction: column;
   gap: 5px;
   padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgb(var(--ink) / 0.06);
 }
 
 .account-row {
@@ -1430,7 +1430,7 @@ body {
 
 .account-row:hover {
   border-color: var(--border-hi);
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink) / 0.03);
 }
 
 .account-row.active {
@@ -1446,7 +1446,7 @@ body {
 }
 
 .btn-switch-account {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--ink) / 0.05);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -1458,7 +1458,7 @@ body {
 }
 
 .btn-switch-account:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgb(var(--ink) / 0.11);
   border-color: var(--border-hi);
 }
 
@@ -1532,8 +1532,8 @@ body {
 }
 
 .agent-selector-select option {
-  background: #13161d;
-  color: #f3f4f6;
+  background: var(--card);
+  color: var(--text);
 }
 
 .agent-chip-group {
@@ -1566,8 +1566,8 @@ body {
 }
 
 .agent-chip.on {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background: rgb(var(--ink) / 0.12);
+  color: var(--text-strong);
   font-weight: 600;
 }
 

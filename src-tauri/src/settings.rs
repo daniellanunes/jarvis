@@ -156,6 +156,14 @@ pub struct Settings {
     pub jarvis_meeting_keep_audio: bool,
     /// Write what is said, names and messages into the log (off: only sizes).
     pub jarvis_log_content: bool,
+    /// "system" (follow Windows) | "light" | "dark".
+    pub jarvis_scheme: String,
+    /// "lime" | "cyan" | "amber" | "violet" | "graphite".
+    pub jarvis_accent: String,
+    /// Panel background: "none" | "grid" | "dots" | "lines" | "image" | "wallpaper".
+    pub jarvis_background: String,
+    /// How much of the scheme's ground covers a picture background (20–90 %).
+    pub jarvis_background_dim: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -253,6 +261,10 @@ impl Default for Settings {
             jarvis_meeting_obsidian: true,
             jarvis_meeting_keep_audio: false,
             jarvis_log_content: false,
+            jarvis_scheme: "system".into(),
+            jarvis_accent: "lime".into(),
+            jarvis_background: "none".into(),
+            jarvis_background_dim: 62,
         }
     }
 }
@@ -575,7 +587,11 @@ mod tests {
   "jarvisMeetingTrello": false,
   "jarvisMeetingObsidian": false,
   "jarvisMeetingKeepAudio": true,
-  "jarvisLogContent": true
+  "jarvisLogContent": true,
+  "jarvisScheme": "light",
+  "jarvisAccent": "cyan",
+  "jarvisBackground": "grid",
+  "jarvisBackgroundDim": 40
 }"##;
 
     fn custom() -> Value {
@@ -1022,6 +1038,10 @@ mod tests {
                 "jarvisMeetingObsidian",
                 "jarvisMeetingKeepAudio",
                 "jarvisLogContent",
+                "jarvisScheme",
+                "jarvisAccent",
+                "jarvisBackground",
+                "jarvisBackgroundDim",
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);
