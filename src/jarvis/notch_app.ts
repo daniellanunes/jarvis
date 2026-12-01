@@ -646,8 +646,23 @@ export async function startJarvisNotch(root: HTMLElement) {
   // ── AI status (sidebar) ─────────────────────────────────────────────────
   /** Last error from the brain; cleared by the next answer. */
   let aiError = "";
+  /** The local AI (Ollama), for the offline state; checked now and then. */
+  let localAi: { up: boolean; model: string } = { up: false, model: "" };
+  const refreshLocalAi = async () => {
+    const r = await Bridge.jarvisLocalAi().catch(() => null);
+    const next = { up: Boolean(r?.up), model: r?.model ?? "" };
+    if (next.up !== localAi.up || next.model !== localAi.model) {
+      localAi = next;
+      render();
+    }
+  };
+  void refreshLocalAi();
+  window.setInterval(() => void refreshLocalAi(), 60_000);
   window.addEventListener("online", () => render());
-  window.addEventListener("offline", () => render());
+  window.addEventListener("offline", () => {
+    void refreshLocalAi();
+    render();
+  });
 
   const MODE_NAMES: Record<string, string> = {
     gemini: "Gemini",
@@ -687,6 +702,14 @@ export async function startJarvisNotch(root: HTMLElement) {
         : { state: "none", label: `${name} não conectado`, detail: `O modo escolhido é ${name}, mas não há conta conectada. Abra Ajustes → IA & Voz.` };
     }
     if (mode !== "ollama" && !navigator.onLine) {
+      // No internet, but the local AI runs: it answers what is typed.
+      if (localAi.up) {
+        return {
+          state: "ready",
+          label: "Modo offline",
+          detail: `Sem internet: respondendo pelo Ollama (${localAi.model}). Digite no chat — entender a voz precisa de internet.`,
+        };
+      }
       return { state: "offline", label: "IA offline", detail: "Sem conexão com a internet." };
     }
     if (aiError) {
@@ -2894,6 +2917,174 @@ export async function startJarvisNotch(root: HTMLElement) {
   }
 
   /** Backup: routines, nicknames, watched contacts, voice and looks, in a file. */
+  // ── Ajustes → IA & Voz → IA local (Ollama) ──────────────────────────────────
+  const OLLAMA_SUGGESTED = [
+    { id: "qwen2.5:1.5b", label: "Qwen 2.5 1.5B", size: "~1 GB", note: "recomendado: leve e bom em português" },
+    { id: "gemma3:1b", label: "Gemma 3 1B", size: "~0,8 GB", note: "o mais leve" },
+    { id: "llama3.2:3b", label: "Llama 3.2 3B", size: "~2 GB", note: "responde melhor, mais pesado" },
+  ];
+  let ollamaSeen: { checked: boolean; up: boolean; models: string[]; url: string } = { checked: false, up: false, models: [], url: "" };
+  let ollamaPull: { model: string; percent: number; status: string } | null = null;
+  let ollamaMsg = "";
+  let ollamaTest = "";
+  let ollamaBusy = false;
+
+  async function checkOllama(url: string) {
+    try {
+      const c = await Bridge.localConnect("ollama", url);
+      ollamaSeen = { checked: true, up: true, models: c.models, url: c.url };
+    } catch {
+      ollamaSeen = { checked: true, up: false, models: [], url: url.trim() || "http://localhost:11434" };
+    }
+    if (activeTab === "settings") render();
+  }
+
+  function renderOllamaSettings(): HTMLElement {
+    if (!ollamaSeen.checked) void checkOllama(State.settings.ollamaUrl ?? "");
+    const clean = (e: unknown) => String(e).replace(/^Error:\s*/, "");
+    const chosen = State.settings.chatModels?.ollama ?? "";
+    const urlIn = h("input", { class: "input", placeholder: "http://localhost:11434", value: State.settings.ollamaUrl ?? "", style: "flex:1;height:34px" }) as HTMLInputElement;
+    const connect = async () => {
+      ollamaMsg = "";
+      ollamaTest = "";
+      await saveSettings({ ...State.settings, ollamaUrl: urlIn.value.trim() });
+      ollamaSeen = { ...ollamaSeen, checked: true };
+      await checkOllama(urlIn.value.trim());
+      if (!ollamaSeen.up) ollamaMsg = `O Ollama não respondeu em ${ollamaSeen.url}.`;
+      render();
+    };
+    urlIn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") void connect();
+    });
+
+    const status = !ollamaSeen.checked
+      ? h("span", { class: "tt-row-meta", text: "Procurando o Ollama…" })
+      : ollamaSeen.up
+        ? h("span", { class: "ollama-status ok", text: `● Conectado em ${ollamaSeen.url} · ${ollamaSeen.models.length} modelo${ollamaSeen.models.length === 1 ? "" : "s"}` })
+        : h("span", { class: "ollama-status off", text: `○ Não encontrado em ${ollamaSeen.url}` });
+
+    const body: (HTMLElement | string)[] = [];
+    if (ollamaSeen.checked && !ollamaSeen.up) {
+      // Not installed (or not running): how to get it.
+      body.push(
+        h(
+          "ol",
+          { class: "ollama-steps" },
+          h("li", {}, "Instale o Ollama: ", h("button", { class: "link-btn", text: "ollama.com/download", onclick: () => void Bridge.jarvisOpenTarget("https://ollama.com/download") }), " — ou, no terminal: ", h("code", { text: "winget install Ollama.Ollama" })),
+          h("li", { text: "Abra o Ollama (ele fica na bandeja, ao lado do relógio)." }),
+          h("li", { text: "Clique em Conectar. Depois é só baixar um modelo aqui mesmo." }),
+        ),
+      );
+    }
+    if (ollamaSeen.up) {
+      // The model the Jarvis uses.
+      const sel = h("select", { class: "input", style: "flex:1;height:34px;color-scheme:dark" }) as HTMLSelectElement;
+      const auto = ollamaSeen.models.includes("qwen2.5:1.5b") ? "qwen2.5:1.5b" : ollamaSeen.models[0] ?? "qwen2.5:1.5b";
+      sel.append(h("option", { value: "", text: `Automático (${auto})` }) as HTMLOptionElement);
+      for (const m of ollamaSeen.models) sel.append(h("option", { value: m, text: m }) as HTMLOptionElement);
+      if (chosen && !ollamaSeen.models.includes(chosen)) sel.append(h("option", { value: chosen, text: `${chosen} (não instalado)` }) as HTMLOptionElement);
+      sel.value = chosen;
+      sel.addEventListener("change", () => void saveSettings({ ...State.settings, chatModels: { ...(State.settings.chatModels ?? {}), ollama: sel.value } }).then(() => render()));
+      if (ollamaSeen.models.length) {
+        body.push(
+          h("div", { class: "row", style: "gap:6px;align-items:center;margin-top:8px" }, h("span", { class: "tt-row-meta", style: "min-width:58px", text: "Modelo" }), sel),
+        );
+      }
+
+      // Download a suggested model.
+      const missing = OLLAMA_SUGGESTED.filter((s) => !ollamaSeen.models.includes(s.id));
+      if (ollamaPull) {
+        const pct = Math.max(0, ollamaPull.percent);
+        body.push(
+          h(
+            "div",
+            { class: "ollama-pull" },
+            h("div", { class: "row between" }, h("span", { text: `Baixando ${ollamaPull.model}…` }), h("span", { class: "tt-row-meta", text: ollamaPull.percent >= 0 ? `${pct}%` : ollamaPull.status })),
+            h("div", { class: "ollama-bar" }, h("div", { class: "ollama-bar-fill", style: `width:${pct}%` })),
+          ),
+        );
+      } else if (missing.length) {
+        body.push(
+          h("div", { class: "tt-hint", style: "margin:10px 0 4px", text: ollamaSeen.models.length ? "Outros modelos leves:" : "Nenhum modelo ainda — baixe um (uma vez só):" }),
+          h(
+            "div",
+            { class: "ollama-models" },
+            ...missing.map((s) =>
+              h(
+                "button",
+                {
+                  class: "ollama-model",
+                  title: `Baixar ${s.id}`,
+                  onclick: async () => {
+                    if (ollamaPull) return;
+                    ollamaMsg = "";
+                    ollamaPull = { model: s.id, percent: 0, status: "começando" };
+                    render();
+                    try {
+                      await Bridge.jarvisOllamaPull(urlIn.value.trim(), s.id);
+                      showToast(`Modelo ${s.label} baixado.`);
+                      if (!ollamaSeen.models.length) await saveSettings({ ...State.settings, chatModels: { ...(State.settings.chatModels ?? {}), ollama: "" } });
+                    } catch (e) {
+                      ollamaMsg = clean(e);
+                    } finally {
+                      ollamaPull = null;
+                      await checkOllama(urlIn.value.trim());
+                    }
+                  },
+                },
+                h("span", { class: "ollama-model-name", text: s.label }),
+                h("span", { class: "tt-row-meta", text: `${s.size} · ${s.note}` }),
+              ),
+            ),
+          ),
+        );
+      }
+
+      // A quick test (once there is a model).
+      if (ollamaSeen.models.length) body.push(
+        h(
+          "div",
+          { class: "row", style: "gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap" },
+          h("button", {
+            class: "btn btn-sm",
+            text: ollamaBusy ? "Testando…" : "Testar resposta",
+            onclick: async () => {
+              if (ollamaBusy) return;
+              ollamaBusy = true;
+              ollamaTest = "";
+              ollamaMsg = "";
+              render();
+              try {
+                const r = await Bridge.jarvisOllamaTest(urlIn.value.trim(), chosen);
+                ollamaTest = `${r.model} respondeu em ${r.secs.toFixed(1)} s: “${r.reply}”`;
+              } catch (e) {
+                ollamaMsg = clean(e);
+              } finally {
+                ollamaBusy = false;
+                render();
+              }
+            },
+          }),
+          ollamaTest ? h("span", { class: "ollama-test", text: ollamaTest }) : "",
+        ),
+      );
+    }
+
+    return h(
+      "div",
+      { class: "tt-card", style: "margin-bottom:8px" },
+      h("div", { class: "row between", style: "align-items:center;gap:8px;flex-wrap:wrap" }, h("div", { class: "tt-card-title", style: "margin:0", text: "IA local (Ollama)" }), status),
+      h("div", { class: "tt-searchbar", style: "margin-top:8px" }, urlIn, h("button", { class: "btn", text: "Conectar", onclick: () => void connect() })),
+      ...body,
+      ollamaMsg ? h("div", { class: "tt-row-meta", style: "color:#f87171;margin-top:6px", text: ollamaMsg }) : "",
+      h("div", {
+        class: "tt-hint",
+        style: "margin:8px 0 0",
+        text: "Sem internet, o Jarvis responde por aqui sozinho (no modo Automático). Endereço vazio = este PC (http://localhost:11434); para usar o Ollama de outro PC da rede, digite o endereço dele. Entender comandos de voz ainda precisa de internet — offline, digite no chat.",
+      }),
+    );
+  }
+
   /** Ajustes → IA & Voz → Privacidade: what the log may keep. */
   function renderPrivacySettings(): HTMLElement {
     const on = State.settings.jarvisLogContent ?? false;
@@ -2938,7 +3129,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       h("div", {
         class: "tt-hint",
         style: "margin:4px 0 0",
-        text: "Comandos do PC pedidos pela IA (PowerShell, apagar arquivos, abrir scripts ou programas baixados) sempre esperam você tocar em Permitir.",
+        text: "Comandos do PowerShell/CMD rodam direto (ligue “Confirmar comandos do sistema” para aprovar cada um). Apagar arquivos e abrir scripts ou programas baixados sempre esperam Permitir.",
       }),
     );
   }
@@ -4399,6 +4590,8 @@ export async function startJarvisNotch(root: HTMLElement) {
           }),
         ),
       ),
+      sectionHead("IA local (sem internet)"),
+      renderOllamaSettings(),
       sectionHead("Voz do Jarvis"),
       renderVoicePicker(),
       sectionHead("Reconhecimento da sua voz"),
@@ -4988,6 +5181,12 @@ export async function startJarvisNotch(root: HTMLElement) {
     Sound.play("question");
     showToast(`🔔 ${a.title} — ${a.body}`, 25000);
     void Voice.speak(`Lembrete: ${a.title}, ${a.body}.`);
+  });
+
+  // Ajustes → IA local: a model downloading.
+  await onEvent<{ model: string; status: string; percent: number }>("ollama-pull", (p) => {
+    ollamaPull = { model: p.model, percent: p.percent, status: p.status };
+    if (activeTab === "settings") render();
   });
 
   // Meetings: recording (REC in the notch), progress and the end.

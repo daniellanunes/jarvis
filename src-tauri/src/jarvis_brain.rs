@@ -796,15 +796,27 @@ async fn jarvis_ask_inner(
     let image = image_base64.as_deref().filter(|s| !s.is_empty());
     let (claude_cli, gemini_cli) = (find_cli_binary("claude").is_some(), find_cli_binary("gemini").is_some());
     let primary = plan_routes(&mode, &creds, image.is_some(), claude_cli, gemini_cli);
-    let routes: Vec<(Route, Option<String>)> = if failover {
+    let planned: Result<Vec<(Route, Option<String>)>, String> = if failover {
         let auto = plan_routes("auto", &creds, image.is_some(), claude_cli, gemini_cli).unwrap_or_default();
         let plan = failover_plan(primary.as_deref().unwrap_or(&[]), &auto, &alternate_accounts(image.is_some()));
         if plan.is_empty() {
-            return Err(primary.err().unwrap_or_else(|| "Nenhuma IA conectada.".into()));
+            Err(primary.err().unwrap_or_else(|| "Nenhuma IA conectada.".into()))
+        } else {
+            Ok(plan)
         }
-        plan
     } else {
-        primary?.into_iter().map(|r| (r, None)).collect()
+        primary.map(|v| v.into_iter().map(|r| (r, None)).collect())
+    };
+    // Offline (or every cloud AI out): the local Ollama answers, when it runs.
+    let routes = match planned {
+        Ok(r) => with_local_fallback(r, &creds.ollama_url, image.is_some()).await,
+        Err(e) => {
+            let r = with_local_fallback(Vec::new(), &creds.ollama_url, image.is_some()).await;
+            if r.is_empty() {
+                return Err(e);
+            }
+            r
+        }
     };
 
     let sa = selected_agent.as_deref();
@@ -2332,10 +2344,21 @@ async fn execute_native_tool(
         "run_powershell" => {
             let cmd = args["command"].as_str().unwrap_or("").trim().to_string();
             let desc = args["description"].as_str().unwrap_or("PowerShell").trim().to_string();
-            // A shell command never runs on the AI's word alone (pc_guard.rs):
-            // it waits for Permitir, whatever the settings.
-            pending.push(queue_pending("powershell", &cmd, &desc));
-            (true, AWAITING_CONFIRMATION.to_string(), format!("Aguardando confirmação: {desc}"))
+            // Runs at once, unless "Confirmar comandos do sistema" is on (the user's choice).
+            if jarvis_config::confirm_system_actions() {
+                pending.push(queue_pending("powershell", &cmd, &desc));
+                return (true, AWAITING_CONFIRMATION.to_string(), format!("Aguardando confirmação: {desc}"));
+            }
+            let res = tokio::task::spawn_blocking(move || jarvis_pc::execute_pc_action("powershell", &cmd))
+                .await
+                .unwrap_or_else(|e| Err(format!("Falha thread PowerShell: {e}")));
+            match res {
+                Ok(out) => {
+                    let first = out.lines().next().unwrap_or("Executado").trim();
+                    (true, out.clone(), format!("{desc}: {first}"))
+                }
+                Err(err) => (false, err.clone(), format!("Erro ({desc}): {err}")),
+            }
         }
         "get_pc_state" => {
             let inc_proc = args["include_processes"].as_bool().unwrap_or(false);
@@ -2641,6 +2664,223 @@ async fn call_gemini_agentic(
     }
 }
 
+// ── The local AI (Ollama) ─────────────────────────────────────────────────────
+
+/// How actions are written, shown to small local models (they copy examples
+/// far better than they follow rules).
+const OLLAMA_EXAMPLES: &str = "IMPORTANTE: para FAZER algo, escreva a tag [[ACTION:...]] no fim da resposta — sem a tag nada acontece. Nunca diga que fez algo sem a tag.
+Exemplos:
+Usuário: me lembra de beber água às 15h
+Jarvis: Combinado, te lembro às 15:00. [[ACTION:reminder|beber água|15:00]]
+Usuário: timer de 10 minutos para o macarrão
+Jarvis: Timer de 10 minutos ligado. [[ACTION:timer|10|macarrão]]
+Usuário: anota que preciso comprar pão
+Jarvis: Anotado nas tarefas. [[ACTION:task|comprar pão]]
+Usuário: me conta uma curiosidade
+Jarvis: O mel não estraga: já acharam mel comestível em tumbas egípcias.
+Quando não souber algo com certeza, diga que não sabe.";
+
+/// The model used when none is chosen and none is installed yet.
+pub const OLLAMA_DEFAULT_MODEL: &str = "qwen2.5:1.5b";
+
+/// (address, when it was checked, whether it answered, its installed models)
+static OLLAMA_SEEN: LazyLock<Mutex<Option<(String, std::time::Instant, bool, Vec<String>)>>> = LazyLock::new(|| Mutex::new(None));
+
+/// Forgets what was seen of Ollama (after a download or a new address).
+fn ollama_forget() {
+    *OLLAMA_SEEN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+static ONLINE_SEEN: LazyLock<Mutex<Option<(std::time::Instant, bool)>>> = LazyLock::new(|| Mutex::new(None));
+
+/// Whether the local Ollama answers, and its models (looked up at most every 30 s).
+async fn ollama_state(base_url: &str) -> (bool, Vec<String>) {
+    if let Some((url, at, up, models)) = OLLAMA_SEEN.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        if url == base_url && at.elapsed() < std::time::Duration::from_secs(30) {
+            return (up, models);
+        }
+    }
+    let url = format!("{}/api/tags", base_url.trim_end_matches('/'));
+    let got = match reqwest::Client::builder().timeout(std::time::Duration::from_millis(900)).build() {
+        Ok(c) => c.get(url).send().await.ok().filter(|r| r.status().is_success()),
+        Err(_) => None,
+    };
+    let (up, models) = match got {
+        Some(r) => {
+            let v: serde_json::Value = r.json().await.unwrap_or_default();
+            let models = v["models"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|m| m["name"].as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            (true, models)
+        }
+        None => (false, Vec::new()),
+    };
+    *OLLAMA_SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((base_url.to_string(), std::time::Instant::now(), up, models.clone()));
+    (up, models)
+}
+
+/// The model to ask: the one chosen in Ajustes, else the default when it is
+/// installed, else the first one installed.
+pub fn pick_ollama_model(chosen: &str, installed: &[String]) -> String {
+    let chosen = chosen.trim();
+    if !chosen.is_empty() {
+        return chosen.to_string();
+    }
+    if installed.iter().any(|m| m == OLLAMA_DEFAULT_MODEL) || installed.is_empty() {
+        return OLLAMA_DEFAULT_MODEL.to_string();
+    }
+    installed[0].clone()
+}
+
+async fn ollama_model(base_url: &str) -> String {
+    let chosen = crate::settings::load().chat_models.get("ollama").cloned().unwrap_or_default();
+    let (_, installed) = ollama_state(base_url).await;
+    pick_ollama_model(&chosen, &installed)
+}
+
+/// Whether the internet answers (a connection to two public resolvers, at
+/// most every 20 s), so an offline PC goes straight to the local AI.
+pub(crate) async fn online() -> bool {
+    if let Some((at, up)) = *ONLINE_SEEN.lock().unwrap_or_else(|e| e.into_inner()) {
+        if at.elapsed() < std::time::Duration::from_secs(20) {
+            return up;
+        }
+    }
+    let try_one = |addr: &'static str| async move {
+        tokio::time::timeout(std::time::Duration::from_millis(1500), tokio::net::TcpStream::connect(addr))
+            .await
+            .is_ok_and(|r| r.is_ok())
+    };
+    let up = try_one("1.1.1.1:443").await || try_one("8.8.8.8:53").await;
+    *ONLINE_SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), up));
+    up
+}
+
+/// Adds the local Ollama to the routes: alone when offline, last otherwise.
+/// Nothing changes when Ollama is not running or the request has an image.
+async fn with_local_fallback(mut routes: Vec<(Route, Option<String>)>, base_url: &str, has_image: bool) -> Vec<(Route, Option<String>)> {
+    if has_image || routes.iter().any(|(r, _)| matches!(r, Route::Ollama(_))) {
+        return routes;
+    }
+    if !ollama_state(base_url).await.0 {
+        return routes;
+    }
+    let local = (Route::Ollama(base_url.to_string()), None);
+    if !online().await {
+        crate::log::line("jarvis: sem internet; respondendo pelo Ollama local");
+        return vec![local];
+    }
+    routes.push(local);
+    routes
+}
+
+/// For the notch: whether the local AI is there and which model it uses.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalAi {
+    pub up: bool,
+    pub model: String,
+    pub online: bool,
+}
+
+/// The Ollama address in use: the one typed in Ajustes, else this PC's.
+fn ollama_base(typed: &str) -> String {
+    let t = typed.trim().trim_end_matches('/');
+    if t.is_empty() { "http://localhost:11434".to_string() } else { t.to_string() }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OllamaTest {
+    pub reply: String,
+    pub secs: f32,
+    pub model: String,
+}
+
+/// Ajustes → IA local → Testar resposta: a short question to the model.
+#[tauri::command]
+pub async fn jarvis_ollama_test(url: String, model: String) -> Result<OllamaTest, String> {
+    let base = ollama_base(&url);
+    ollama_forget();
+    let (up, installed) = ollama_state(&base).await;
+    if !up {
+        return Err(format!("O Ollama não respondeu em {base}. Ele está instalado e aberto?"));
+    }
+    let model = pick_ollama_model(&model, &installed);
+    if !installed.iter().any(|m| m == &model) {
+        return Err(format!("O modelo {model} não está instalado. Baixe-o primeiro."));
+    }
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(120)).build().map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    let res = client
+        .post(format!("{base}/api/chat"))
+        .json(&json!({
+            "model": model,
+            "stream": false,
+            "keep_alive": "5m",
+            "messages": [{ "role": "user", "content": "Responda em uma frase curta, em português: você está funcionando?" }],
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("Erro ao falar com o Ollama: {e}"))?;
+    let body: serde_json::Value = res.json().await.map_err(|e| format!("Resposta inválida do Ollama: {e}"))?;
+    if let Some(err) = body["error"].as_str() {
+        return Err(format!("Ollama: {err}"));
+    }
+    Ok(OllamaTest { reply: body["message"]["content"].as_str().unwrap_or("").trim().to_string(), secs: t.elapsed().as_secs_f32(), model })
+}
+
+/// Ajustes → IA local → Baixar: downloads a model through Ollama, telling the
+/// progress as `ollama-pull` events ({ model, status, percent }).
+#[tauri::command]
+pub async fn jarvis_ollama_pull(app: AppHandle, url: String, model: String) -> Result<(), String> {
+    let model = model.trim().to_string();
+    if model.is_empty() || model.len() > 80 || !model.chars().all(|c| c.is_ascii_alphanumeric() || ".:-_/".contains(c)) {
+        return Err("Nome de modelo inválido.".into());
+    }
+    let base = ollama_base(&url);
+    let client = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(5)).build().map_err(|e| e.to_string())?;
+    let mut res = client
+        .post(format!("{base}/api/pull"))
+        .json(&json!({ "model": model, "stream": true }))
+        .send()
+        .await
+        .map_err(|_| format!("O Ollama não respondeu em {base}. Ele está instalado e aberto?"))?;
+    let mut buf = String::new();
+    let mut last_pct: i64 = -1;
+    while let Some(chunk) = res.chunk().await.map_err(|e| format!("O download parou: {e}"))? {
+        buf.push_str(&String::from_utf8_lossy(&chunk));
+        while let Some(nl) = buf.find('\n') {
+            let line: String = buf.drain(..=nl).collect();
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else { continue };
+            if let Some(err) = v["error"].as_str() {
+                return Err(format!("Ollama: {err}"));
+            }
+            let status = v["status"].as_str().unwrap_or("").to_string();
+            let pct = match (v["completed"].as_f64(), v["total"].as_f64()) {
+                (Some(c), Some(t)) if t > 0.0 => ((c / t) * 100.0) as i64,
+                _ => -1,
+            };
+            if pct != last_pct || pct < 0 {
+                last_pct = pct;
+                let _ = app.emit_to(crate::island::WINDOW_LABEL, "ollama-pull", json!({ "model": model, "status": status, "percent": pct }));
+            }
+        }
+    }
+    ollama_forget();
+    crate::log::line(format!("ollama: modelo {model} baixado"));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn jarvis_local_ai() -> LocalAi {
+    let s = crate::settings::load();
+    let url = ollama_base(&s.ollama_url);
+    let (up, installed) = ollama_state(&url).await;
+    let model = pick_ollama_model(s.chat_models.get("ollama").map(String::as_str).unwrap_or(""), &installed);
+    LocalAi { up, model, online: online().await }
+}
+
 async fn call_ollama(
     base_url: &str,
     system_prompt: &str,
@@ -2648,9 +2888,10 @@ async fn call_ollama(
     history: &[BrainMessage],
 ) -> Result<String, String> {
     let url = format!("{}/api/chat", base_url.trim_end_matches('/'));
+    // Small local models follow the action tags much better with examples.
     let mut messages = vec![json!({
         "role": "system",
-        "content": system_prompt,
+        "content": format!("{system_prompt}\n\n{OLLAMA_EXAMPLES}"),
     })];
     for m in history.iter().rev().take(10).rev() {
         messages.push(json!({
@@ -2660,13 +2901,22 @@ async fn call_ollama(
     }
     messages.push(json!({ "role": "user", "content": prompt }));
 
-    let client = http_client()?;
+    let model = ollama_model(base_url).await;
+    // A local model on the CPU (and its first load from disk) needs longer than the cloud.
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
     let res = client
         .post(url)
         .json(&json!({
-            "model": "llama3.2",
+            "model": model,
             "messages": messages,
             "stream": false,
+            // Leaves memory 5 minutes after the last answer (little RAM when idle).
+            "keep_alive": "5m",
+            "options": { "num_ctx": 8192, "temperature": 0.3 },
         }))
         .send()
         .await
@@ -2980,11 +3230,17 @@ fn extract_and_run_actions(
                             Err(format!("Rotina não encontrada: {a}"))
                         }
                     }
-                    // Never on the AI's word alone (pc_guard.rs).
-                    "powershell" => {
+                    "powershell" if confirm => {
                         pending_actions.push(queue_pending("powershell", a, "PowerShell"));
                         Ok("Aguardando confirmação: PowerShell".to_string())
                     }
+                    "powershell" => match jarvis_pc::execute_pc_action("powershell", a) {
+                        Ok(out) => {
+                            let first_line = out.lines().next().unwrap_or("Executado").trim();
+                            Ok(format!("PowerShell: {first_line}"))
+                        }
+                        Err(e) => Err(e),
+                    },
                     "pc_exec" => {
                         let (exec_kind, exec_cmd) = if let Some((first, second)) = a.split_once('|') {
                             let fk = first.trim().to_lowercase();
@@ -3003,14 +3259,13 @@ fn extract_and_run_actions(
                             exec_kind.to_lowercase().as_str(),
                             "powershell" | "ps" | "terminal" | "cmd"
                         );
-                        // Shell, processes, deleting and opening scripts wait for
-                        // Permitir, whatever the settings (pc_guard.rs).
+                        // Shell and processes run at once unless "Confirmar comandos
+                        // do sistema" is on; deleting and opening scripts or downloaded
+                        // programs always wait for Permitir (pc_guard.rs).
                         let lk = exec_kind.to_lowercase();
-                        let needs = is_shell
-                            || lk == "process"
+                        let needs = (confirm && (is_shell || lk == "process"))
                             || (lk == "file" && (exec_cmd.starts_with("delete:") || exec_cmd.strip_prefix("open:").is_some_and(|p| crate::pc_guard::open_needs_confirmation(p))))
-                            || (matches!(lk.as_str(), "open" | "app" | "url") && crate::pc_guard::open_needs_confirmation(exec_cmd))
-                            || (confirm && is_shell);
+                            || (matches!(lk.as_str(), "open" | "app" | "url") && crate::pc_guard::open_needs_confirmation(exec_cmd));
                         if needs {
                             pending_actions.push(queue_pending(exec_kind, exec_cmd, exec_kind));
                             actions.push(format!("Aguardando confirmação: {exec_kind}"));
@@ -3301,6 +3556,42 @@ mod tests {
         // A second answer for the same action is refused.
         assert!(rt.block_on(jarvis_execute_confirmed_action(a.id, true)).is_err());
         let _ = rt.block_on(jarvis_execute_confirmed_action(b.id, false));
+    }
+
+    /// Live: Ajustes → IA local → Testar resposta, against this PC's Ollama.
+    #[test]
+    #[ignore]
+    fn the_settings_test_reaches_the_local_ollama() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let r = rt.block_on(jarvis_ollama_test(String::new(), String::new())).unwrap();
+        println!("{} em {:.1} s: {}", r.model, r.secs, r.reply);
+        assert!(!r.reply.is_empty());
+        let e = rt.block_on(jarvis_ollama_test(String::new(), "modelo-que-nao-existe:1b".into())).err().unwrap();
+        println!("{e}");
+        let e = rt.block_on(jarvis_ollama_test("http://127.0.0.1:1".into(), String::new())).err().unwrap();
+        println!("{e}");
+    }
+
+    /// Live: the local Ollama with the Jarvis's real instructions.
+    /// `cargo test local_ollama_follows_the_jarvis -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn local_ollama_follows_the_jarvis() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let system = format!("{JARVIS_SYSTEM_PROMPT}\n{}\n{}", crate::pc_guard::UNTRUSTED_RULE, JARVIS_SYSTEM_PROMPT_TAGS.trim());
+        for ask in ["me lembra de ligar pro dentista às 16h", "liga um timer de 5 minutos pro chá", "anota que preciso pagar a internet", "me conta uma curiosidade curta sobre o espaço"] {
+            let t = std::time::Instant::now();
+            let out = rt.block_on(call_ollama("http://127.0.0.1:11434", &system, ask, &[])).unwrap();
+            println!("{:.1} s | {ask} -> {}", t.elapsed().as_secs_f32(), out.replace('\n', " "));
+        }
+    }
+
+    #[test]
+    fn the_local_model_is_the_chosen_or_an_installed_one() {
+        assert_eq!(pick_ollama_model("llama3.2", &[]), "llama3.2");
+        assert_eq!(pick_ollama_model("", &[]), OLLAMA_DEFAULT_MODEL);
+        assert_eq!(pick_ollama_model("", &["gemma3:1b".into(), OLLAMA_DEFAULT_MODEL.into()]), OLLAMA_DEFAULT_MODEL);
+        assert_eq!(pick_ollama_model("", &["gemma3:1b".into()]), "gemma3:1b");
     }
 
     #[test]

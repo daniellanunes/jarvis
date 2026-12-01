@@ -126,6 +126,9 @@ def main() -> None:
         ("panel-glass", "open=home&widgets=1&theme=glass"),
         ("settings-folders", "open=settings&scroll=Editor de código dos projetos"),
         ("settings-mascots", "open=settings&sub=Mascote&species=fox&color=fb923c"),
+        ("settings-ollama-off", "open=settings&ollama=off&scroll=IA local (sem internet)"),
+        ("settings-ollama-empty", "open=settings&ollama=empty&scroll=IA local (sem internet)"),
+        ("settings-ollama", "open=settings&ollamatest=1&scroll=IA local (sem internet)"),
     ]
     imgs = {n: raw(q, 3800) for n, q in tabs}
     box = content_box(imgs["panel-home"], 24)

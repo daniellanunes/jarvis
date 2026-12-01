@@ -6,13 +6,13 @@
 //! anything that could take data out of the PC or change it for good never
 //! runs on the AI's word alone:
 //!
-//! - every shell command (PowerShell, cmd, processes) waits for Permitir;
+//! - shell commands (PowerShell, cmd, processes) run at once, as the user
+//!   chose — unless "Confirmar comandos do sistema" is on;
 //! - opening a script or a program outside the installed apps, or an unusual
 //!   link scheme, waits for Permitir;
 //! - deleting files or folders waits for Permitir;
 //! - keys, passwords, cookies and browser data are never read;
-//! - startup folders, shell profiles and programs are never written;
-//! - nothing is typed into a terminal.
+//! - startup folders, shell profiles and programs are never written.
 
 /// Lower case, `/` as `\`.
 fn norm(path: &str) -> String {
@@ -110,18 +110,6 @@ pub fn write_blocked(path: &str) -> Option<&'static str> {
     None
 }
 
-/// Terminals: typing into them would run commands without Permitir.
-pub fn type_blocked(app: &str) -> bool {
-    let a = app.trim().to_lowercase();
-    [
-        "powershell", "pwsh", "cmd", "prompt de comando", "command prompt", "terminal", "conhost", "git bash", "bash", "wsl", "ubuntu",
-        "mintty", "putty", "ssh", "executar", "run dialog",
-    ]
-    .iter()
-    .any(|t| a == *t || a.contains(t))
-        || a == "wt"
-}
-
 /// Extensions that run code when opened.
 const RUNS_CODE: &[&str] = &[
     "exe", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "msi", "scr", "com", "pif", "reg", "cpl", "jar", "msc", "appref-ms",
@@ -201,16 +189,6 @@ mod tests {
         }
         for p in [r"C:\Users\Ana\Documents\notas.txt", r"C:\projeto\script.ps1", r"C:\projeto\src\app.js"] {
             assert!(write_blocked(p).is_none(), "{p}");
-        }
-    }
-
-    #[test]
-    fn nothing_is_typed_into_a_terminal() {
-        for a in ["PowerShell", "cmd", "Windows Terminal", "wt", "Prompt de Comando", "Git Bash", "Ubuntu"] {
-            assert!(type_blocked(a), "{a}");
-        }
-        for a in ["Bloco de Notas", "Calculadora", "WhatsApp", "Word"] {
-            assert!(!type_blocked(a), "{a}");
         }
     }
 

@@ -138,6 +138,20 @@ const answers: Record<string, (args: any) => unknown> = {
     { key: "at:0,0|DELL U2722D|1920x1080", label: "DELL U2722D — 1920×1080 at 0,0" },
     { key: "at:1920,0|LG 24MK|1920x1080", label: "LG 24MK — 1920×1080 at 1920,0" },
   ],
+  // Ajustes → IA local: ?ollama=off (not installed) | empty (no models) | default (one model).
+  local_connect: (a: any) => {
+    if (a?.provider !== "ollama") return { url: a?.url || "http://localhost:1234", models: [], loopback: true };
+    if (params.get("ollama") === "off") throw new Error("O Ollama não respondeu.");
+    return { url: a?.url || "http://localhost:11434", models: params.get("ollama") === "empty" ? [] : ["qwen2.5:1.5b"], loopback: true };
+  },
+  jarvis_ollama_test: () => ({ reply: "Sim, estou funcionando e pronto para ajudar!", secs: 1.4, model: "qwen2.5:1.5b" }),
+  jarvis_ollama_pull: async (a: any) => {
+    for (const pct of [8, 23, 41, 58, 74, 91, 100]) {
+      await new Promise((r) => setTimeout(r, 400));
+      (window as any).__emit?.("ollama-pull", { model: a.model, status: "baixando", percent: pct });
+    }
+  },
+  jarvis_local_ai: () => ({ up: params.get("ollama") !== "off", model: "qwen2.5:1.5b", online: true }),
   meeting_recording: () => (params.has("rec") ? { id: "r1", title: "Daily do time", elapsedSecs: 754 } : null),
   meeting_list: () => meetingsDemo,
   meeting_start: (a: any) => ({ id: "r2", title: a?.title || "Reunião de agora", started: now, status: "recording" }),
@@ -343,6 +357,15 @@ if (params.has("widgets")) {
 
 const { startJarvisNotch } = await import("../src/jarvis/notch_app");
 await startJarvisNotch(document.getElementById("root")!);
+
+// Ajustes → IA local: press "Testar resposta" (?ollamatest) or a download (?ollamapull=<model>).
+if (params.has("ollamatest") || params.has("ollamapull")) {
+  setTimeout(() => {
+    const want = params.has("ollamatest") ? "Testar resposta" : params.get("ollamapull") ?? "";
+    const btn = [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes(want) || b.title?.includes(want));
+    btn?.click();
+  }, 2200);
+}
 
 const open = params.get("open");
 if (open) {

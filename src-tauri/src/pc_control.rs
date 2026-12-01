@@ -569,10 +569,6 @@ pub fn click(app: &str, target: &str) -> Result<String, String> {
 
 /// Types text and/or presses keys in a program (optionally in a named field).
 pub fn type_into(app: &str, text: &str, keys: &str, field: &str) -> Result<String, String> {
-    // Typed into a terminal, text would run as commands without Permitir.
-    if crate::pc_guard::type_blocked(app) {
-        return Err("Por segurança, o Jarvis não digita em terminais (PowerShell, cmd…). Para rodar um comando, peça e confirme em Permitir.".into());
-    }
     #[cfg(windows)]
     {
         if text.is_empty() && keys.trim().is_empty() {

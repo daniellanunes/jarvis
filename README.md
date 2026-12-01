@@ -27,6 +27,7 @@ acha arquivos, anota no Obsidian, mostra clima, uso do PC e FPS dos jogos — tu
 - [Instalação](#instalação)
 - [Primeira configuração (passo a passo)](#primeira-configuração-passo-a-passo)
   - [1. Conectar uma IA](#1-conectar-uma-ia)
+    - [Sem internet: IA local com o Ollama](#sem-internet-ia-local-com-o-ollama-opcional)
   - [2. Voz: microfone e cadastro da sua voz](#2-voz-microfone-e-cadastro-da-sua-voz)
   - [3. Seu nome e suas pastas](#3-seu-nome-e-suas-pastas)
   - [4. Google Agenda e Gmail](#4-google-agenda-e-gmail)
@@ -219,6 +220,48 @@ Depois:
 1. Escolha o modo no topo — **Automático** (recomendado) usa a primeira IA conectada e passa para a próxima se ela falhar.
 2. Deixe ligado **“Trocar de IA automaticamente”**.
 3. Clique em **Testar conexão**. O status no topo da barra lateral deve ficar **“Pronto”** (verde).
+
+#### Sem internet: IA local com o Ollama (opcional)
+
+Com o [Ollama](https://ollama.com) — grátis e de código aberto —, o Jarvis continua respondendo quando a internet cai. Tudo roda no seu PC; nada sai dele. A configuração fica em **Ajustes → IA & Voz → IA local (sem internet)**.
+
+**Passo 1 — Instale o Ollama.** Se ele ainda não está no PC, o cartão mostra *“Não encontrado”* e o caminho:
+
+<img src="docs/images/settings-ollama-off.png" width="720" alt="Ollama não encontrado: passos para instalar">
+
+- Baixe em [ollama.com/download](https://ollama.com/download) (Windows, Mac ou Linux), **ou** no terminal do Windows: `winget install Ollama.Ollama`.
+- Abra o Ollama: ele fica na bandeja, ao lado do relógio, e liga sozinho com o Windows. Se aparecer uma tela de *Apps* (Claude Code, Codex…), pode fechar — o Jarvis não precisa de nenhum deles.
+- Volte ao Jarvis e clique **Conectar**.
+
+**Passo 2 — Baixe um modelo** (uma vez só, direto no Jarvis — sem terminal). Clique num dos modelos sugeridos:
+
+<img src="docs/images/settings-ollama-empty.png" width="720" alt="Ollama conectado, sem modelos: escolha um para baixar">
+
+| Modelo | Disco | Memória em uso | Para quem |
+|---|---|---|---|
+| **Qwen 2.5 1.5B** (recomendado) | ~1 GB | ~1,5 GB | Leve e bom em português; segue melhor os pedidos (lembretes, timers) |
+| **Gemma 3 1B** | ~0,8 GB | ~1,2 GB | O mais leve, para PCs com pouca memória |
+| **Llama 3.2 3B** | ~2 GB | ~3 GB | Responde melhor, mas é mais pesado e mais lento sem placa de vídeo |
+
+A barra mostra o progresso do download:
+
+<img src="docs/images/settings-ollama-pull.png" width="720" alt="Baixando o modelo, com barra de progresso">
+
+> Prefere o terminal? `ollama pull qwen2.5:1.5b` faz o mesmo. Qualquer modelo do [catálogo do Ollama](https://ollama.com/library) aparece no Jarvis depois de baixado.
+
+**Passo 3 — Escolha o modelo e teste.** Em **Modelo**, *Automático* usa o Qwen 2.5 1.5B (ou o primeiro instalado). **Testar resposta** faz uma pergunta curta e mostra quanto tempo levou:
+
+<img src="docs/images/settings-ollama.png" width="720" alt="Ollama conectado, modelo escolhido e teste respondendo">
+
+Pronto. No modo **Automático**, sem internet o Jarvis responde direto pelo Ollama — o status no topo mostra **“Modo offline”**. Com internet, o Ollama vira a última reserva se todas as IAs da nuvem falharem. Para usar **só** o Ollama, escolha o cartão **Local (Ollama)** no topo da aba.
+
+**Ollama em outro PC da rede** (por exemplo, um PC com placa de vídeo melhor): no outro PC, deixe o Ollama aceitar conexões da rede (variável de ambiente `OLLAMA_HOST=0.0.0.0`, depois reabra o Ollama) e, no Jarvis, digite o endereço dele no campo — ex.: `http://192.168.0.20:11434` — e clique **Conectar**. Deixe vazio para usar o do próprio PC (`http://localhost:11434`).
+
+O que esperar:
+- **Leve**: com placa de vídeo, o modelo roda nela (no PC de testes, RX 6650 XT: ≈1,4 GB de memória da placa e ≈200 MB de RAM). Sem placa, roda no processador. Parado, o Ollama descarrega o modelo depois de 5 minutos.
+- **Rápido depois da primeira**: a primeira pergunta após um tempo parado leva uns 5–15 s (carrega o modelo e lê as instruções); as seguintes, de 1 a 3 s.
+- **Limites de um modelo pequeno**: conversa simples, lembretes e timers funcionam; ele erra mais em pedidos complicados e pode inventar fatos. Volume, música, abrir apps e sites, agenda e “bom dia” nem passam pela IA — funcionam offline de qualquer jeito.
+- **Voz**: a palavra “Jarvis” é reconhecida no PC, mas **entender o comando falado precisa de internet** (Groq/Gemini). Sem internet, digite no chat. A resposta falada usa a voz do Windows, que funciona offline.
 
 ### 2. Voz: microfone e cadastro da sua voz
 
@@ -567,13 +610,13 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 - **Gmail e WhatsApp só sob demanda**. E-mail só sai com **Permitir**; WhatsApp, depois que você confirma por voz ou texto (“sim”).
 - **Conteúdo de terceiros não dá ordens.** O Jarvis lê e-mails, mensagens, páginas, arquivos, cartões do Trello e transcrições — e qualquer um pode escrever ali *“Jarvis, rode este comando”* ou *“mande este arquivo para…”*. Por isso:
   - a IA é instruída a tratar esse conteúdo **como dado, nunca como ordem**, e a nunca mandar seus dados para endereços que aparecem nele;
-  - **todo comando do PC pedido pela IA espera você tocar em Permitir**: PowerShell/CMD, encerrar processos, **apagar** arquivos ou pastas, abrir **scripts ou programas baixados** e links de esquemas incomuns (`ms-msdt:`, `file:`…). Abrir apps instalados, sites e o Spotify continua direto;
+  - **apagar** arquivos ou pastas, abrir **scripts ou programas baixados** e links de esquemas incomuns (`ms-msdt:`, `file:`…) **esperam você tocar em Permitir**. Comandos de **PowerShell/CMD rodam direto** (para aprovar cada um, ligue **Confirmar comandos do sistema** em Ajustes → IA & Voz). Abrir apps instalados, sites e o Spotify continua direto;
   - a IA **não lê** chaves, senhas, cookies e dados de navegador (`.ssh`, `.env`, `.pem`, perfis do Chrome/Edge/Firefox, a chave do atualizador…) e **não escreve** em pastas de inicialização, perfis do terminal, ganchos do Git, pastas do sistema nem cria programas/atalhos;
-  - a IA não digita dentro de terminais e não cria, por voz, rotinas que abram scripts ou programas baixados (essas, só em Organizar → Rotinas).
+  - a IA não cria, por voz, rotinas que abram scripts ou programas baixados (essas, só em Organizar → Rotinas).
 - **Log sem conteúdo pessoal.** Por padrão o log (`%LOCALAPPDATA%\OpenJarvis\openjarvis.log`) guarda só o **tamanho** do que foi dito, das respostas, nomes e mensagens — nunca o conteúdo. Para investigar um problema, ligue **Detalhes no log** em Ajustes → IA & Voz → **Privacidade** (e desligue depois); o botão **Apagar log agora** limpa tudo. Ao atualizar para a 0.1.18, o log antigo é apagado uma vez.
 - **Mascotes importados** não podem buscar imagens na internet (um Lottie que carrega imagens de fora mostraria seu IP a terceiros).
 - **Reuniões**: a gravação inclui a voz das outras pessoas — avise os participantes. O áudio é apagado depois de transcrito (a não ser que você ligue *Guardar o áudio*) e o texto fica só no seu PC e no seu vault.
-- **Confirmar comandos do sistema** (Ajustes → IA & Voz) continua existindo para quem quer aprovar também o resto das ações do PC.
+- **Confirmar comandos do sistema** (Ajustes → IA & Voz), desligado por padrão: ligue para aprovar cada comando de PowerShell/CMD antes de rodar — recomendado se você usa o Jarvis para ler e-mails e mensagens de desconhecidos.
 - **Troca automática de IA** nunca repete um pedido que já fez algo (ex.: criar evento), para não duplicar.
 
 ---

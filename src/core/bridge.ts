@@ -398,6 +398,12 @@ export const Bridge = {
   jarvisLog: (line: string) => call<void>("jarvis_log", { line }),
   /** Deletes openjarvis.log. */
   jarvisLogClear: () => callOrThrow<void>("jarvis_log_clear"),
+  /** The local AI (Ollama): running, its model, and whether the internet answers. */
+  jarvisLocalAi: () => call<{ up: boolean; model: string; online: boolean }>("jarvis_local_ai"),
+  /** Ajustes → IA local: a short question to the model, with how long it took. */
+  jarvisOllamaTest: (url: string, model: string) => callOrThrow<{ reply: string; secs: number; model: string }>("jarvis_ollama_test", { url, model }),
+  /** Downloads a model through Ollama; progress comes as "ollama-pull" events. */
+  jarvisOllamaPull: (url: string, model: string) => callOrThrow<void>("jarvis_ollama_pull", { url, model }),
   setVolume: (percent: number) => call<string>("jarvis_set_volume", { percent }),
   // ── Gmail: only when the user opens the E-mail tab or asks ───────────────
   gmailList: (query: string) => callOrThrow<MailItem[]>("gmail_list", { query }),

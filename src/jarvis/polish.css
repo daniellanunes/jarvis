@@ -82,3 +82,75 @@ textarea,
 .list-row .ag-bar.placeholder {
   background: transparent !important;
 }
+
+/* Ajustes → IA local (Ollama) */
+.ollama-status {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ollama-status.ok {
+  color: #86efac;
+}
+.ollama-status.off {
+  color: var(--muted);
+}
+.ollama-steps {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.ollama-steps code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+}
+.ollama-models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px;
+}
+.ollama-model {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ollama-model:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-style: solid;
+}
+.ollama-model-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ollama-pull {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.ollama-bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.ollama-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #4ade80;
+  transition: width 0.3s ease;
+}
+.ollama-test {
+  font-size: 12px;
+  color: #86efac;
+}
