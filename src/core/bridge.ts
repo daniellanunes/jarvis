@@ -321,6 +321,16 @@ export const Bridge = {
   trelloDisconnect: () => callOrThrow<void>("trello_disconnect"),
   trelloBoards: () => callOrThrow<TrelloBoard[]>("trello_boards"),
   trelloLists: (boardId: string) => callOrThrow<TrelloListRef[]>("trello_lists", { boardId }),
+  // ── Home Assistant ───────────────────────────────────────────────────────
+  haStatus: () => call<HaStatus>("ha_status"),
+  haConnect: (url: string, token: string) => callOrThrow<HaStatus>("ha_connect", { url, token }),
+  haDisconnect: () => callOrThrow<void>("ha_disconnect"),
+  haEntities: () => callOrThrow<HaEntity[]>("ha_entities"),
+  haToggle: (entityId: string) => callOrThrow<HaEntity>("ha_toggle", { entityId }),
+  // ── Microsoft 365 ────────────────────────────────────────────────────────
+  msStatus: () => call<MsStatus>("ms_status"),
+  msLogin: () => callOrThrow<MsStatus>("ms_login"),
+  msLogout: () => callOrThrow<void>("ms_logout"),
   trelloPending: () => callOrThrow<TrelloCard[]>("trello_pending"),
   /** A whole board with lists and cards (null = the default board). */
   trelloBoard: (boardId: string | null) => callOrThrow<TrelloBoardView>("trello_board", { boardId }),
@@ -621,6 +631,40 @@ export interface TrelloStatus {
   connected: boolean;
   /** @username when connected. */
   user: string;
+}
+
+export interface MsStatus {
+  /** A client id is set (Ajustes or MICROSOFT_CLIENT_ID). */
+  configured: boolean;
+  connected: boolean;
+  name: string;
+  email: string;
+  /** "pessoal" | "trabalho" | "". */
+  kind: string;
+}
+
+export interface HaStatus {
+  connected: boolean;
+  url: string;
+  /** The Home Assistant's name ("Casa"), when reached. */
+  name: string;
+  version: string;
+  /** Why it could not be reached ("" = fine). */
+  error: string;
+}
+
+export interface HaEntity {
+  /** "light.sala_teto". */
+  id: string;
+  name: string;
+  domain: string;
+  state: string;
+  area: string;
+  deviceClass: string;
+  unit: string;
+  brightness: number | null;
+  targetTemp: number | null;
+  currentTemp: number | null;
 }
 
 export interface TrelloListRef {

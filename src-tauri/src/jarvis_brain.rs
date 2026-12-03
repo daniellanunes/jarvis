@@ -670,6 +670,10 @@ async fn jarvis_ask_inner(
     if let Some(text) = crate::obs::quick(&prompt).await {
         return Ok(JarvisReply { text, provider_used: "OBS".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
     }
+    // "Liga a luz da sala": the smart home at once (only an exact device match).
+    if let Some(text) = crate::home_assistant::quick(&prompt).await {
+        return Ok(JarvisReply { text, provider_used: "Casa".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
+    }
     // "Liga para X (no WhatsApp)": asked back at once, no AI round trip.
     if let Some(text) = crate::whatsapp::quick_call(&prompt) {
         return Ok(JarvisReply { text, provider_used: "WhatsApp".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
@@ -716,6 +720,12 @@ async fn jarvis_ask_inner(
     );
     if !crate::google_calendar::connected() {
         system_prompt.push_str(" Google Agenda NÃO conectado: se pedirem agenda, diga para conectar na aba Agenda.");
+    }
+    if crate::home_assistant::connected() {
+        system_prompt.push_str(crate::home_assistant::PROMPT_RULE);
+    }
+    if crate::microsoft::connected() {
+        system_prompt.push_str(crate::microsoft::PROMPT_RULE);
     }
     if let Some(ref ag) = selected_agent {
         system_prompt.push_str(&format!(

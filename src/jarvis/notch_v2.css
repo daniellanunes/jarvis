@@ -1542,3 +1542,33 @@ button {
 .brain-card {
   color: var(--text);
 }
+
+/* A tab's short note ("Tarefas salvas."), at the bottom of the open panel. */
+.panel-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  max-width: min(520px, 80%);
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  z-index: 50;
+  cursor: pointer;
+  animation: panel-toast-in 0.18s ease-out;
+}
+@keyframes panel-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-toast {
+    animation: none;
+  }
+}

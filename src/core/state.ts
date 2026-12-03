@@ -238,6 +238,14 @@ export interface Settings {
   jarvisMeetingTrelloList?: string;
   /** Meetings: one card per task, or one card per meeting with a checklist. */
   jarvisMeetingTrelloMode?: "cards" | "checklist";
+  /** Home Assistant's address (the token is in the keychain). */
+  jarvisHaUrl?: string;
+  /** Home Assistant: alerts in the notch (doors, smoke, leaks, alarm). */
+  jarvisHaAlerts?: boolean;
+  /** Home Assistant: devices shown first in the Casa tab. */
+  jarvisHaFavorites?: string[];
+  /** Microsoft 365: client id of the user's app registration (Entra). */
+  jarvisMsClientId?: string;
   /** Write what is said, answers and names into the log (off: only sizes). */
   jarvisLogContent?: boolean;
   /** "system" (follow Windows) | "light" | "dark". */
@@ -326,6 +334,10 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisMeetingTrelloBoard: "",
   jarvisMeetingTrelloList: "",
   jarvisMeetingTrelloMode: "cards",
+  jarvisHaUrl: "",
+  jarvisHaAlerts: true,
+  jarvisHaFavorites: [],
+  jarvisMsClientId: "",
   jarvisLogContent: false,
   jarvisScheme: "system",
   jarvisAccent: "lime",

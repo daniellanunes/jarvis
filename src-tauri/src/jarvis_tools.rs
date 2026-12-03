@@ -12,7 +12,7 @@ pub const GMAIL_SEND: &str = "gmail_send";
 pub const WHATSAPP: &str = "whatsapp";
 
 pub fn declarations() -> Vec<Value> {
-    vec![
+    let mut list = vec![
         json!({
             "name": "gmail_search",
             "description": "Lista e-mails do Gmail do usuário. Use SOMENTE quando o usuário pedir explicitamente algo sobre e-mails (ex.: 'tenho e-mail novo?', 'resume meus e-mails', 'acha o e-mail da Ana'). Nunca chame por iniciativa própria.",
@@ -196,7 +196,11 @@ pub fn declarations() -> Vec<Value> {
             "description": "Lista as conversas do WhatsApp com mensagens não lidas (nome, quantas e a última). Só quando o usuário perguntar.",
             "parameters": {"type": "OBJECT", "properties": {}}
         }),
-    ]
+    ];
+    // Integrations offer their tools only while connected.
+    list.extend(crate::home_assistant::declarations());
+    list.extend(crate::microsoft::declarations());
+    list
 }
 
 /// Extra rules for the system prompt.
@@ -212,6 +216,9 @@ pub const PROMPT_RULES: &str = r#"
 14. "Abre/abri X" (abri é como a transcrição escreve "abre"): para PROGRAMAS chame `open_target` só com o nome do app (ex.: "OpenBot", "Obsidian", "Steam") — ele acha o atalho no menu Iniciar. Nunca abra notas, .md ou arquivos soltos para atender "abre X" a menos que o usuário peça um arquivo. Responda sobre o app que ele pediu, não sobre o pedido anterior."#;
 
 pub fn status_line(name: &str, args: &Value) -> Option<(String, String)> {
+    if let Some(line) = crate::home_assistant::status_line(name, args).or_else(|| crate::microsoft::status_line(name, args)) {
+        return Some(line);
+    }
     let s = |k: &str| args[k].as_str().unwrap_or("").to_string();
     Some(match name {
         "gmail_search" => ("Lendo seus e-mails…".into(), s("query")),
@@ -270,6 +277,7 @@ pub async fn briefing_facts() -> Vec<String> {
             Err(e) => lines.push(format!("Agenda indisponível: {e}")),
         }
     }
+    lines.extend(crate::microsoft::briefing_lines().await);
     let data = crate::jarvis_store::load_data();
     let tasks: Vec<_> = data.tasks.iter().filter(|t| !t.done).map(|t| t.title.clone()).collect();
     if !tasks.is_empty() {
@@ -338,6 +346,8 @@ pub async fn jarvis_briefing() -> String {
 pub async fn run_confirmed(kind: &str, command: &str) -> Option<Result<String, String>> {
     match kind {
         GMAIL_SEND => Some(crate::gmail::send_draft(command).await),
+        crate::home_assistant::CONFIRM_KIND => Some(crate::home_assistant::run_confirmed(command).await),
+        crate::microsoft::SEND_KIND => Some(crate::microsoft::send_draft(command).await),
         WHATSAPP => {
             let v: Value = serde_json::from_str(command).unwrap_or(Value::Null);
             let (to, msg) = (v["to"].as_str().unwrap_or(""), v["message"].as_str().unwrap_or(""));
@@ -375,6 +385,16 @@ pub async fn run(
     args: &Value,
     queue: &mut (dyn FnMut(&str, &str, &str) -> crate::jarvis_brain::PendingAction + Send),
 ) -> Option<(bool, String, String)> {
+    let integration = match crate::home_assistant::run_tool(name, args, queue).await {
+        Some(r) => Some(r),
+        None => crate::microsoft::run_tool(name, args, queue).await,
+    };
+    if let Some(r) = integration {
+        return Some(match r {
+            Ok(o) => ok(o),
+            Err(e) => err(e),
+        });
+    }
     let s = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty()).map(String::from);
     let r = match name {
         "gmail_search" => crate::gmail::list(&s("query").unwrap_or_default(), args["max"].as_u64().unwrap_or(10) as u32).await.map(|m| crate::gmail::describe(&m)),

@@ -35,6 +35,8 @@ import { createMusicPanel } from "./music_panel";
 import { createAgendaPanel, eventSpan } from "./agenda_panel";
 import { createTrelloPanel } from "./trello_panel";
 import { clockOf, createMeetingsTab } from "./meetings_tab";
+import { createHomeTab } from "./home_tab";
+import { createMicrosoftCard } from "./microsoft_card";
 import type { Meeting } from "../core/bridge";
 import { createNotchWidgets } from "./notch_widgets";
 import { createToolTabs } from "./tool_tabs";
@@ -53,6 +55,7 @@ type TabId =
   | "agenda"
   | "trello"
   | "meetings"
+  | "casa"
   | "clipboard"
   | "routines"
   | "nicknames"
@@ -275,6 +278,7 @@ const ICONS = {
   close: "M18 6L6 18 M6 6l12 12",
   chevronUp: "M18 15l-6-6-6 6",
   calendar: "M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4",
+  casa: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   trello: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 7h3v9H7z M14 7h3v5h-3z",
   meetings: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8",
 };
@@ -436,6 +440,18 @@ export async function startJarvisNotch(root: HTMLElement) {
   });
   /** The meeting being recorded (meetings.rs), shown as REC in the notch. */
   let meetingRec: { id: string; title: string; startedAt: number } | null = null;
+  const homeTab = createHomeTab({
+    rerender: () => render(),
+    saveSettings: (s) => saveSettings(s),
+    toast: (t) => showToast(t),
+  });
+  // Whether the Casa tab shows: known as soon as the status comes back.
+  void homeTab.refreshStatus();
+  const microsoftCard = createMicrosoftCard({
+    rerender: () => render(),
+    saveSettings: (s) => saveSettings(s),
+    toast: (t) => showToast(t),
+  });
   const meetingsTab = createMeetingsTab({
     rerender: () => render(),
     saveSettings: (s) => saveSettings(s),
@@ -1126,7 +1142,8 @@ export async function startJarvisNotch(root: HTMLElement) {
       toastReply = "";
       render();
     }, ms);
-    if (!expanded) render();
+    // Closed: the notch shows it; open: a note at the bottom of the panel.
+    render();
   }
 
   async function askJarvis(prompt: string, withScreen = false, stayCompact = false, viaVoice = false): Promise<string | undefined> {
@@ -4753,6 +4770,8 @@ export async function startJarvisNotch(root: HTMLElement) {
       renderEditorPicker(),
       renderObsSettings(),
       renderTrelloSettings(),
+      homeTab.settingsCard(),
+      microsoftCard.card(),
       renderBrowserLogins(),
       renderFolderSettings(),
       sectionHead("Sobre"),
@@ -5057,6 +5076,8 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "agenda", label: "Agenda", icon: ICONS.calendar, badge: todayEvents.length ? String(todayEvents.length) : undefined },
       { id: "trello", label: "Trello", icon: ICONS.trello },
       { id: "meetings", label: "Reuniões", icon: ICONS.meetings, badge: meetingRec ? "●" : undefined },
+      // Only for who connected a Home Assistant.
+      ...(homeTab.connected() ? [{ id: "casa" as TabId, label: "Casa", icon: ICONS.casa }] : []),
       { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
       { id: "mail", label: "E-mail", icon: ICONS.mail },
       { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
@@ -5168,6 +5189,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           void agendaPanel.show();
           break;
         case "meetings": meetingsTab.render(main); break;
+        case "casa": homeTab.render(main); break;
         case "trello":
           main.classList.add("main-flush");
           main.append(trelloPanel.el);
@@ -5183,7 +5205,11 @@ export async function startJarvisNotch(root: HTMLElement) {
       }
     }
 
-    const panel = h("div", { class: `notch-panel ${animateOpen ? "opening" : ""}` }, panelBackground(), sidebar, main);
+    // A short note from a tab ("Tarefas salvas.", "Só por voz…"), over the panel's bottom.
+    const panelToast = toastReply
+      ? h("div", { class: "panel-toast", role: "status", text: toastReply, title: "Fechar", onclick: () => { toastReply = ""; render(); } })
+      : "";
+    const panel = h("div", { class: `notch-panel ${animateOpen ? "opening" : ""}` }, panelBackground(), sidebar, main, panelToast);
     animateOpen = false;
     root.append(panel);
     pruneDressedMochis();

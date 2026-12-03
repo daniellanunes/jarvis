@@ -56,6 +56,25 @@ const meetingsDemo = [
   { id: "m-3", title: "Alinhamento com o cliente", started: now - 86400 * 2, ended: now - 86400 * 2 + 1500, durationSecs: 1500, status: "error", progress: "transcribing", error: "Groq Whisper (429): limite de uso atingido.", pieces: 5, summary: "", decisions: [], tasks: [], transcript: "", note: "", sources: "só o microfone" },
 ];
 
+// A fictional house for the Casa tab (Home Assistant).
+const ha = (id: string, name: string, area: string, state: string, extra: Record<string, unknown> = {}) => ({
+  id, name, area, state, domain: id.split(".")[0], deviceClass: "", unit: "", brightness: null as number | null, targetTemp: null, currentTemp: null, ...extra,
+});
+const haDemo = [
+  ha("light.sala_teto", "Teto", "Sala", "on", { brightness: 70 }),
+  ha("light.sala_abajur", "Abajur", "Sala", "off"),
+  ha("media_player.tv_sala", "TV", "Sala", "off"),
+  ha("cover.cortina_sala", "Cortina", "Sala", "closed"),
+  ha("light.quarto", "Luz do quarto", "Quarto", "off"),
+  ha("climate.quarto", "Ar do quarto", "Quarto", "cool", { targetTemp: 23, currentTemp: 26.5 }),
+  ha("switch.cafeteira", "Cafeteira", "Cozinha", "off"),
+  ha("lock.porta", "Fechadura", "Entrada", "locked"),
+  ha("cover.garagem", "Portão da garagem", "", "closed", { deviceClass: "garage" }),
+  ha("scene.cinema", "Cena cinema", "", "unknown"),
+  ha("sensor.temp_sala", "Temperatura da sala", "Sala", "24.6", { deviceClass: "temperature", unit: "°C" }),
+  ha("binary_sensor.porta", "Porta da frente", "Entrada", "off", { deviceClass: "door" }),
+];
+
 // A tiny Lottie (a ball that bounces) standing in for an imported mascot.
 function demoLottie(color: number[], speed: number) {
   const pos = (t: number, y: number) => ({ t, s: [100, y, 0], i: { x: [0.5], y: [1] }, o: { x: [0.5], y: [0] } });
@@ -173,6 +192,27 @@ const answers: Record<string, (args: any) => unknown> = {
     m.tasks = a.tasks.map((t: any) => (a.send && !t.skip && !t.cardUrl ? { ...t, cardUrl: "https://trello.com/c/new" } : t));
     if (a.send) (m as any).trelloPending = false;
     return m;
+  },
+  ms_status: () => (params.get("ms") === "on"
+    ? { configured: true, connected: true, name: "Ana Souza", email: "ana@outlook.com", kind: "pessoal" }
+    : { configured: false, connected: false, name: "", email: "", kind: "" }),
+  ms_login: () => ({ configured: true, connected: true, name: "Ana Souza", email: "ana@empresa.com", kind: "trabalho" }),
+  ms_logout: () => undefined,
+  ha_status: () => (params.get("ha") === "setup"
+    ? { connected: false, url: "", name: "", version: "", error: "" }
+    : { connected: true, url: "http://homeassistant.local:8123", name: "Casa da Ana", version: "2026.11.2", error: "" }),
+  ha_connect: (a: any) => {
+    if (!String(a?.token ?? "").trim()) throw new Error("Cole o token de acesso de longa duração do Home Assistant.");
+    return { connected: true, url: "http://homeassistant.local:8123", name: "Casa da Ana", version: "2026.11.2", error: "" };
+  },
+  ha_disconnect: () => undefined,
+  ha_entities: () => haDemo,
+  ha_toggle: (a: any) => {
+    const e = haDemo.find((x) => x.id === a.entityId)!;
+    if (e.domain === "scene") return e;
+    e.state = e.domain === "cover" ? (e.state === "open" ? "closed" : "open") : e.state === "on" ? "off" : "on";
+    if (e.domain === "light") e.brightness = e.state === "on" ? 80 : null;
+    return e;
   },
   trello_lists: () => [{ id: "l1", name: "A fazer" }, { id: "l2", name: "Fazendo" }, { id: "l3", name: "Feito" }],
   mascot_list: () => mascots.map((m) => m.meta),

@@ -33,7 +33,9 @@ mod jarvis_tools;
 mod local_chat;
 mod log;
 mod mascots;
+mod home_assistant;
 mod meetings;
+mod microsoft;
 // Admin rights asked once (main.rs uses it before the app starts).
 pub mod elevation;
 mod media_sessions;
@@ -897,6 +899,14 @@ pub fn run() {
             trello::trello_pending,
             trello::trello_board,
             trello::trello_lists,
+            home_assistant::ha_status,
+            home_assistant::ha_connect,
+            home_assistant::ha_disconnect,
+            home_assistant::ha_entities,
+            home_assistant::ha_toggle,
+            microsoft::ms_status,
+            microsoft::ms_login,
+            microsoft::ms_logout,
             trello::trello_move,
             trello::trello_add_card,
             trello::trello_set_done,
@@ -1037,6 +1047,7 @@ pub fn run() {
             routines::spawn(handle.clone());
             alerts::spawn(handle.clone());
             trello::spawn(handle.clone());
+            home_assistant::spawn(handle.clone());
             meetings::init(&handle);
             log::purge_old_content();
             dnd::spawn(handle.clone());

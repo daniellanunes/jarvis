@@ -170,6 +170,15 @@ pub struct Settings {
     /// Meetings: "cards" (one card per task) | "checklist" (one card per
     /// meeting, the tasks as its checklist).
     pub jarvis_meeting_trello_mode: String,
+    /// Home Assistant's address ("http://homeassistant.local:8123"); the token
+    /// is in the keychain.
+    pub jarvis_ha_url: String,
+    /// Home Assistant: alerts in the notch (doors, smoke, leaks, alarm).
+    pub jarvis_ha_alerts: bool,
+    /// Home Assistant: the devices shown first in the Casa tab (entity ids).
+    pub jarvis_ha_favorites: Vec<String>,
+    /// Microsoft 365: the client id of the user's app registration (Entra).
+    pub jarvis_ms_client_id: String,
     /// Write what is said, names and messages into the log (off: only sizes).
     pub jarvis_log_content: bool,
     /// "system" (follow Windows) | "light" | "dark".
@@ -283,6 +292,10 @@ impl Default for Settings {
             jarvis_meeting_trello_board: String::new(),
             jarvis_meeting_trello_list: String::new(),
             jarvis_meeting_trello_mode: "cards".into(),
+            jarvis_ha_url: String::new(),
+            jarvis_ha_alerts: true,
+            jarvis_ha_favorites: Vec::new(),
+            jarvis_ms_client_id: String::new(),
             jarvis_log_content: false,
             jarvis_scheme: "system".into(),
             jarvis_accent: "lime".into(),
@@ -617,6 +630,10 @@ mod tests {
   "jarvisMeetingTrelloBoard": "b2",
   "jarvisMeetingTrelloList": "l1",
   "jarvisMeetingTrelloMode": "checklist",
+  "jarvisHaUrl": "http://casa.local:8123",
+  "jarvisHaAlerts": false,
+  "jarvisHaFavorites": ["light.sala"],
+  "jarvisMsClientId": "1b9a2c3d-4e5f-6789-abcd-ef0123456789",
   "jarvisLogContent": true,
   "jarvisScheme": "light",
   "jarvisAccent": "cyan",
@@ -1074,6 +1091,10 @@ mod tests {
                 "jarvisMeetingTrelloBoard",
                 "jarvisMeetingTrelloList",
                 "jarvisMeetingTrelloMode",
+                "jarvisHaUrl",
+                "jarvisHaAlerts",
+                "jarvisHaFavorites",
+                "jarvisMsClientId",
                 "jarvisLogContent",
                 "jarvisScheme",
                 "jarvisAccent",

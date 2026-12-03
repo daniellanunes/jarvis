@@ -1,0 +1,101 @@
+/* Casa (Home Assistant): devices as tiles, grouped by room. */
+
+.ha-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ha-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+}
+.ha-tile {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgb(var(--ink) / 0.03);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ha-tile.on {
+  background: color-mix(in srgb, var(--accent, #84cc16) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent, #84cc16) 45%, transparent);
+}
+.ha-tile.alert {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.5);
+}
+.ha-tile.busy {
+  opacity: 0.6;
+}
+.ha-tile.off-line {
+  opacity: 0.45;
+}
+.ha-tile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 4px 9px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ha-tile.sensor .ha-tile-main {
+  cursor: default;
+}
+.ha-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: rgb(var(--ink) / 0.25);
+}
+.ha-tile.on .ha-dot {
+  background: var(--accent, #84cc16);
+  box-shadow: 0 0 6px var(--accent, #84cc16);
+}
+.ha-tile.alert .ha-dot {
+  background: var(--red);
+}
+.ha-tile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ha-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ha-state {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ha-star {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 0 9px;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.ha-tile:hover .ha-star,
+.ha-star.on {
+  opacity: 1;
+}
+.ha-star.on {
+  color: #f5b301;
+}

@@ -791,7 +791,23 @@ pub async fn process(id: &str) -> Result<(), String> {
     }
     m.error.clear();
     let cfg = crate::settings::load();
-    let vocab = meeting_vocab();
+    let mut vocab = meeting_vocab();
+    // Recorded during a Microsoft calendar event: its title, and the people
+    // invited as words the transcription must know.
+    if m.status == "transcribing" && crate::microsoft::connected() {
+        let at = chrono::DateTime::from_timestamp(m.started, 0).map(|d| d.with_timezone(&chrono::Local).naive_local());
+        if let Some(ev) = match at {
+            Some(at) => crate::microsoft::event_at(at).await,
+            None => None,
+        } {
+            if m.title.starts_with("Reunião de ") && !ev.title.trim().is_empty() {
+                m.title = ev.title.trim().to_string();
+            }
+            if !ev.attendees.is_empty() {
+                vocab = format!("{}, {vocab}", ev.attendees.join(", "));
+            }
+        }
+    }
 
     // 1) Transcript, piece by piece, each track on its own (who spoke is known).
     if m.status == "transcribing" {

@@ -37,6 +37,8 @@ acha arquivos, anota no Obsidian, mostra clima, uso do PC e FPS dos jogos — tu
   - [8. OpenBot (opcional)](#8-openbot-opcional)
   - [9. OBS Studio (opcional)](#9-obs-studio-opcional)
   - [10. Trello (opcional)](#10-trello-opcional)
+  - [11. Home Assistant — casa inteligente (opcional)](#11-home-assistant--casa-inteligente-opcional)
+  - [12. Microsoft 365 — Outlook, calendário, To Do e OneDrive (opcional)](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)
 - [Usando no dia a dia](#usando-no-dia-a-dia)
 - [Privacidade e segurança](#privacidade-e-segurança)
 - [Solução de problemas](#solução-de-problemas)
@@ -158,6 +160,8 @@ Clique no notch para abrir o painel.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
 - **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o painel ganha a cor, a faixa e o emblema da época, e o mascote veste a roupa dela — sozinho.
 - **Reuniões**: *“grava essa reunião”* grava o seu microfone e o som do PC (as outras pessoas da chamada); *“para de gravar a reunião”* e ele transcreve (separando o que **você** disse do que os **outros** disseram), resume, lista as decisões e as tarefas para você revisar, manda ao Trello e salva tudo no Obsidian. Depois: *“o que ficou decidido na reunião?”*.
+- **Casa inteligente** (Home Assistant): *“liga a luz da sala”*, *“deixa o ar do quarto em 23”*, *“como está a casa?”*; aba **Casa** com os dispositivos por cômodo e avisos de porta aberta, fumaça, gás, vazamento e alarme no notch.
+- **Microsoft 365** (conta pessoal ou de trabalho/escola): e-mails do **Outlook**, **calendário**, **Microsoft To Do** e **OneDrive** por voz, ao lado do Google.
 - **Controla o OBS por voz**: “começa a gravar”, “encerra a live”, “troca para a cena Câmera”, “muta o microfone do OBS”.
 - **Sites já logados**: “abre o YouTube” abre no seu navegador de sempre; quando o Jarvis precisa mexer num site, usa o navegador dele, em que você entra nas contas uma vez (Ajustes → *Logins do navegador do Jarvis*).
 - **Ditado onde está o cursor**: “escreve: chego em 10 minutos” digita o texto no programa em que você estava.
@@ -516,6 +520,76 @@ Ela se atualiza sozinha a cada minuto (ou no botão ⟳).
 
 ---
 
+### 11. Home Assistant — casa inteligente (opcional)
+
+Para quem já usa o [Home Assistant](https://www.home-assistant.io/). O Jarvis conversa com ele pela rede (ou pela Nabu Casa, de fora de casa).
+
+**Conectar (uma vez):**
+
+1. No Home Assistant, clique no **seu perfil** (canto inferior esquerdo) → aba **Segurança** → **Tokens de acesso de longa duração** → **Criar token**. Dê um nome (ex.: *Jarvis*) e **copie o token** — ele só aparece uma vez.
+2. No Jarvis: Ajustes → **IA & Voz** → **Pastas e integrações** → card **Home Assistant**. Cole o **endereço** que você usa para abrir o Home Assistant (ex.: `http://homeassistant.local:8123`, `http://192.168.0.10:8123` ou o endereço da Nabu Casa) e o **token**, e clique **Conectar**.
+
+O token fica no **Cofre de Credenciais do Windows**. Aparece a aba **Casa** na barra lateral.
+
+**Por voz:**
+
+| Você diz | O que acontece |
+|---|---|
+| “Liga a luz da sala” / “apaga todas as luzes do quarto” / “fecha a cortina” | Na hora, sem IA (quando o nome bate com um dispositivo só) |
+| “Deixa o ar do quarto em 23” / “luz da cozinha em 40%” / “modo frio no ar” | Ajusta temperatura, brilho, modo, volume, posição… |
+| “Ativa a cena cinema” | Roda a cena ou o script |
+| “Como está a casa?” / “tem alguma porta aberta?” / “qual a temperatura da sala?” | Resume o que está ligado, aberto, as temperaturas e o alarme |
+| “Destranca a porta” / “abre o portão” / “desarma o alarme” | Fica **aguardando Permitir** — trancas, alarme, sirene e portão/garagem nunca vão direto |
+
+O Jarvis acha os dispositivos pelo **nome** e pelo **cômodo** (área) do Home Assistant. Quando dois batem (“luz da sala” com duas luzes), ele pergunta qual. O que ele não achar vai para o **Assist** do próprio Home Assistant (com os apelidos que você configurou lá) — menos trancas, alarme e portão, que sempre passam pelo Permitir.
+
+**Aba Casa:** os dispositivos por cômodo, com os **favoritos** (☆) no topo e os sensores úteis (temperatura, umidade, portas). Um toque liga/desliga; trancas, alarme e portão só por voz.
+
+**Avisos no notch** (pode desligar no card): porta ou janela **abriu**, **fumaça**, **gás**, **vazamento** e **alarme disparado**. Os de perigo tocam mesmo em jogo/tela cheia; os outros esperam, como os lembretes.
+
+---
+
+### 12. Microsoft 365 — Outlook, calendário, To Do e OneDrive (opcional)
+
+Funciona com **conta pessoal** (Outlook.com, Hotmail, Live) e com **conta de trabalho ou escola** (Microsoft 365 da empresa). Como no Google, você usa um app seu, registrado uma vez na Microsoft (de graça):
+
+**1. Registrar o app (uma vez):**
+
+1. Abra [entra.microsoft.com](https://entra.microsoft.com) com a sua conta Microsoft → **Aplicativos** → **Registros de aplicativo** → **Novo registro**.
+   > Conta pessoal sem acesso ao Entra: entre em [portal.azure.com](https://portal.azure.com) uma vez (cria um diretório grátis) e procure **Registros de aplicativo**.
+2. Preencha:
+
+   | Campo | O que colocar |
+   |---|---|
+   | **Nome** | `Jarvis` |
+   | **Tipos de conta com suporte** | **Contas em qualquer diretório organizacional e contas Microsoft pessoais** (é o que permite pessoal **e** trabalho) |
+   | **URI de redirecionamento** | Plataforma **Cliente público/nativo (móvel e área de trabalho)** e o endereço `http://localhost` |
+
+3. Clique **Registrar** e copie o **ID do aplicativo (cliente)** (um código como `1b9a2c3d-4e5f-…`).
+4. Em **Autenticação** → **Configurações avançadas**, deixe **Permitir fluxos de clientes públicos** em **Sim** e salve.
+
+Não precisa criar segredo nem certificado: o Jarvis usa login com PKCE, feito para apps de computador.
+
+**2. Conectar no Jarvis:** Ajustes → **IA & Voz** → **Pastas e integrações** → card **Microsoft 365**. Cole o **ID do aplicativo** e clique **Conectar conta Microsoft**. O navegador abre o login da Microsoft; entre e aceite as permissões. O card mostra se é **conta pessoal** ou **de trabalho ou escola**.
+
+> **Conta da empresa:** algumas empresas exigem que o TI aprove apps novos. Se aparecer *“Precisa da aprovação do administrador”*, peça ao TI para dar consentimento ao app (ou use a conta pessoal).
+
+**Permissões pedidas:** ler o seu perfil; ler, criar rascunhos e enviar e-mails (enviar sempre pede **Permitir**); ler e criar eventos do calendário; ler e criar tarefas do To Do; ler arquivos do OneDrive. O acesso fica no **Cofre de Credenciais do Windows**.
+
+**Por voz:**
+
+| Você diz | O que acontece |
+|---|---|
+| “Tenho e-mail novo no Outlook?” / “procura o e-mail da proposta” | Lista e lê os e-mails |
+| “Responde dizendo que confirmo” | Cria o rascunho; enviar fica **aguardando Permitir** |
+| “O que tenho hoje no calendário da Microsoft?” / “marca reunião com a Bia sexta às 15h” | Lê e cria eventos |
+| “Minhas tarefas do To Do” / “cria uma tarefa: pagar o boleto até sexta” / “conclui a tarefa do boleto” | Microsoft To Do |
+| “Procura a planilha de custos no OneDrive” | Acha o arquivo e dá o link |
+
+Com **Google e Microsoft** conectados, ele consulta os dois quando você não diz qual (e diz de onde veio cada coisa); para **criar** algo, pergunta onde. O **“bom dia”** inclui o calendário e o To Do da Microsoft, e uma **reunião gravada** durante um evento do calendário ganha o título do evento e usa os nomes dos convidados para acertar a transcrição.
+
+---
+
 ### Reuniões
 
 Na aba **Reuniões** (ou por voz):
@@ -630,6 +704,8 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
   - a IA não cria, por voz, rotinas que abram scripts ou programas baixados (essas, só em Organizar → Rotinas).
 - **Log sem conteúdo pessoal.** Por padrão o log (`%LOCALAPPDATA%\OpenJarvis\openjarvis.log`) guarda só o **tamanho** do que foi dito, das respostas, nomes e mensagens — nunca o conteúdo. Para investigar um problema, ligue **Detalhes no log** em Ajustes → IA & Voz → **Privacidade** (e desligue depois); o botão **Apagar log agora** limpa tudo. Ao atualizar para a 0.1.18, o log antigo é apagado uma vez.
 - **Mascotes importados** não podem buscar imagens na internet (um Lottie que carrega imagens de fora mostraria seu IP a terceiros).
+- **Casa inteligente**: trancas, alarme, sirene e portão/garagem **sempre** pedem Permitir — nem o toque na aba Casa nem o Assist do Home Assistant passam por cima disso. O token fica no Cofre do Windows e o Jarvis só fala com o endereço que você informou.
+- **Microsoft 365**: o login é seu, com o seu app registrado; o Jarvis só lê e-mails quando você pede e nunca envia sem **Permitir**.
 - **Reuniões**: a gravação inclui a voz das outras pessoas — avise os participantes. O áudio é apagado depois de transcrito (a não ser que você ligue *Guardar o áudio*) e o texto fica só no seu PC e no seu vault.
 - **Confirmar comandos do sistema** (Ajustes → IA & Voz), desligado por padrão: ligue para aprovar cada comando de PowerShell/CMD antes de rodar — recomendado se você usa o Jarvis para ler e-mails e mensagens de desconhecidos.
 - **Troca automática de IA** nunca repete um pedido que já fez algo (ex.: criar evento), para não duplicar.

@@ -34,6 +34,9 @@ pub const KNOWN_KEYS: &[&str] = &[
     "google-calendar-email",
     "trello-key",
     "trello-token",
+    "home-assistant-token",
+    "microsoft-refresh-token",
+    "microsoft-account",
 ];
 
 /// The keychain service before the app was renamed from Coucou: secrets saved
