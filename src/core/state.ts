@@ -224,6 +224,20 @@ export interface Settings {
   jarvisMeetingObsidian?: boolean;
   /** Meetings: keep the audio after transcribing. */
   jarvisMeetingKeepAudio?: boolean;
+  /** Meetings: names, projects and terms the transcription must know. */
+  jarvisMeetingVocab?: string;
+  /** Meetings: an AI pass fixes misheard words in the transcript. */
+  jarvisMeetingFix?: boolean;
+  /** Meetings: which tasks count: everyone's, or only what the user said (microphone). */
+  jarvisMeetingTasksFrom?: "all" | "mine";
+  /** Meetings: tasks wait for review before going to Trello. */
+  jarvisMeetingReview?: boolean;
+  /** Meetings: Trello board for the tasks ("" = the default board). */
+  jarvisMeetingTrelloBoard?: string;
+  /** Meetings: Trello list for the tasks ("" = the board's to-do list). */
+  jarvisMeetingTrelloList?: string;
+  /** Meetings: one card per task, or one card per meeting with a checklist. */
+  jarvisMeetingTrelloMode?: "cards" | "checklist";
   /** Write what is said, answers and names into the log (off: only sizes). */
   jarvisLogContent?: boolean;
   /** "system" (follow Windows) | "light" | "dark". */
@@ -305,6 +319,13 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisMeetingTrello: true,
   jarvisMeetingObsidian: true,
   jarvisMeetingKeepAudio: false,
+  jarvisMeetingVocab: "",
+  jarvisMeetingFix: true,
+  jarvisMeetingTasksFrom: "all",
+  jarvisMeetingReview: true,
+  jarvisMeetingTrelloBoard: "",
+  jarvisMeetingTrelloList: "",
+  jarvisMeetingTrelloMode: "cards",
   jarvisLogContent: false,
   jarvisScheme: "system",
   jarvisAccent: "lime",

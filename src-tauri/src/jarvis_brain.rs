@@ -1317,17 +1317,77 @@ fn gemini_text(body: &serde_json::Value) -> String {
         .to_string()
 }
 
-/// A long recording (a meeting's 5-minute WAV piece) to text: Groq Whisper
-/// first, then Gemini — the same keys as voice commands.
-pub(crate) async fn transcribe_long(bytes: Vec<u8>) -> Result<String, String> {
+/// One stretch of speech in a recording: seconds from its start, and the text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Segment {
+    pub start: f64,
+    pub text: String,
+}
+
+/// Whisper's own signals that a segment is not real speech: high chance of
+/// silence with low confidence, or text that loops on itself (hallucination).
+pub fn whisper_segment_ok(seg: &serde_json::Value) -> bool {
+    let no_speech = seg["no_speech_prob"].as_f64().unwrap_or(0.0);
+    let logprob = seg["avg_logprob"].as_f64().unwrap_or(0.0);
+    let ratio = seg["compression_ratio"].as_f64().unwrap_or(1.0);
+    let text = seg["text"].as_str().unwrap_or("").trim();
+    !text.is_empty() && !(no_speech > 0.6 && logprob < -0.7) && logprob > -1.4 && ratio < 2.4
+}
+
+/// One Groq Whisper call with timestamps (verbose_json); `prompt` is the
+/// context (meeting title, vocabulary, the end of the previous piece).
+async fn groq_transcribe_segments(key: &str, bytes: Vec<u8>, prompt: &str) -> Result<Vec<Segment>, String> {
+    let part = reqwest::multipart::Part::bytes(bytes).file_name("reuniao.wav").mime_str("audio/wav").map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new()
+        .part("file", part)
+        .text("model", GROQ_WHISPER_MODEL)
+        .text("language", "pt")
+        .text("prompt", prompt.to_string())
+        .text("temperature", "0")
+        .text("response_format", "verbose_json")
+        .text("timestamp_granularities[]", "segment");
+    let res = http_client()?
+        .post(GROQ_WHISPER_URL)
+        .bearer_auth(key)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| net_err("Groq Whisper", e))?;
+    let status = res.status();
+    let body: serde_json::Value = res.json().await.map_err(|e| format!("Resposta inválida do Whisper: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("Groq Whisper ({status}): {}", body["error"]["message"].as_str().unwrap_or("falha na transcrição")));
+    }
+    let Some(segs) = body["segments"].as_array() else {
+        // No segments (an older API): the whole text as one.
+        let t = drop_prompt_echo(body["text"].as_str().unwrap_or(""));
+        return Ok(if t.is_empty() { Vec::new() } else { vec![Segment { start: 0.0, text: t }] });
+    };
+    let dropped = segs.iter().filter(|s| !whisper_segment_ok(s)).count();
+    if dropped > 0 {
+        crate::log::line(format!("reunião: {dropped} trecho(s) descartado(s) pelo Whisper (silêncio/alucinação)"));
+    }
+    Ok(segs
+        .iter()
+        .filter(|s| whisper_segment_ok(s))
+        .map(|s| Segment { start: s["start"].as_f64().unwrap_or(0.0), text: s["text"].as_str().unwrap_or("").trim().to_string() })
+        // On silence Whisper may repeat its prompt (the vocabulary, the previous piece).
+        .filter(|s| !drop_prompt_echo(&s.text).is_empty() && !(s.text.len() > 24 && prompt.contains(s.text.as_str())))
+        .collect())
+}
+
+/// A long recording (one track of a meeting's 5-minute WAV piece) to timed
+/// segments: Groq Whisper first, then Gemini (one segment, no timestamps) —
+/// the same keys as voice commands. `context` helps with names and terms.
+pub(crate) async fn transcribe_long(bytes: Vec<u8>, context: &str) -> Result<Vec<Segment>, String> {
     let mut errors: Vec<String> = Vec::new();
     for key in groq_keys() {
         let id = stt_key("groq", &key);
         if stt_resting(&id) {
             continue;
         }
-        match groq_transcribe(&key, bytes.clone(), "audio/wav").await {
-            Ok(text) => return Ok(text),
+        match groq_transcribe_segments(&key, bytes.clone(), context).await {
+            Ok(segs) => return Ok(segs),
             Err(e) => {
                 if is_quota(&e) {
                     stt_rest(&id, 60);
@@ -1337,19 +1397,26 @@ pub(crate) async fn transcribe_long(bytes: Vec<u8>) -> Result<String, String> {
         }
     }
     let b64 = encode_base64(&bytes);
+    let ask = format!(
+        "Transcreva fielmente esta gravação de uma reunião, em português do Brasil, palavra por palavra. Contexto (nomes e termos que podem aparecer, e o que foi dito antes): {context}
+Escreva nomes próprios e termos técnicos exatamente como no contexto. Não resuma, não corrija o que foi dito, não invente. Comece cada fala nova numa linha nova. Retorne só a transcrição, sem comentários. Se não houver fala, retorne vazio."
+    );
     for auth in gemini_auths() {
         let payload = json!({
             "contents": [{
                 "role": "user",
                 "parts": [
-                    { "text": "Transcreva fielmente esta gravação de uma reunião, em português do Brasil. Comece cada fala nova numa linha nova. Retorne só a transcrição, sem comentários. Se não houver fala, retorne vazio." },
+                    { "text": ask },
                     { "inline_data": { "mime_type": "audio/wav", "data": b64 } }
                 ]
             }],
             "generationConfig": { "temperature": 0.0, "maxOutputTokens": 8192 }
         });
         match call_gemini_generate(&auth, &payload).await {
-            Ok(body) => return Ok(gemini_text(&body)),
+            Ok(body) => {
+                let t = gemini_text(&body);
+                return Ok(if t.is_empty() { Vec::new() } else { vec![Segment { start: 0.0, text: t }] });
+            }
             Err(e) => errors.push(e),
         }
     }

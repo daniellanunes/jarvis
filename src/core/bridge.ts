@@ -320,6 +320,7 @@ export const Bridge = {
   trelloConnect: (key: string | null, token: string) => callOrThrow<TrelloStatus>("trello_connect", { key, token }),
   trelloDisconnect: () => callOrThrow<void>("trello_disconnect"),
   trelloBoards: () => callOrThrow<TrelloBoard[]>("trello_boards"),
+  trelloLists: (boardId: string) => callOrThrow<TrelloListRef[]>("trello_lists", { boardId }),
   trelloPending: () => callOrThrow<TrelloCard[]>("trello_pending"),
   /** A whole board with lists and cards (null = the default board). */
   trelloBoard: (boardId: string | null) => callOrThrow<TrelloBoardView>("trello_board", { boardId }),
@@ -336,6 +337,8 @@ export const Bridge = {
   meetingRetry: (id: string) => callOrThrow<void>("meeting_retry", { id }),
   meetingDelete: (id: string) => callOrThrow<void>("meeting_delete", { id }),
   meetingOpenNote: (id: string) => callOrThrow<string>("meeting_open_note", { id }),
+  /** Saves the reviewed tasks; with `send`, the ones not left out go to Trello. */
+  meetingSaveTasks: (id: string, tasks: MeetingTask[], send: boolean) => callOrThrow<Meeting>("meeting_save_tasks", { id, tasks, send }),
   // ── WhatsApp: reading with voice notes ───────────────────────────────────
   /** The reading just prepared with voice notes in it (null when there is none). */
   whatsappTakeReadPlan: () => call<WaReadPlan | null>("whatsapp_take_read_plan"),
@@ -620,6 +623,11 @@ export interface TrelloStatus {
   user: string;
 }
 
+export interface TrelloListRef {
+  id: string;
+  name: string;
+}
+
 export interface TrelloBoard {
   id: string;
   name: string;
@@ -643,6 +651,12 @@ export interface MeetingTask {
   /** "AAAA-MM-DD" or "". */
   due: string;
   cardUrl: string;
+  /** What was said that makes it a task. */
+  quote: string;
+  /** Who said it: "Você" (microphone) | "Outros" (the call) | "". */
+  from: string;
+  /** Left out in the review (not sent to Trello). */
+  skip: boolean;
 }
 
 export interface Meeting {
@@ -657,11 +671,17 @@ export interface Meeting {
   error: string;
   pieces: number;
   transcript: string;
+  /** The transcript before the AI fixed misheard words ("" = not fixed). */
+  transcriptRaw: string;
   summary: string;
   decisions: string[];
   tasks: MeetingTask[];
   note: string;
   sources: string;
+  /** The tasks wait for the user's review before going to Trello. */
+  trelloPending: boolean;
+  /** The meeting's own Trello card (checklist format), its id. */
+  trelloCard: string;
 }
 
 export interface MeetingRecording {

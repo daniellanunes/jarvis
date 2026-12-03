@@ -42,11 +42,14 @@ const meetingsDemo = [
     summary: "O time revisou o andamento do app Aluga. O login com Google está quase pronto e a API de reservas precisa de mais testes. Ficou decidido lançar a versão beta na próxima sexta para um grupo pequeno de clientes.",
     decisions: ["Lançar a beta na sexta para 20 clientes", "Pagamento com Pix fica para a versão 1.1"],
     tasks: [
-      { text: "Terminar a tela de login com Google", owner: "Bia", due: "2026-12-02", cardUrl: "https://trello.com/c/x" },
-      { text: "Escrever os testes da API de reservas", owner: "Carlos", due: "2026-12-03", cardUrl: "https://trello.com/c/y" },
-      { text: "Separar a lista de clientes da beta", owner: "", due: "", cardUrl: "" },
+      { text: "Terminar a tela de login com Google", owner: "Bia", due: "2026-12-02", cardUrl: "https://trello.com/c/x", quote: "Bia, fecha o login com Google até terça?", from: "Você", skip: false },
+      { text: "Escrever os testes da API de reservas", owner: "Carlos", due: "2026-12-03", cardUrl: "", quote: "Eu escrevo os testes da API de reservas até quarta.", from: "Outros", skip: false },
+      { text: "Separar a lista de clientes da beta", owner: "Você", due: "", cardUrl: "", quote: "Deixa comigo, eu separo a lista de clientes da beta.", from: "Você", skip: false },
+      { text: "Pensar num nome para a versão 1.1", owner: "", due: "", cardUrl: "", quote: "Seria legal pensar num nome pra 1.1.", from: "Outros", skip: true },
     ],
-    transcript: "[00:00] Bom dia, pessoal. Vamos começar pelo login.\n\n[00:05] A tela do Google está quase pronta, falta o tratamento de erro.",
+    trelloPending: true, trelloCard: "",
+    transcript: "[00:00] Você: Bom dia, pessoal. Vamos começar pelo login.\n\n[00:05] Outros: A tela do Google está quase pronta, falta o tratamento de erro.",
+    transcriptRaw: "[00:00] Você: Bom dia, pessoal. Vamos começar pelo logim.\n\n[00:05] Outros: A tela do Gugou está quase pronta, falta o tratamento de erro.",
     note: "Reuniões/2026-11-30 Planejamento do app Aluga.md", sources: "microfone + som do PC",
   },
   { id: "m-2", title: "Reunião de 30/11 16:10", started: now - 1200, ended: now - 300, durationSecs: 900, status: "transcribing", progress: "Transcrevendo 2 de 3…", error: "", pieces: 3, summary: "", decisions: [], tasks: [], transcript: "", note: "", sources: "microfone + som do PC" },
@@ -165,6 +168,13 @@ const answers: Record<string, (args: any) => unknown> = {
   meeting_retry: () => undefined,
   meeting_delete: () => undefined,
   meeting_open_note: () => "",
+  meeting_save_tasks: (a: any) => {
+    const m = meetingsDemo.find((x) => x.id === a.id)!;
+    m.tasks = a.tasks.map((t: any) => (a.send && !t.skip && !t.cardUrl ? { ...t, cardUrl: "https://trello.com/c/new" } : t));
+    if (a.send) (m as any).trelloPending = false;
+    return m;
+  },
+  trello_lists: () => [{ id: "l1", name: "A fazer" }, { id: "l2", name: "Fazendo" }, { id: "l3", name: "Feito" }],
   mascot_list: () => mascots.map((m) => m.meta),
   mascot_save: (a: any) => {
     const meta = { id: `m${mascots.length + 1}`, name: a.name, kind: a.kind, states: a.files.map((f: any) => f.state).filter((x: string) => x !== "rive"), stateMachine: a.stateMachine ?? "" };

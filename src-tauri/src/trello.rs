@@ -342,6 +342,278 @@ pub async fn complete(query: &str) -> Result<String, String> {
     Ok(card.name)
 }
 
+// ── Tarefas de reunião (organizadas) ───────────────────────────────────────────
+
+/// Uma tarefa de reunião a virar card (ou item de checklist).
+#[derive(Debug, Clone, Default)]
+pub struct MeetingTaskIn {
+    pub name: String,
+    pub owner: String,
+    /// "AAAA-MM-DD" ou vazio.
+    pub due: String,
+    /// O trecho da conversa de onde a tarefa saiu.
+    pub quote: String,
+}
+
+/// A reunião de onde as tarefas vieram (vai na descrição dos cards).
+#[derive(Debug, Clone, Default)]
+pub struct MeetingCtx {
+    pub title: String,
+    /// "dd/mm/aaaa".
+    pub date: String,
+    pub summary: String,
+    pub decisions: Vec<String>,
+    /// O card da reunião (modo checklist), se já criado antes.
+    pub card_id: String,
+}
+
+/// O que foi criado: a URL de cada tarefa (na ordem) e o card da reunião.
+#[derive(Debug, Clone, Default)]
+pub struct MeetingCardsOut {
+    pub urls: Vec<String>,
+    pub card_id: String,
+    pub card_url: String,
+    /// Quantos cards novos (os repetidos só ganham o link do que já existia).
+    pub created: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// As listas abertas de um quadro (para escolher onde as tarefas entram).
+#[tauri::command]
+pub async fn trello_lists(board_id: String) -> Result<Vec<ListRef>, String> {
+    let board = target_board(Some(&board_id)).await?;
+    let v = call(reqwest::Method::GET, &format!("/boards/{board}/lists"), &[("fields", "name"), ("filter", "open")]).await?;
+    Ok(v.as_array()
+        .map(|a| a.iter().filter_map(|l| Some(ListRef { id: l["id"].as_str()?.to_string(), name: l["name"].as_str().unwrap_or("").to_string() })).collect())
+        .unwrap_or_default())
+}
+
+/// Minúsculas, sem acentos nem pontuação, espaços simples (para comparar nomes).
+pub fn fold_name(s: &str) -> String {
+    let mapped: String = s
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            c if c.is_alphanumeric() => c,
+            _ => ' ',
+        })
+        .collect();
+    mapped.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Um membro do quadro: (id, nome completo, usuário).
+pub type Member = (String, String, String);
+
+/// Quem do quadro é o responsável dito na reunião. "Você"/"eu" é o próprio
+/// usuário (`me`); senão o nome completo, o primeiro nome ou o @usuário.
+pub fn match_member(owner: &str, members: &[Member], me: Option<&str>) -> Option<String> {
+    let o = fold_name(owner);
+    if o.is_empty() {
+        return None;
+    }
+    if ["voce", "eu", "eu mesmo", "eu mesma", "comigo"].contains(&o.as_str()) {
+        return me.map(str::to_string);
+    }
+    let first = o.split(' ').next().unwrap_or("");
+    // Exato primeiro (nome completo ou usuário), depois o primeiro nome, se só um bate.
+    if let Some(m) = members.iter().find(|(_, full, user)| fold_name(full) == o || fold_name(user) == o) {
+        return Some(m.0.clone());
+    }
+    let by_first: Vec<&Member> = members.iter().filter(|(_, full, _)| fold_name(full).split(' ').next() == Some(first)).collect();
+    (by_first.len() == 1).then(|| by_first[0].0.clone())
+}
+
+/// "2026-12-04" → "04/12/2026" (ou vazio).
+fn br_date(d: &str) -> String {
+    chrono::NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default()
+}
+
+/// A descrição de um card de tarefa: de qual reunião veio, responsável, prazo e o trecho.
+pub fn task_desc(t: &MeetingTaskIn, ctx: &MeetingCtx) -> String {
+    let mut s = format!("**Reunião:** {}", ctx.title);
+    if !ctx.date.is_empty() {
+        s.push_str(&format!(" — {}", ctx.date));
+    }
+    s.push('\n');
+    if !t.owner.trim().is_empty() {
+        s.push_str(&format!("**Responsável:** {}\n", t.owner.trim()));
+    }
+    let due = br_date(&t.due);
+    if !due.is_empty() {
+        s.push_str(&format!("**Prazo:** {due}\n"));
+    }
+    let q = t.quote.trim();
+    if !q.is_empty() {
+        let q: String = q.chars().take(400).collect();
+        s.push_str(&format!("\n> {q}\n"));
+    }
+    s.push_str("\n_Criado pelo Jarvis a partir da reunião._");
+    s
+}
+
+/// A descrição do card da reunião (modo checklist): resumo e decisões.
+pub fn meeting_desc(ctx: &MeetingCtx) -> String {
+    let mut s = String::new();
+    if !ctx.date.is_empty() {
+        s.push_str(&format!("**Data:** {}\n\n", ctx.date));
+    }
+    if !ctx.summary.trim().is_empty() {
+        s.push_str(&format!("**Resumo**\n{}\n", ctx.summary.trim().chars().take(1500).collect::<String>()));
+    }
+    if !ctx.decisions.is_empty() {
+        s.push_str("\n**Decisões**\n");
+        for d in ctx.decisions.iter().take(15) {
+            s.push_str(&format!("- {d}\n"));
+        }
+    }
+    s.push_str("\n_Criado pelo Jarvis a partir da reunião._");
+    s
+}
+
+/// Item de checklist: "Revisar o login — Bia (até 04/12)".
+pub fn check_item(t: &MeetingTaskIn) -> String {
+    let mut s = t.name.trim().to_string();
+    if !t.owner.trim().is_empty() {
+        s.push_str(&format!(" — {}", t.owner.trim()));
+    }
+    let due = br_date(&t.due);
+    if !due.is_empty() {
+        s.push_str(&format!(" (até {})", &due[..5]));
+    }
+    s
+}
+
+/// O id da etiqueta `name` no quadro, criando-a se não existir.
+async fn ensure_label(board: &str, name: &str, color: &str) -> Option<String> {
+    let v = call(reqwest::Method::GET, &format!("/boards/{board}/labels"), &[("fields", "name,color"), ("limit", "200")]).await.ok()?;
+    let want = fold_name(name);
+    if let Some(id) = v.as_array().and_then(|a| a.iter().find(|l| fold_name(l["name"].as_str().unwrap_or("")) == want)).and_then(|l| l["id"].as_str()) {
+        return Some(id.to_string());
+    }
+    let v = call(reqwest::Method::POST, "/labels", &[("name", name), ("color", color), ("idBoard", board)]).await.ok()?;
+    v["id"].as_str().map(str::to_string)
+}
+
+async fn board_members(board: &str) -> Vec<Member> {
+    let Ok(v) = call(reqwest::Method::GET, &format!("/boards/{board}/members"), &[("fields", "fullName,username")]).await else { return Vec::new() };
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["fullName"].as_str().unwrap_or("").to_string(), m["username"].as_str().unwrap_or("").to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn my_id() -> Option<String> {
+    let v = call(reqwest::Method::GET, "/members/me", &[("fields", "id")]).await.ok()?;
+    v["id"].as_str().map(str::to_string)
+}
+
+/// Cards abertos da lista: nome normalizado → URL (para não repetir).
+async fn list_cards(list: &str) -> HashMap<String, String> {
+    let Ok(v) = call(reqwest::Method::GET, &format!("/lists/{list}/cards"), &[("fields", "name,url")]).await else { return HashMap::new() };
+    v.as_array()
+        .map(|a| a.iter().filter_map(|c| Some((fold_name(c["name"].as_str()?), c["url"].as_str().unwrap_or("").to_string()))).collect())
+        .unwrap_or_default()
+}
+
+fn due_param(due: &str) -> Option<String> {
+    let d = due.trim();
+    chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()?;
+    crate::google_calendar::local_to_rfc3339(&format!("{d}T18:00")).ok()
+}
+
+/// Cria as tarefas de uma reunião no Trello, organizadas.
+/// - `mode` "cards": um card por tarefa, com descrição (reunião, responsável,
+///   prazo, trecho), etiqueta "Reunião", membro responsável quando achado e
+///   prazo; uma tarefa que já tem card igual na lista não é repetida.
+/// - `mode` "checklist": um card da reunião (resumo e decisões) com as
+///   tarefas numa checklist "Tarefas".
+pub async fn meeting_cards(tasks: &[MeetingTaskIn], ctx: &MeetingCtx, mode: &str, board_id: &str, list_id: &str) -> Result<MeetingCardsOut, String> {
+    let board = target_board(Some(board_id)).await?;
+    let list = if list_id.trim().is_empty() { entry_list(&board).await? } else { list_id.trim().to_string() };
+    let label = ensure_label(&board, "Reunião", "blue").await;
+    let mut out = MeetingCardsOut::default();
+
+    if mode == "checklist" {
+        let (card_id, card_url) = if ctx.card_id.is_empty() {
+            let name = if ctx.date.len() >= 5 { format!("Reunião: {} ({})", ctx.title, &ctx.date[..5]) } else { format!("Reunião: {}", ctx.title) };
+            let desc = meeting_desc(ctx);
+            let mut p: Vec<(&str, &str)> = vec![("idList", list.as_str()), ("name", name.as_str()), ("desc", desc.as_str()), ("pos", "top")];
+            if let Some(l) = &label {
+                p.push(("idLabels", l.as_str()));
+            }
+            let v = call(reqwest::Method::POST, "/cards", &p).await?;
+            out.created = 1;
+            (v["id"].as_str().unwrap_or("").to_string(), v["url"].as_str().unwrap_or("").to_string())
+        } else {
+            let v = call(reqwest::Method::GET, &format!("/cards/{}", ctx.card_id), &[("fields", "url")]).await?;
+            (ctx.card_id.clone(), v["url"].as_str().unwrap_or("").to_string())
+        };
+        if card_id.is_empty() {
+            return Err("O Trello não devolveu o card da reunião.".into());
+        }
+        // A checklist "Tarefas" do card (a que existe, ou uma nova).
+        let lists = call(reqwest::Method::GET, &format!("/cards/{card_id}/checklists"), &[("fields", "name")]).await.unwrap_or(Value::Null);
+        let existing = lists.as_array().and_then(|a| a.iter().find(|c| c["name"].as_str() == Some("Tarefas"))).and_then(|c| c["id"].as_str()).map(str::to_string);
+        let checklist = match existing {
+            Some(id) => id,
+            None => call(reqwest::Method::POST, &format!("/cards/{card_id}/checklists"), &[("name", "Tarefas")]).await?["id"].as_str().unwrap_or("").to_string(),
+        };
+        for t in tasks {
+            let item = check_item(t);
+            call(reqwest::Method::POST, &format!("/checklists/{checklist}/checkItems"), &[("name", item.as_str())]).await?;
+            out.urls.push(card_url.clone());
+        }
+        out.card_id = card_id;
+        out.card_url = card_url;
+        return Ok(out);
+    }
+
+    let members = board_members(&board).await;
+    let me = my_id().await;
+    let mut have = list_cards(&list).await;
+    for t in tasks {
+        let key = fold_name(&t.name);
+        if let Some(url) = have.get(&key) {
+            out.urls.push(url.clone());
+            continue;
+        }
+        let desc = task_desc(t, ctx);
+        let due = due_param(&t.due);
+        let member = match_member(&t.owner, &members, me.as_deref());
+        let mut p: Vec<(&str, &str)> = vec![("idList", list.as_str()), ("name", t.name.trim()), ("desc", desc.as_str()), ("pos", "bottom")];
+        if let Some(l) = &label {
+            p.push(("idLabels", l.as_str()));
+        }
+        if let Some(d) = &due {
+            p.push(("due", d.as_str()));
+        }
+        if let Some(m) = &member {
+            p.push(("idMembers", m.as_str()));
+        }
+        let v = call(reqwest::Method::POST, "/cards", &p).await?;
+        let url = v["url"].as_str().unwrap_or("").to_string();
+        have.insert(key, url.clone());
+        out.urls.push(url);
+        out.created += 1;
+    }
+    Ok(out)
+}
+
 // ── O quadro inteiro (aba Trello) ──────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
@@ -712,6 +984,41 @@ mod tests {
         assert_eq!(super::due_phrase("2026-11-29T14:00:00-03:00", now), "vence hoje às 14:00");
         assert_eq!(super::due_phrase("2026-11-30T10:00:00-03:00", now), "vence amanhã às 10:00");
         assert_eq!(super::due_phrase("2026-12-05T10:00:00-03:00", now), "vence em 05/12");
+    }
+
+    #[test]
+    fn meeting_owners_match_board_members() {
+        let members: Vec<Member> = vec![
+            ("1".into(), "Beatriz Souza".into(), "biasouza".into()),
+            ("2".into(), "João Lima".into(), "jlima".into()),
+            ("3".into(), "João Pedro".into(), "jp".into()),
+        ];
+        assert_eq!(match_member("Bia Souza", &members, None), None);
+        assert_eq!(match_member("beatriz", &members, None), Some("1".into()));
+        assert_eq!(match_member("Beatriz Souza", &members, None), Some("1".into()));
+        assert_eq!(match_member("jlima", &members, None), Some("2".into()));
+        assert_eq!(match_member("João", &members, None), None, "two Joãos: no guess");
+        assert_eq!(match_member("Você", &members, Some("me")), Some("me".into()));
+        assert_eq!(match_member("", &members, Some("me")), None);
+    }
+
+    #[test]
+    fn meeting_cards_say_where_they_came_from() {
+        let ctx = MeetingCtx { title: "Planejamento".into(), date: "03/12/2026".into(), summary: "Falamos do app.".into(), decisions: vec!["Lançar sexta".into()], ..Default::default() };
+        let t = MeetingTaskIn { name: "Revisar o login".into(), owner: "Bia".into(), due: "2026-12-04".into(), quote: "Bia, revisa o login até quinta".into() };
+        let d = task_desc(&t, &ctx);
+        assert!(d.starts_with("**Reunião:** Planejamento — 03/12/2026
+"), "{d}");
+        assert!(d.contains("**Responsável:** Bia
+**Prazo:** 04/12/2026
+"), "{d}");
+        assert!(d.contains("> Bia, revisa o login até quinta"), "{d}");
+        assert_eq!(check_item(&t), "Revisar o login — Bia (até 04/12)");
+        let md = meeting_desc(&ctx);
+        assert!(md.contains("**Resumo**
+Falamos do app.") && md.contains("- Lançar sexta"), "{md}");
+        assert_eq!(fold_name("  Revisar o LOGIN! "), "revisar o login");
+        assert_eq!(due_param("sexta"), None);
     }
 
     #[test]

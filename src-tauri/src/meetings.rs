@@ -1,6 +1,6 @@
-//! Meetings: "grava essa reunião" records the microphone together with the
-//! PC's sound (the other people in Meet / Zoom / Teams), in 5-minute WAV
-//! pieces; "para de gravar a reunião" ends it, and then each piece is
+//! Meetings: "grava essa reunião" records the microphone (the user) and the
+//! PC's sound (the other people in Meet / Zoom / Teams) as two tracks, in
+//! 5-minute WAV pieces; "para de gravar a reunião" ends it, and then each piece is
 //! transcribed (Groq Whisper / Gemini, the same keys as voice commands), the
 //! whole is summarised with decisions and tasks, the tasks become Trello cards
 //! and the meeting is written as a note in the Obsidian vault.
@@ -35,6 +35,12 @@ pub struct MeetingTask {
     pub due: String,
     /// The Trello card made for it.
     pub card_url: String,
+    /// What was said that makes it a task (shown for review, goes on the card).
+    pub quote: String,
+    /// Who said it: "Você" (the microphone) | "Outros" (the PC's sound) | "".
+    pub from: String,
+    /// Left out by the user when reviewing (not sent to Trello).
+    pub skip: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -53,6 +59,8 @@ pub struct Meeting {
     pub error: String,
     pub pieces: u32,
     pub transcript: String,
+    /// The transcript before the AI fixed misheard words ("" = not fixed).
+    pub transcript_raw: String,
     pub summary: String,
     pub decisions: Vec<String>,
     pub tasks: Vec<MeetingTask>,
@@ -60,7 +68,17 @@ pub struct Meeting {
     pub note: String,
     /// What was recorded: "microfone + som do PC" or one of them.
     pub sources: String,
+    /// The tasks wait for the user's review before going to Trello.
+    pub trello_pending: bool,
+    /// The meeting's own Trello card (the "checklist" format), its id.
+    pub trello_card: String,
 }
+
+/// The two tracks of a piece and how the transcript names who spoke.
+const MIC: &str = "voce";
+const PC: &str = "outros";
+pub const SPEAKER_ME: &str = "Você";
+pub const SPEAKER_OTHERS: &str = "Outros";
 
 fn root() -> PathBuf {
     crate::settings::local_dir().join("meetings")
@@ -156,14 +174,30 @@ impl Decimator {
     }
 }
 
-/// Mixes the two sources (either may be silent or missing) into 16-bit samples.
-pub fn mix(mic: &[f32], pc: &[f32], n: usize) -> Vec<i16> {
-    (0..n)
-        .map(|i| {
-            let v = mic.get(i).copied().unwrap_or(0.0) + pc.get(i).copied().unwrap_or(0.0) * 0.9;
-            (v.clamp(-1.0, 1.0) * 32767.0) as i16
-        })
-        .collect()
+/// One source as `n` 16-bit samples (missing ones are silence; too loud is clipped).
+pub fn pcm(src: &[f32], n: usize) -> Vec<i16> {
+    (0..n).map(|i| (src.get(i).copied().unwrap_or(0.0).clamp(-1.0, 1.0) * 32767.0) as i16).collect()
+}
+
+/// Brings a quiet WAV up so speech recognition hears it well: the loudest
+/// part (ignoring the top 0.1 %, clicks) goes to ~90 %, at most 8× louder.
+pub fn normalize(bytes: &[u8]) -> Vec<u8> {
+    let Some(pcm) = bytes.get(44..) else { return bytes.to_vec() };
+    let samples: Vec<i16> = pcm.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    if samples.is_empty() {
+        return bytes.to_vec();
+    }
+    let mut mags: Vec<u16> = samples.iter().map(|v| v.unsigned_abs()).collect();
+    let k = (mags.len() * 999 / 1000).min(mags.len() - 1);
+    let (_, peak, _) = mags.select_nth_unstable(k);
+    let peak = f64::from((*peak).max(1));
+    let gain = (0.9 * 32767.0 / peak).clamp(1.0, 8.0);
+    if gain < 1.05 {
+        return bytes.to_vec();
+    }
+    let mut out = bytes[..44].to_vec();
+    out.extend(samples.iter().flat_map(|v| ((f64::from(*v) * gain).clamp(-32767.0, 32767.0) as i16).to_le_bytes()));
+    out
 }
 
 /// A 16 kHz mono 16-bit WAV being written.
@@ -223,8 +257,25 @@ pub fn wav_rms(bytes: &[u8]) -> f64 {
     (sum / n as f64).sqrt()
 }
 
+/// A piece recorded before the two tracks (microphone and PC mixed).
 fn piece_path(id: &str, n: u32) -> PathBuf {
     dir_of(id).join(format!("parte-{n:03}.wav"))
+}
+
+/// One track of a piece: `MIC` or `PC`.
+fn track_path(id: &str, n: u32, track: &str) -> PathBuf {
+    dir_of(id).join(format!("parte-{n:03}-{track}.wav"))
+}
+
+/// Does piece `n` exist on disk (either format)?
+fn piece_exists(id: &str, n: u32) -> bool {
+    piece_path(id, n).exists() || track_path(id, n, MIC).exists() || track_path(id, n, PC).exists()
+}
+
+fn remove_piece(id: &str, n: u32) {
+    for p in [piece_path(id, n), track_path(id, n, MIC), track_path(id, n, PC)] {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 type Shared = Arc<Mutex<Vec<f32>>>;
@@ -283,7 +334,8 @@ fn record(id: String, stop: Arc<AtomicBool>) -> Result<(u32, String), String> {
     .to_string();
 
     let mut piece_no = 1;
-    let mut piece = WavPiece::create(&piece_path(&id, piece_no))?;
+    let mut mic_w = WavPiece::create(&track_path(&id, piece_no, MIC))?;
+    let mut pc_w = WavPiece::create(&track_path(&id, piece_no, PC))?;
     let start = Instant::now();
     let mut written: u64 = 0;
     // Samples received from (mic, PC) and the loudest one, for the log.
@@ -311,18 +363,21 @@ fn record(id: String, stop: Arc<AtomicBool>) -> Result<(u32, String), String> {
             got.0 += a.len() as u64;
             got.1 += b.len() as u64;
             peak = a.iter().chain(b.iter()).fold(peak, |p, v| p.max(v.abs()));
-            let mixed = mix(&a, &b, want);
-            // Split across the piece boundary.
-            let mut rest: &[i16] = &mixed;
-            while !rest.is_empty() {
-                let room = (PIECE_SECS * RATE - piece.samples) as usize;
-                let n = room.min(rest.len());
-                piece.write(&rest[..n])?;
-                rest = &rest[n..];
-                if piece.samples >= PIECE_SECS * RATE {
-                    piece.finish()?;
+            // Each source on its own track (same length), split across the piece boundary.
+            let (a, b) = (pcm(&a, want), pcm(&b, want));
+            let mut off = 0;
+            while off < want {
+                let room = (PIECE_SECS * RATE - mic_w.samples) as usize;
+                let n = room.min(want - off);
+                mic_w.write(&a[off..off + n])?;
+                pc_w.write(&b[off..off + n])?;
+                off += n;
+                if mic_w.samples >= PIECE_SECS * RATE {
+                    mic_w.finish()?;
+                    pc_w.finish()?;
                     piece_no += 1;
-                    piece = WavPiece::create(&piece_path(&id, piece_no))?;
+                    mic_w = WavPiece::create(&track_path(&id, piece_no, MIC))?;
+                    pc_w = WavPiece::create(&track_path(&id, piece_no, PC))?;
                 }
             }
             written += want as u64;
@@ -336,9 +391,10 @@ fn record(id: String, stop: Arc<AtomicBool>) -> Result<(u32, String), String> {
     crate::log::line(format!("reunião: {sources}; amostras microfone {} / som do PC {}; pico {peak:.3}", got.0, got.1));
     #[cfg(test)]
     println!("amostras microfone {} / som do PC {}; pico {peak:.4}", got.0, got.1);
-    let last = piece.finish()?;
+    let last = mic_w.finish()?;
+    pc_w.finish()?;
     let pieces = if last == 0 {
-        let _ = std::fs::remove_file(piece_path(&id, piece_no));
+        remove_piece(&id, piece_no);
         piece_no - 1
     } else {
         piece_no
@@ -461,6 +517,10 @@ pub struct TaskJson {
     pub tarefa: String,
     pub responsavel: String,
     pub prazo: String,
+    /// The words from the transcript that make it a task.
+    pub trecho: String,
+    /// Who said it: "Você" | "Outros".
+    pub quem: String,
 }
 
 /// The AI's answer as JSON (it may come inside ``` fences or with text around).
@@ -474,51 +534,320 @@ pub fn parse_summary(raw: &str) -> Option<SummaryJson> {
 pub fn is_noise(text: &str) -> bool {
     let t = text.trim().to_lowercase();
     t.is_empty()
-        || t.len() < 3
-        || ["legendas pela comunidade", "amara.org", "obrigado por assistir", "inscreva-se", "legenda adriana", "transcrição por"]
+        || t.chars().filter(|c| c.is_alphanumeric()).count() < 2
+        || ["legendas pela comunidade", "amara.org", "obrigado por assistir", "inscreva-se", "legenda adriana", "transcrição por", "legendado por"]
             .iter()
             .any(|w| t.contains(w))
 }
 
-/// "00:05:00 " for the piece starting at `piece_no` (1-based).
-pub fn stamp(piece_no: u32) -> String {
-    let secs = (piece_no.saturating_sub(1)) * PIECE_SECS;
-    format!("[{:02}:{:02}]", secs / 3600, (secs % 3600) / 60)
+/// "[12:34]" (or "[1:02:03]") for `secs` from the start of the meeting.
+pub fn stamp(secs: u32) -> String {
+    if secs >= 3600 {
+        format!("[{}:{:02}:{:02}]", secs / 3600, (secs % 3600) / 60, secs % 60)
+    } else {
+        format!("[{:02}:{:02}]", secs / 60, secs % 60)
+    }
+}
+
+/// A stretch of speech in the meeting: when, who ("Você", "Outros" or "") and what.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub secs: f64,
+    pub who: String,
+    pub text: String,
+}
+
+fn words(s: &str) -> Vec<String> {
+    crate::trello::fold_name(s).split(' ').filter(|w| w.len() > 2).map(str::to_string).collect()
+}
+
+/// Without headphones the microphone also hears the call: a microphone line
+/// that repeats (in time and words) what came through the PC is dropped.
+pub fn drop_echo(mine: Vec<Line>, others: &[Line]) -> Vec<Line> {
+    mine.into_iter()
+        .filter(|m| {
+            let mw = words(&m.text);
+            if mw.is_empty() {
+                return true;
+            }
+            !others.iter().any(|o| {
+                if (o.secs - m.secs).abs() > 6.0 {
+                    return false;
+                }
+                let ow = words(&o.text);
+                let same = mw.iter().filter(|w| ow.contains(w)).count();
+                same as f64 / mw.len() as f64 >= 0.6
+            })
+        })
+        .collect()
+}
+
+/// The transcript: lines in time order, one paragraph per turn of speech
+/// ("[03:12] Você: …"), consecutive lines of the same speaker joined.
+pub fn merge_lines(lines: &[Line]) -> String {
+    let mut sorted: Vec<&Line> = lines.iter().collect();
+    sorted.sort_by(|a, b| a.secs.partial_cmp(&b.secs).unwrap_or(std::cmp::Ordering::Equal));
+    let mut out: Vec<(u32, String, String)> = Vec::new();
+    for l in sorted {
+        match out.last_mut() {
+            Some((_, who, text)) if *who == l.who && text.len() < 700 => {
+                text.push(' ');
+                text.push_str(l.text.trim());
+            }
+            _ => out.push((l.secs.max(0.0) as u32, l.who.clone(), l.text.trim().to_string())),
+        }
+    }
+    out.into_iter()
+        .map(|(secs, who, text)| if who.is_empty() { format!("{} {text}", stamp(secs)) } else { format!("{} {who}: {text}", stamp(secs)) })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The words the meeting may have (the user's meeting list first, then the
+/// voice vocabulary), for the transcription and the fixing pass.
+fn meeting_vocab() -> String {
+    let own = crate::settings::load().jarvis_meeting_vocab;
+    let mut v: Vec<String> = Vec::new();
+    for w in own.split([',', ';', '\n']).map(str::to_string).chain(crate::jarvis_brain::stt_vocabulary().split(", ").map(str::to_string)) {
+        let w = w.trim().to_string();
+        if !w.is_empty() && !v.iter().any(|x| x.eq_ignore_ascii_case(&w)) {
+            v.push(w);
+        }
+    }
+    v.join(", ")
+}
+
+/// Whisper's context for one piece: the meeting, its words and the end of
+/// what was said just before (so a sentence cut by the piece flows on).
+/// Whisper reads only ~224 tokens, so it is kept short, the last part kept.
+pub fn context_prompt(title: &str, vocab: &str, before: &str) -> String {
+    let vocab: String = vocab.chars().take(380).collect();
+    let vocab = match vocab.rfind(", ") {
+        Some(i) if vocab.chars().count() >= 380 => vocab[..i].to_string(),
+        _ => vocab,
+    };
+    let mut s = format!("Reunião em português do Brasil: {title}.");
+    if !vocab.is_empty() {
+        s.push_str(&format!(" Nomes e termos: {vocab}."));
+    }
+    let before = before.trim();
+    if !before.is_empty() {
+        let n = before.chars().count();
+        let tail: String = before.chars().skip(n.saturating_sub(220)).collect();
+        s.push(' ');
+        s.push_str(tail.trim());
+    }
+    s
+}
+
+const FIX_SYSTEM: &str = "Você revisa transcrições automáticas de reuniões em português do Brasil. \
+Corrija SOMENTE palavras que o reconhecimento de voz ouviu errado (trocadas por outra de som parecido), nomes próprios e termos técnicos \
+(use a lista de nomes e termos) e pontuação. Não resuma, não reescreva frases, não mude o sentido, não remova nem acrescente falas, não traduza. \
+Mantenha EXATAMENTE o mesmo número de parágrafos, cada um começando com a mesma marcação de tempo e o mesmo nome de quem falou \
+(ex.: \"[03:12] Você:\"). Em dúvida, mantenha a palavra original. Responda só com o texto corrigido, sem comentários.";
+
+/// The tag that starts a paragraph: "[03:12] Você:" (or "[03:12]").
+fn para_tag(p: &str) -> String {
+    let p = p.trim();
+    let Some(end) = p.find(']') else { return String::new() };
+    let rest = &p[end + 1..];
+    for who in [SPEAKER_ME, SPEAKER_OTHERS] {
+        if rest.trim_start().starts_with(&format!("{who}:")) {
+            return format!("{} {who}:", &p[..=end]);
+        }
+    }
+    p[..=end].to_string()
+}
+
+/// Is the AI's fixed chunk safe to use? Same paragraphs with the same tags,
+/// and about the same length (it fixed words, it did not rewrite).
+pub fn fix_ok(orig: &str, fixed: &str) -> bool {
+    let a: Vec<&str> = orig.split("\n\n").filter(|p| !p.trim().is_empty()).collect();
+    let b: Vec<&str> = fixed.split("\n\n").filter(|p| !p.trim().is_empty()).collect();
+    if a.len() != b.len() || a.is_empty() {
+        return false;
+    }
+    let ratio = fixed.chars().count() as f64 / orig.chars().count().max(1) as f64;
+    (0.8..=1.2).contains(&ratio) && a.iter().zip(&b).all(|(x, y)| para_tag(x) == para_tag(y))
+}
+
+/// The transcript split in chunks of whole paragraphs (≈ `max` characters).
+pub fn chunks(text: &str, max: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for p in text.split("\n\n").filter(|p| !p.trim().is_empty()) {
+        if !cur.is_empty() && cur.len() + p.len() > max {
+            out.push(std::mem::take(&mut cur));
+        }
+        if !cur.is_empty() {
+            cur.push_str("\n\n");
+        }
+        cur.push_str(p);
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The AI fixes misheard words, chunk by chunk; a chunk it changed too much
+/// (or that failed) stays as it was.
+async fn fix_transcript(text: &str, title: &str, vocab: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut fixed_any = 0;
+    for chunk in chunks(text, 6000) {
+        let prompt = format!("Reunião: {title}\nNomes e termos que podem aparecer: {vocab}\n\nTranscrição:\n{chunk}");
+        let fixed = match crate::jarvis_brain::complete_text(FIX_SYSTEM, &prompt).await {
+            Ok(f) => f.trim().trim_start_matches("```text").trim_start_matches("```").trim_end_matches("```").trim().to_string(),
+            Err(e) => {
+                crate::log::line(format!("reunião: revisão da transcrição falhou: {e}"));
+                String::new()
+            }
+        };
+        if fix_ok(&chunk, &fixed) {
+            fixed_any += 1;
+            out.push(fixed);
+        } else {
+            out.push(chunk);
+        }
+    }
+    crate::log::line(format!("reunião: transcrição revisada ({fixed_any}/{} partes)", out.len()));
+    out.join("\n\n")
 }
 
 const SUMMARY_SYSTEM: &str = "Você organiza reuniões. Responda SOMENTE com um JSON válido, sem texto fora dele, neste formato: \
 {\"titulo\": \"título curto da reunião\", \"resumo\": \"resumo em 3 a 6 frases\", \"decisoes\": [\"decisão\"], \
-\"tarefas\": [{\"tarefa\": \"o que fazer, começando com verbo\", \"responsavel\": \"nome ou vazio\", \"prazo\": \"AAAA-MM-DD ou vazio\"}]}. \
-Use só o que foi dito. Datas relativas (\"sexta\", \"semana que vem\") viram datas a partir da data da reunião. Sem tarefas, use [].";
+\"tarefas\": [{\"tarefa\": \"o que fazer, começando com verbo no infinitivo, curta (até 12 palavras)\", \"responsavel\": \"nome ou vazio\", \
+\"prazo\": \"AAAA-MM-DD ou vazio\", \"trecho\": \"a frase da transcrição que gerou a tarefa, copiada\", \"quem\": \"Você ou Outros: quem disse o trecho\"}]}. \
+Na transcrição, \"Você:\" é o usuário (o microfone dele) e \"Outros:\" são os demais participantes (o som da chamada). \
+Use só o que foi dito. Datas relativas (\"sexta\", \"semana que vem\") viram datas a partir da data da reunião. \
+Confira cada tarefa antes de incluir: só ações concretas que alguém assumiu ou recebeu (não ideias soltas, opiniões, hipóteses ou coisas já feitas), \
+sem repetir a mesma tarefa com outras palavras. Quando o usuário assume a tarefa (\"eu faço\", \"deixa comigo\"), o responsável é \"Você\". \
+Escreva nomes próprios e termos como na lista de nomes e termos. Sem tarefas, use [].";
+
+/// Only the user's tasks: rule added to the summary prompt.
+const ONLY_MINE: &str = " IMPORTANTE: inclua em tarefas SOMENTE o que vem das falas \"Você:\" (o que o usuário disse no microfone: \
+o que ele assumiu, pediu ou definiu). Ignore tarefas que só aparecem nas falas \"Outros:\".";
+
+/// The tasks out of the AI's answer, checked: empty ones go, and with
+/// `only_mine` (and a transcript that knows who spoke) only the user's stay.
+pub fn tasks_from(s: Vec<TaskJson>, only_mine: bool, has_speakers: bool) -> Vec<MeetingTask> {
+    let mut seen: Vec<String> = Vec::new();
+    s.into_iter()
+        .filter(|t| !t.tarefa.trim().is_empty())
+        .filter(|t| !(only_mine && has_speakers && crate::trello::fold_name(&t.quem) == "outros"))
+        .filter(|t| {
+            let k = crate::trello::fold_name(&t.tarefa);
+            let dup = seen.contains(&k);
+            seen.push(k);
+            !dup
+        })
+        .map(|t| MeetingTask {
+            text: t.tarefa.trim().to_string(),
+            owner: t.responsavel.trim().to_string(),
+            due: t.prazo.trim().to_string(),
+            quote: t.trecho.trim().to_string(),
+            from: t.quem.trim().to_string(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// Sends the meeting's tasks (not skipped, not sent yet) to Trello, as the
+/// Ajustes ask (board, list, one card per task or a checklist). How many went.
+async fn send_to_trello(m: &mut Meeting) -> Result<usize, String> {
+    let cfg = crate::settings::load();
+    let todo: Vec<usize> = m.tasks.iter().enumerate().filter(|(_, t)| !t.skip && t.card_url.is_empty()).map(|(i, _)| i).collect();
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    let input: Vec<crate::trello::MeetingTaskIn> = todo
+        .iter()
+        .map(|&i| {
+            let t = &m.tasks[i];
+            crate::trello::MeetingTaskIn { name: t.text.clone(), owner: t.owner.clone(), due: t.due.clone(), quote: t.quote.clone() }
+        })
+        .collect();
+    let date = chrono::DateTime::from_timestamp(m.started, 0).map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y").to_string()).unwrap_or_default();
+    let ctx = crate::trello::MeetingCtx { title: m.title.clone(), date, summary: m.summary.clone(), decisions: m.decisions.clone(), card_id: m.trello_card.clone() };
+    let mode = if cfg.jarvis_meeting_trello_mode == "checklist" { "checklist" } else { "cards" };
+    let out = crate::trello::meeting_cards(&input, &ctx, mode, &cfg.jarvis_meeting_trello_board, &cfg.jarvis_meeting_trello_list).await?;
+    for (&i, url) in todo.iter().zip(&out.urls) {
+        m.tasks[i].card_url = url.clone();
+    }
+    if !out.card_id.is_empty() {
+        m.trello_card = out.card_id;
+    }
+    Ok(todo.len())
+}
 
 /// Transcribes the pieces not done yet, then summarises, makes the cards and the note.
 pub async fn process(id: &str) -> Result<(), String> {
     let mut m = load(id).ok_or("Reunião não encontrada.")?;
     if m.status == "recording" {
         // Left over from a crash: whatever pieces are on disk.
-        m.pieces = (1..).take_while(|n| piece_path(id, *n).exists()).count() as u32;
+        m.pieces = (1..).take_while(|n| piece_exists(id, *n)).count() as u32;
         m.status = "transcribing".into();
     }
     m.error.clear();
+    let cfg = crate::settings::load();
+    let vocab = meeting_vocab();
 
-    // 1) Transcript, piece by piece (saved as it goes).
+    // 1) Transcript, piece by piece, each track on its own (who spoke is known).
     if m.status == "transcribing" {
-        let mut parts: Vec<String> = Vec::new();
+        let mut lines: Vec<Line> = Vec::new();
+        // The end of what each track said last, as context for the next piece.
+        let mut before: [String; 3] = Default::default();
         for n in 1..=m.pieces {
             m.progress = format!("Transcrevendo {n} de {}…", m.pieces.max(1));
             save(&m)?;
             emit(&m);
-            let Ok(bytes) = std::fs::read(piece_path(id, n)) else { continue };
-            if wav_rms(&bytes) < SILENT_RMS {
-                continue;
+            let offset = f64::from((n - 1) * PIECE_SECS);
+            let tracks: Vec<(usize, &str, PathBuf)> = if piece_path(id, n).exists() {
+                vec![(2, "", piece_path(id, n))]
+            } else {
+                vec![(0, SPEAKER_ME, track_path(id, n, MIC)), (1, SPEAKER_OTHERS, track_path(id, n, PC))]
+            };
+            let mut mine: Vec<Line> = Vec::new();
+            let mut others: Vec<Line> = Vec::new();
+            for (slot, who, path) in tracks {
+                let Ok(bytes) = std::fs::read(&path) else { continue };
+                if wav_rms(&bytes) < SILENT_RMS {
+                    continue;
+                }
+                let ctx = context_prompt(&m.title, &vocab, &before[slot]);
+                let segs = match crate::jarvis_brain::transcribe_long(normalize(&bytes), &ctx).await {
+                    Ok(s) => s,
+                    Err(e) => return fail(m, e),
+                };
+                let got: Vec<Line> = segs
+                    .into_iter()
+                    .filter(|s| !is_noise(&s.text))
+                    .map(|s| Line { secs: offset + s.start, who: who.to_string(), text: s.text })
+                    .collect();
+                if !got.is_empty() {
+                    before[slot] = got.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" ");
+                }
+                if slot == 0 {
+                    mine = got;
+                } else {
+                    others.extend(got);
+                }
             }
-            match crate::jarvis_brain::transcribe_long(bytes).await {
-                Ok(text) if !is_noise(&text) => parts.push(format!("{} {}", stamp(n), text.trim())),
-                Ok(_) => {}
-                Err(e) => return fail(m, e),
+            lines.extend(drop_echo(mine, &others));
+            lines.extend(others);
+        }
+        m.transcript = merge_lines(&lines);
+        m.transcript_raw.clear();
+        if cfg.jarvis_meeting_fix && !m.transcript.trim().is_empty() {
+            m.progress = "Revisando a transcrição…".into();
+            save(&m)?;
+            emit(&m);
+            let fixed = fix_transcript(&m.transcript, &m.title, &vocab).await;
+            if fixed != m.transcript {
+                m.transcript_raw = std::mem::replace(&mut m.transcript, fixed);
             }
         }
-        m.transcript = parts.join("\n\n");
         m.status = "summarizing".into();
         save(&m)?;
     }
@@ -530,10 +859,13 @@ pub async fn process(id: &str) -> Result<(), String> {
         } else {
             m.progress = "Resumindo…".into();
             emit(&m);
+            let only_mine = cfg.jarvis_meeting_tasks_from == "mine";
+            let has_speakers = m.transcript.contains(&format!("] {SPEAKER_ME}:")) || m.transcript.contains(&format!("] {SPEAKER_OTHERS}:"));
             let date = chrono::DateTime::from_timestamp(m.started, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d (%A)").to_string()).unwrap_or_default();
             let transcript: String = m.transcript.chars().take(120_000).collect();
-            let prompt = format!("Data da reunião: {date}\n\nTranscrição:\n{transcript}");
-            let raw = match crate::jarvis_brain::complete_text(SUMMARY_SYSTEM, &prompt).await {
+            let prompt = format!("Data da reunião: {date}\nNomes e termos: {vocab}\n\nTranscrição:\n{transcript}");
+            let system = if only_mine && has_speakers { format!("{SUMMARY_SYSTEM}{ONLY_MINE}") } else { SUMMARY_SYSTEM.to_string() };
+            let raw = match crate::jarvis_brain::complete_text(&system, &prompt).await {
                 Ok(r) => r,
                 Err(e) => return fail(m, e),
             };
@@ -543,24 +875,19 @@ pub async fn process(id: &str) -> Result<(), String> {
             }
             m.summary = s.resumo.trim().to_string();
             m.decisions = s.decisoes.into_iter().map(|d| d.trim().to_string()).filter(|d| !d.is_empty()).collect();
-            m.tasks = s
-                .tarefas
-                .into_iter()
-                .filter(|t| !t.tarefa.trim().is_empty())
-                .map(|t| MeetingTask { text: t.tarefa.trim().to_string(), owner: t.responsavel.trim().to_string(), due: t.prazo.trim().to_string(), card_url: String::new() })
-                .collect();
+            m.tasks = tasks_from(s.tarefas, only_mine, has_speakers);
         }
 
-        // 3) The tasks become Trello cards.
-        let cfg = crate::settings::load();
+        // 3) The tasks become Trello cards: now, or after the user reviews them.
         let mut cards = 0;
-        if cfg.jarvis_meeting_trello && crate::trello::connected() {
-            for t in m.tasks.iter_mut().filter(|t| t.card_url.is_empty()) {
-                let name = if t.owner.is_empty() { t.text.clone() } else { format!("{} ({})", t.text, t.owner) };
-                let due = (!t.due.is_empty() && chrono::NaiveDate::parse_from_str(&t.due, "%Y-%m-%d").is_ok()).then(|| format!("{}T18:00", t.due));
-                if let Ok(card) = crate::trello::create(&name, due.as_deref(), None).await {
-                    t.card_url = card.url;
-                    cards += 1;
+        m.trello_pending = false;
+        if cfg.jarvis_meeting_trello && crate::trello::connected() && !m.tasks.is_empty() {
+            if cfg.jarvis_meeting_review {
+                m.trello_pending = true;
+            } else {
+                match send_to_trello(&mut m).await {
+                    Ok(n) => cards = n,
+                    Err(e) => crate::log::line(format!("reunião: Trello: {e}")),
                 }
             }
         }
@@ -575,7 +902,7 @@ pub async fn process(id: &str) -> Result<(), String> {
         // 5) The audio goes, unless kept.
         if !cfg.jarvis_meeting_keep_audio {
             for n in 1..=m.pieces {
-                let _ = std::fs::remove_file(piece_path(id, n));
+                remove_piece(id, n);
             }
         }
         m.status = "done".into();
@@ -592,7 +919,11 @@ pub async fn process(id: &str) -> Result<(), String> {
         if cards > 0 {
             msg.push_str(&format!(" ({cards} no Trello)"));
         }
-        msg.push_str(". Está na aba Reuniões.");
+        if m.trello_pending {
+            msg.push_str(". Revise as tarefas na aba Reuniões para mandar ao Trello.");
+        } else {
+            msg.push_str(". Está na aba Reuniões.");
+        }
         say(&msg);
     }
     Ok(())
@@ -623,9 +954,9 @@ pub fn markdown(m: &Meeting) -> String {
             s.push_str(&format!("- {d}\n"));
         }
     }
-    if !m.tasks.is_empty() {
+    if m.tasks.iter().any(|t| !t.skip) {
         s.push_str("\n## Tarefas\n\n");
-        for t in &m.tasks {
+        for t in m.tasks.iter().filter(|t| !t.skip) {
             let mut line = format!("- [ ] {}", t.text);
             if !t.owner.is_empty() {
                 line.push_str(&format!(" — {}", t.owner));
@@ -794,6 +1125,45 @@ pub fn meeting_open_note(id: String) -> Result<String, String> {
     crate::notes::notes_open(m.note)
 }
 
+/// The user reviewed the tasks (edited, left some out): saves them and, with
+/// `send`, makes the Trello cards for the ones not left out.
+#[tauri::command]
+pub async fn meeting_save_tasks(id: String, tasks: Vec<MeetingTask>, send: bool) -> Result<Meeting, String> {
+    let mut m = load(&id).ok_or("Reunião não encontrada.")?;
+    if m.status != "done" {
+        return Err("A reunião ainda está sendo processada.".into());
+    }
+    m.tasks = tasks
+        .into_iter()
+        .map(|mut t| {
+            t.text = t.text.trim().to_string();
+            t.owner = t.owner.trim().to_string();
+            t.due = t.due.trim().to_string();
+            t
+        })
+        .filter(|t| !t.text.is_empty())
+        .collect();
+    let mut sent = 0;
+    if send {
+        if !crate::trello::connected() {
+            return Err("Conecte o Trello em Ajustes → Trello.".into());
+        }
+        sent = send_to_trello(&mut m).await?;
+    }
+    m.trello_pending = !send && m.trello_pending && m.tasks.iter().any(|t| !t.skip && t.card_url.is_empty());
+    if !m.note.is_empty() {
+        if let Ok(rel) = write_note(&m) {
+            m.note = rel;
+        }
+    }
+    save(&m)?;
+    emit(&m);
+    if sent > 0 {
+        crate::log::line(format!("reunião: {sent} tarefa(s) enviada(s) ao Trello"));
+    }
+    Ok(m)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -823,10 +1193,9 @@ mod tests {
         let mut out = Vec::new();
         d.push(&vec![0.25; 800], &mut out);
         assert_eq!(out.len(), 1600);
-        // Mixing: a missing source is silence; too loud is clipped.
-        let m = mix(&[0.5, 0.9], &[], 3);
-        assert_eq!(m, vec![16383, 29490, 0]);
-        assert_eq!(mix(&[0.8], &[0.8], 1), vec![32767]);
+        // A track: a missing sample is silence; too loud is clipped.
+        assert_eq!(pcm(&[0.5, 0.9], 3), vec![16383, 29490, 0]);
+        assert_eq!(pcm(&[1.6], 1), vec![32767]);
         let h = wav_header(16_000);
         assert_eq!(&h[0..4], b"RIFF");
         assert_eq!(u32::from_le_bytes([h[40], h[41], h[42], h[43]]), 32_000);
@@ -845,9 +1214,83 @@ mod tests {
         assert!(parse_summary("sem json").is_none());
         assert!(is_noise("Legendas pela comunidade Amara.org"));
         assert!(!is_noise("Vamos lançar na sexta."));
-        assert_eq!(stamp(1), "[00:00]");
-        assert_eq!(stamp(3), "[00:10]");
-        assert_eq!(stamp(13), "[01:00]");
+        assert_eq!(stamp(0), "[00:00]");
+        assert_eq!(stamp(754), "[12:34]");
+        assert_eq!(stamp(3723), "[1:02:03]");
+    }
+
+    #[test]
+    fn a_quiet_track_is_brought_up() {
+        let mut bytes = wav_header(1000).to_vec();
+        bytes.extend((0..1000).flat_map(|i| (if i % 2 == 0 { 1000i16 } else { -1000 }).to_le_bytes()));
+        let out = normalize(&bytes);
+        assert_eq!(out.len(), bytes.len());
+        assert_eq!(&out[..44], &bytes[..44]);
+        assert_eq!(i16::from_le_bytes([out[44], out[45]]), 8000, "at most 8x");
+        // Already loud: untouched.
+        let mut loud = wav_header(2).to_vec();
+        loud.extend([30000i16, -30000].iter().flat_map(|v| v.to_le_bytes()));
+        assert_eq!(normalize(&loud), loud);
+    }
+
+    fn line(secs: f64, who: &str, text: &str) -> Line {
+        Line { secs, who: who.into(), text: text.into() }
+    }
+
+    #[test]
+    fn the_transcript_knows_who_spoke() {
+        // The microphone heard the call too (no headphones): that echo goes.
+        let others = vec![line(10.0, SPEAKER_OTHERS, "Precisamos entregar o relatório até sexta.")];
+        let mine = vec![
+            line(11.0, SPEAKER_ME, "precisamos entregar o relatório até sexta"),
+            line(14.0, SPEAKER_ME, "Deixa comigo, eu faço o relatório."),
+        ];
+        let mine = drop_echo(mine, &others);
+        assert_eq!(mine.len(), 1);
+        let mut all = mine;
+        all.extend(others);
+        all.push(line(15.5, SPEAKER_ME, "Mando amanhã."));
+        assert_eq!(
+            merge_lines(&all),
+            "[00:10] Outros: Precisamos entregar o relatório até sexta.\n\n[00:14] Você: Deixa comigo, eu faço o relatório. Mando amanhã."
+        );
+        assert_eq!(merge_lines(&[line(65.0, "", "Oi.")]), "[01:05] Oi.");
+    }
+
+    #[test]
+    fn whisper_gets_the_meeting_as_context() {
+        let p = context_prompt("Sprint 12", "Bia, Kubernetes, Supabase", "e aí a gente sobe pro Supabase depois");
+        assert_eq!(p, "Reunião em português do Brasil: Sprint 12. Nomes e termos: Bia, Kubernetes, Supabase. e aí a gente sobe pro Supabase depois");
+        let long = "x".repeat(1000);
+        let p = context_prompt("A", "", &long);
+        assert!(p.chars().count() < 300, "{}", p.len());
+        assert!(!context_prompt("A", "", "").contains("Nomes"));
+    }
+
+    #[test]
+    fn the_fixing_pass_cannot_rewrite_the_meeting() {
+        let orig = "[00:10] Outros: Vamos subir no cubernetes.\n\n[00:14] Você: Deixa comigo.";
+        assert!(fix_ok(orig, "[00:10] Outros: Vamos subir no Kubernetes.\n\n[00:14] Você: Deixa comigo."));
+        assert!(!fix_ok(orig, "[00:10] Outros: Vamos subir no Kubernetes."), "a paragraph went missing");
+        assert!(!fix_ok(orig, "[00:10] Você: Vamos subir no Kubernetes.\n\n[00:14] Você: Deixa comigo."), "speaker changed");
+        assert!(!fix_ok(orig, "[00:10] Outros: Ok.\n\n[00:14] Você: Ok."), "too short: rewritten");
+        let text = (0..10).map(|i| format!("[00:{i:02}] Você: {}", "a".repeat(100))).collect::<Vec<_>>().join("\n\n");
+        let parts = chunks(&text, 350);
+        assert_eq!(parts.len(), 4);
+        assert_eq!(parts.join("\n\n"), text);
+    }
+
+    #[test]
+    fn only_my_tasks_when_asked() {
+        let t = |tarefa: &str, quem: &str| TaskJson { tarefa: tarefa.into(), quem: quem.into(), trecho: "...".into(), ..Default::default() };
+        let raw = || vec![t("Enviar o relatório", "Você"), t("Revisar o login", "Outros"), t("enviar o relatório!", "Você"), t(" ", "Você")];
+        let all = tasks_from(raw(), false, true);
+        assert_eq!(all.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), vec!["Enviar o relatório", "Revisar o login"], "duplicates and empty ones go");
+        let mine = tasks_from(raw(), true, true);
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].from, "Você");
+        // An old meeting without speakers: nothing can be told apart, all stay.
+        assert_eq!(tasks_from(raw(), true, false).len(), 2);
     }
 
     /// Live: records 3 s of the real microphone + PC sound and checks the WAV.
@@ -871,7 +1314,8 @@ mod tests {
         std::thread::sleep(Duration::from_secs(3));
         stop.store(true, Ordering::SeqCst);
         let (pieces, sources) = t.join().unwrap().unwrap();
-        let bytes = std::fs::read(piece_path(id, 1)).unwrap();
+        let bytes = std::fs::read(track_path(id, 1, MIC)).unwrap();
+        assert!(track_path(id, 1, PC).exists());
         let secs = (bytes.len() - 44) as f64 / f64::from(RATE * 2);
         println!("fontes: {sources}; partes: {pieces}; {secs:.2} s gravados; volume (RMS) {:.0}", wav_rms(&bytes));
         let _ = std::fs::remove_dir_all(dir_of(id));
@@ -886,7 +1330,10 @@ mod tests {
             duration_secs: 1800,
             summary: "Falamos do app.".into(),
             decisions: vec!["Lançar sexta".into()],
-            tasks: vec![MeetingTask { text: "Revisar o login".into(), owner: "Bia".into(), due: "2026-12-04".into(), card_url: "https://trello.com/c/x".into() }],
+            tasks: vec![
+                MeetingTask { text: "Revisar o login".into(), owner: "Bia".into(), due: "2026-12-04".into(), card_url: "https://trello.com/c/x".into(), ..Default::default() },
+                MeetingTask { text: "Ideia solta".into(), skip: true, ..Default::default() },
+            ],
             transcript: "[00:00] Oi.".into(),
             ..Default::default()
         };
@@ -895,5 +1342,6 @@ mod tests {
         assert!(md.contains("- Duração: 30 min"));
         assert!(md.contains("- [ ] Revisar o login — Bia (até 2026-12-04) [Trello](https://trello.com/c/x)"));
         assert!(md.contains("## Transcrição"));
+        assert!(!md.contains("Ideia solta"), "left out in the review");
     }
 }

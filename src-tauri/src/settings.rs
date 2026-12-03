@@ -154,6 +154,22 @@ pub struct Settings {
     pub jarvis_meeting_obsidian: bool,
     /// Meetings: keep the audio after transcribing (deleted by default).
     pub jarvis_meeting_keep_audio: bool,
+    /// Meetings: names, projects and terms the transcription must know.
+    pub jarvis_meeting_vocab: String,
+    /// Meetings: an AI pass fixes words the transcription got wrong.
+    pub jarvis_meeting_fix: bool,
+    /// Meetings: which tasks count: "all" (everyone) | "mine" (only what the
+    /// user said into the microphone).
+    pub jarvis_meeting_tasks_from: String,
+    /// Meetings: tasks wait for the user's review before going to Trello.
+    pub jarvis_meeting_review: bool,
+    /// Meetings: Trello board for the tasks ("" = the default board).
+    pub jarvis_meeting_trello_board: String,
+    /// Meetings: Trello list for the tasks ("" = the board's to-do list).
+    pub jarvis_meeting_trello_list: String,
+    /// Meetings: "cards" (one card per task) | "checklist" (one card per
+    /// meeting, the tasks as its checklist).
+    pub jarvis_meeting_trello_mode: String,
     /// Write what is said, names and messages into the log (off: only sizes).
     pub jarvis_log_content: bool,
     /// "system" (follow Windows) | "light" | "dark".
@@ -260,6 +276,13 @@ impl Default for Settings {
             jarvis_meeting_trello: true,
             jarvis_meeting_obsidian: true,
             jarvis_meeting_keep_audio: false,
+            jarvis_meeting_vocab: String::new(),
+            jarvis_meeting_fix: true,
+            jarvis_meeting_tasks_from: "all".into(),
+            jarvis_meeting_review: true,
+            jarvis_meeting_trello_board: String::new(),
+            jarvis_meeting_trello_list: String::new(),
+            jarvis_meeting_trello_mode: "cards".into(),
             jarvis_log_content: false,
             jarvis_scheme: "system".into(),
             jarvis_accent: "lime".into(),
@@ -587,6 +610,13 @@ mod tests {
   "jarvisMeetingTrello": false,
   "jarvisMeetingObsidian": false,
   "jarvisMeetingKeepAudio": true,
+  "jarvisMeetingVocab": "Bia, Supabase",
+  "jarvisMeetingFix": false,
+  "jarvisMeetingTasksFrom": "mine",
+  "jarvisMeetingReview": false,
+  "jarvisMeetingTrelloBoard": "b2",
+  "jarvisMeetingTrelloList": "l1",
+  "jarvisMeetingTrelloMode": "checklist",
   "jarvisLogContent": true,
   "jarvisScheme": "light",
   "jarvisAccent": "cyan",
@@ -1037,6 +1067,13 @@ mod tests {
                 "jarvisMeetingTrello",
                 "jarvisMeetingObsidian",
                 "jarvisMeetingKeepAudio",
+                "jarvisMeetingVocab",
+                "jarvisMeetingFix",
+                "jarvisMeetingTasksFrom",
+                "jarvisMeetingReview",
+                "jarvisMeetingTrelloBoard",
+                "jarvisMeetingTrelloList",
+                "jarvisMeetingTrelloMode",
                 "jarvisLogContent",
                 "jarvisScheme",
                 "jarvisAccent",
