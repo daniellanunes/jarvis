@@ -362,6 +362,10 @@ function extractProjectPath(notes?: string): string | null {
 }
 
 export async function startJarvisNotch(root: HTMLElement) {
+  // render() reads state declared all through this function; an answer that
+  // arrives while it is still starting (codeEditorName, accounts…) must not
+  // draw before everything exists. The last line of the start draws it all.
+  let started = false;
   let expanded = false;
   let activeTab: TabId = "home";
   let organizeSubTab: OrganizeSubTab = "tasks";
@@ -4761,6 +4765,7 @@ export async function startJarvisNotch(root: HTMLElement) {
   // ── Master Render (Compact Pill / Voice Bar / Expanded Notch) ──────────────
 
   function render() {
+    if (!started) return;
     cleanupGraph?.();
     cleanupGraph = null;
     // A redraw of the same page keeps its scroll (it used to jump to the top).
@@ -5560,5 +5565,6 @@ export async function startJarvisNotch(root: HTMLElement) {
   void refreshTodayEvents();
   window.setInterval(() => void refreshTodayEvents(), 60_000);
 
+  started = true;
   render();
 }

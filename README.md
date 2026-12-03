@@ -688,6 +688,18 @@ npm install
 npm run tauri dev
 ```
 
+### Testes
+
+| Comando | O que testa |
+|---|---|
+| `cargo test` (em `src-tauri`) | O lado Rust: cérebro, reuniões, Trello, ajustes, cofre… |
+| `npm test` | As funções do painel em TypeScript (Node, sem navegador). |
+| `npm run test:ui` | **A interface de verdade** no Chrome: abre todas as abas no modo claro e escuro, as seções de Ajustes, a revisão de tarefas das Reuniões e o quadro do Trello. Falha se a página registrar qualquer erro no console. |
+
+Os testes de interface usam a página de preview (`dev/notch-preview.html`), com dados de exemplo e uma ponte falsa no lugar do app — nada toca suas contas. Eles sobem o `vite` sozinhos (ou usam o que já estiver rodando na porta 1420) e usam o **Chrome instalado no PC**; para usar o Edge: `$env:PW_CHANNEL="msedge"; npm run test:ui`. Quando um teste falha, a captura de tela e o passo a passo ficam em `target/playwright-results` (abra com `npx playwright show-trace <arquivo>.zip`) e o relatório em `target/playwright-report`.
+
+Para ver o painel no navegador enquanto desenvolve: `npx vite` e abra `http://localhost:1420/dev/notch-preview.html?open=meetings` (troque `meetings` pela aba).
+
 ### Publicar uma versão (com atualização automática)
 
 1. Aumente `"version"` em `src-tauri/tauri.conf.json` (ex.: `0.1.5`) e escreva as notas em `docs/releases/v0.1.5.md`.
