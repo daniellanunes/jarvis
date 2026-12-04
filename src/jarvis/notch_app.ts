@@ -4935,7 +4935,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           "div",
           { style: "min-width:0" },
           h("div", { class: "credits-by" }, "Desenvolvido por ", h("b", { text: "daniellanunes" })),
-          h("div", { class: "tt-hint", style: "margin:3px 0 0", text: "Código aberto, licença MIT. Baseado no Coucou, de Louis Raille." }),
+          h("div", { class: "tt-hint", style: "margin:3px 0 0", text: "Código aberto, licença MIT." }),
         ),
         h(
           "div",

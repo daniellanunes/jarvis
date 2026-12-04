@@ -15,7 +15,7 @@ acha arquivos, anota no Obsidian, mostra clima, uso do PC e FPS dos jogos — tu
 ![TypeScript](https://img.shields.io/badge/TypeScript-front-3178C6?logo=typescript&logoColor=white)
 ![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
-Desenvolvido por **[daniellanunes](https://github.com/daniellanunes)** · baseado no [Coucou](https://github.com/Louis-CFM/coucou), de Louis Raille
+Desenvolvido por **[daniellanunes](https://github.com/daniellanunes)**
 
 <img src="docs/images/tour.gif" width="820" alt="Tour pelas abas do Jarvis">
 
@@ -878,6 +878,4 @@ src-tauri/src/              back-end (Rust)
 
 **Autor:** o Jarvis é desenvolvido por **[daniellanunes](https://github.com/daniellanunes)** — o assistente, a voz, as integrações (Spotify, Google, Microsoft 365, Trello, WhatsApp, Home Assistant, OBS), as Reuniões, o mascote e o visual. Gostou? Deixe uma ⭐ no repositório, abra uma *issue* com ideias ou mande um *pull request*.
 
-**Base:** o Jarvis nasceu do **[Coucou](https://github.com/Louis-CFM/coucou)** (OpenJarvis para Windows), de **Louis Raille**, sob a **Licença MIT** — o aviso de copyright original vale para o código herdado. A documentação original (ilha, Claude Code, pílulas, recap semanal, Linux) está em [`docs/README-original-coucou.md`](docs/README-original-coucou.md).
-
-Código sob a licença **MIT** — veja [`LICENSE`](LICENSE): © 2026 daniellanunes, e © Louis Raille para o código herdado do Coucou. Quem reutilizar o código deve manter os dois avisos.
+Código sob a licença **MIT** — veja [`LICENSE`](LICENSE). Os avisos de código de terceiros incluído no projeto estão em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

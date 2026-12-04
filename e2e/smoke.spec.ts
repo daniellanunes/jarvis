@@ -33,6 +33,6 @@ test("Ajustes → Sobre mostra quem desenvolveu o Jarvis", async ({ page }) => {
   await openTab(page, "settings");
   const card = page.locator(".credits-card");
   await expect(card).toContainText("Desenvolvido por daniellanunes");
-  await expect(card).toContainText("Baseado no Coucou, de Louis Raille");
+  await expect(card).toContainText("Código aberto, licença MIT.");
   await expect(card.getByRole("button", { name: "GitHub" })).toHaveAttribute("title", "https://github.com/daniellanunes");
 });

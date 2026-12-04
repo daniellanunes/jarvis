@@ -1,7 +1,7 @@
 [package]
 name = "openjarvis"
 description = "OpenJarvis for Windows and Linux — Mochi lives at the top of your screen"
-authors = ["daniellanunes (https://github.com/daniellanunes)", "Louis Raille (Coucou, the original project)"]
+authors = ["daniellanunes (https://github.com/daniellanunes)"]
 version.workspace = true
 edition.workspace = true
 license.workspace = true
