@@ -150,3 +150,13 @@ html[data-scheme="light"] {
     transition: none;
   }
 }
+
+/* Ajustes → Sobre → Créditos. */
+.credits-by {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.credits-by b {
+  color: var(--text-strong);
+  font-weight: 650;
+}

@@ -4916,6 +4916,34 @@ export async function startJarvisNotch(root: HTMLElement) {
       renderPrivacySettings(),
       renderBackup(),
       renderAboutUpdates(),
+      renderCredits(),
+    );
+  }
+
+  /** Ajustes → IA & Voz → Sobre: who made the Jarvis, and what it is based on (MIT). */
+  function renderCredits(): HTMLElement {
+    const AUTHOR = "https://github.com/daniellanunes";
+    const REPO = "https://github.com/daniellanunes/jarvis";
+    return h(
+      "div",
+      { class: "tt-card credits-card", style: "margin-bottom:8px" },
+      h("div", { class: "tt-card-title", text: "Créditos" }),
+      h(
+        "div",
+        { class: "row between", style: "align-items:center;gap:10px" },
+        h(
+          "div",
+          { style: "min-width:0" },
+          h("div", { class: "credits-by" }, "Desenvolvido por ", h("b", { text: "daniellanunes" })),
+          h("div", { class: "tt-hint", style: "margin:3px 0 0", text: "Código aberto, licença MIT. Baseado no Coucou, de Louis Raille." }),
+        ),
+        h(
+          "div",
+          { class: "row", style: "gap:6px;flex:none" },
+          h("button", { class: "btn btn-sm", text: "GitHub", title: AUTHOR, onclick: () => void Bridge.jarvisOpenTarget(AUTHOR) }),
+          h("button", { class: "btn btn-sm btn-ghost", text: "Código do Jarvis", title: REPO, onclick: () => void Bridge.jarvisOpenTarget(REPO) }),
+        ),
+      ),
     );
   }
 

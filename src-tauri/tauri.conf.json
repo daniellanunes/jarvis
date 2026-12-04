@@ -53,7 +53,7 @@
     "resources": {
       "../target/release/openjarvis-hook.exe": "openjarvis-hook.exe"
     },
-    "copyright": "© Louis Raille",
+    "copyright": "© 2026 daniellanunes · baseado no Coucou © Louis Raille",
     "category": "Productivity",
     "shortDescription": "Assistente com IA no topo da tela do Windows",
     "longDescription": "Jarvis é um assistente pessoal com IA que vive num notch no topo da tela do Windows: entende voz e texto, toca música no Spotify, cuida da agenda, lê e-mails quando você pede, acha arquivos e mostra clima, uso do PC e FPS.",
