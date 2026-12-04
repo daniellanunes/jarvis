@@ -1,11 +1,12 @@
-// Notch pill widgets: weather, PC usage rings (CPU / RAM / GPU / disk) and the
-// frame rate of the game in the foreground. One long-lived element, patched
-// in place every second — re-creating it would drop the hover tooltip.
+// Notch pill widgets: weather, internet, PC usage meters (CPU / RAM / GPU /
+// disk) and the frame rate of the game in the foreground. One long-lived
+// element, patched in place every second — re-creating it would drop the
+// hover tooltip. Each meter reads "CPU 31" over a thin bar that fills and
+// turns amber / red when high; on the side of the screen (html.edge-*) the
+// groups stack vertically inside the tab (widgets in layout.css).
 
 import { Bridge, type PcMetrics, type WeatherNow } from "../core/bridge";
 import type { Settings } from "../core/state";
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** 24×24 line icons, drawn like the rest of the notch. */
 const WEATHER_ICONS: Record<string, string> = {
@@ -29,8 +30,8 @@ const fmt = (n: number, digits = 0) => n.toLocaleString("pt-BR", { maximumFracti
 
 type RingKey = "cpu" | "ram" | "gpu" | "disk";
 const RING_LABEL: Record<RingKey, string> = { cpu: "CPU", ram: "RAM", gpu: "GPU", disk: "SSD" };
-const R = 8.5;
-const CIRC = 2 * Math.PI * R;
+/** A raindrop, for the chance of rain. */
+const DROP = "M12 3c3.5 4.4 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 2.5-6.6 6-11z";
 
 function level(pct: number): string {
   return pct >= 90 ? "hot" : pct >= 75 ? "warm" : "ok";
@@ -65,6 +66,16 @@ export function createNotchWidgets(onLayout: () => void): NotchWidgets {
     tip.textContent = tipFor();
     const a = tipAnchor.getBoundingClientRect();
     const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const cl = document.documentElement.classList;
+    if (cl.contains("edge-left") || cl.contains("edge-right")) {
+      // On the side of the screen: beside the tab, toward the middle of the screen.
+      const left = cl.contains("edge-left") ? a.right + 10 : a.left - w - 10;
+      const top = Math.min(Math.max(8, a.top + a.height / 2 - h / 2), window.innerHeight - h - 8);
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      return;
+    }
     const left = Math.min(Math.max(8, a.left + a.width / 2 - w / 2), window.innerWidth - w - 8);
     tip.style.left = `${left}px`;
     tip.style.top = `${a.bottom + 8}px`;
@@ -102,6 +113,9 @@ export function createNotchWidgets(onLayout: () => void): NotchWidgets {
   const weatherTemp = document.createElement("b");
   const weatherRain = document.createElement("span");
   weatherRain.className = "nw-rain";
+  const weatherRainNum = document.createElement("span");
+  weatherRain.innerHTML = `<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="${DROP}"/></svg>`;
+  weatherRain.append(weatherRainNum);
   weatherEl.append(weatherIco, weatherTemp, weatherRain);
   hoverTip(weatherEl, () =>
     weather
@@ -109,39 +123,29 @@ export function createNotchWidgets(onLayout: () => void): NotchWidgets {
       : weatherErr || "Clima",
   );
 
-  // ── Rings ─────────────────────────────────────────────────────────────────
+  // ── Meters ────────────────────────────────────────────────────────────────
   const ringsEl = document.createElement("div");
-  ringsEl.className = "nw-rings";
-  const rings = {} as Record<RingKey, { root: HTMLElement; arc: SVGCircleElement; num: HTMLElement }>;
+  ringsEl.className = "nw-meters";
+  const rings = {} as Record<RingKey, { root: HTMLElement; fill: HTMLElement; num: HTMLElement }>;
   for (const k of ["cpu", "ram", "gpu", "disk"] as RingKey[]) {
     const root = document.createElement("div");
-    root.className = "nw-ring";
+    root.className = "nw-meter";
     root.dataset.k = k;
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("viewBox", "0 0 22 22");
-    svg.setAttribute("width", "22");
-    svg.setAttribute("height", "22");
-    const track = document.createElementNS(SVG_NS, "circle");
-    const arc = document.createElementNS(SVG_NS, "circle");
-    for (const c of [track, arc]) {
-      c.setAttribute("cx", "11");
-      c.setAttribute("cy", "11");
-      c.setAttribute("r", String(R));
-      c.setAttribute("fill", "none");
-      c.setAttribute("stroke-width", "2.4");
-    }
-    track.setAttribute("class", "nw-track");
-    arc.setAttribute("class", "nw-arc");
-    arc.setAttribute("stroke-dasharray", String(CIRC));
-    arc.setAttribute("stroke-dashoffset", String(CIRC));
-    arc.setAttribute("transform", "rotate(-90 11 11)");
-    arc.setAttribute("stroke-linecap", "round");
-    svg.append(track, arc);
-    const num = document.createElement("span");
-    num.className = "nw-ring-num";
-    root.append(svg, num);
+    const head = document.createElement("span");
+    head.className = "nw-meter-head";
+    const label = document.createElement("span");
+    label.className = "nw-meter-k";
+    label.textContent = RING_LABEL[k];
+    const num = document.createElement("b");
+    num.className = "nw-meter-v";
+    head.append(label, num);
+    const bar = document.createElement("span");
+    bar.className = "nw-meter-bar";
+    const fill = document.createElement("i");
+    bar.append(fill);
+    root.append(head, bar);
     ringsEl.append(root);
-    rings[k] = { root, arc, num };
+    rings[k] = { root, fill, num };
     hoverTip(root, () => ringTip(k));
   }
 
@@ -196,7 +200,7 @@ export function createNotchWidgets(onLayout: () => void): NotchWidgets {
     r.root.hidden = pct == null;
     if (pct == null) return;
     const p = Math.max(0, Math.min(100, pct));
-    r.arc.setAttribute("stroke-dashoffset", String(CIRC * (1 - p / 100)));
+    r.fill.style.width = `${p}%`;
     r.root.dataset.level = level(p);
     r.num.textContent = String(Math.round(p));
   }
@@ -232,10 +236,17 @@ export function createNotchWidgets(onLayout: () => void): NotchWidgets {
       weatherIco.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${weatherIcon(weather)}"/></svg>`;
       weatherEl.dataset.kind = weather.kind;
       weatherTemp.textContent = `${Math.round(weather.temp)}°`;
-      weatherRain.textContent = weather.rainChance >= 30 ? `${weather.rainChance}%` : "";
+      weatherRainNum.textContent = weather.rainChance >= 30 ? `${weather.rainChance}%` : "";
       weatherRain.hidden = weather.rainChance < 30;
+      weatherRain.title = "Chance de chuva";
     }
     el.hidden = !(showPc || showFps || showWeather || showNet);
+    // A hairline before every group but the first one shown.
+    let first = true;
+    for (const g of [fpsEl, weatherEl, netEl, ringsEl]) {
+      g.classList.toggle("nw-first", !g.hidden && first);
+      if (!g.hidden) first = false;
+    }
     placeTip();
 
     // Only a change of what is shown moves the pill's edges.

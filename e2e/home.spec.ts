@@ -37,12 +37,16 @@ test("favoritar põe o dispositivo no topo e a busca filtra", async ({ page }) =
   await expect(page.getByPlaceholder("Procurar dispositivo ou cômodo")).toBeFocused();
 });
 
-test("sem Home Assistant: sem aba Casa e o cartão de conectar em Ajustes", async ({ page }) => {
+test("sem Home Assistant: a aba Casa mostra como conectar", async ({ page }) => {
+  await page.goto(`${PREVIEW}?open=casa&ha=setup`);
+  await expect(page.locator('.nav-item[data-tab="casa"]')).toHaveClass(/active/);
+  await expect(page.locator(".main .tt-card", { hasText: "Home Assistant (casa inteligente)" })).toBeVisible();
+});
+
+test("sem Home Assistant: o cartão de conectar também fica em Ajustes", async ({ page }) => {
   await page.goto(`${PREVIEW}?open=settings&ha=setup`);
   await expect(page.locator('.nav-item[data-tab="settings"]')).toHaveClass(/active/);
-  await expect(page.locator('.nav-item[data-tab="casa"]')).toHaveCount(0);
   const card = page.locator(".tt-card", { hasText: "Home Assistant (casa inteligente)" });
-  await card.scrollIntoViewIfNeeded();
   await expect(card.getByPlaceholder("Endereço, ex.: http://homeassistant.local:8123")).toBeVisible();
   await card.getByRole("button", { name: "Conectar" }).click();
   await expect(card).toContainText("Cole o token");

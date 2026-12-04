@@ -1,0 +1,158 @@
+/* Microsoft 365 tab: mail, calendar, To Do and OneDrive as quiet lists. */
+
+.ms-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.ms-row,
+.ms-event,
+.ms-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.ms-list > :last-child {
+  border-bottom: none;
+}
+button.ms-row {
+  cursor: pointer;
+}
+button.ms-row:hover {
+  background: var(--hover);
+}
+.ms-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+.ms-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ms-row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-row-date,
+.ms-event-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-3);
+  flex: none;
+}
+.ms-event-time {
+  width: 82px;
+  padding-top: 1px;
+}
+.ms-row-subject {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-row-preview {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-row-preview.late {
+  color: var(--red);
+}
+.ms-unread-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  flex: none;
+}
+.ms-row.unread .ms-unread-dot {
+  background: var(--accent);
+}
+.ms-row.unread .ms-row-subject {
+  font-weight: 650;
+}
+.ms-day {
+  margin-bottom: 12px;
+}
+.ms-day .meet-sec-title {
+  margin-bottom: 5px;
+}
+.ms-read-subject {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+.ms-read-body {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  max-height: 360px;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--well);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.ms-date {
+  width: 150px;
+  height: 34px;
+  color-scheme: inherit;
+}
+button.ms-check {
+  margin-top: 1px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ms-task {
+  transition: opacity 0.3s ease;
+}
+.ms-task.done {
+  opacity: 0.4;
+}
+.ms-task.done .ms-row-title {
+  text-decoration: line-through;
+}
+.ms-task.done .ms-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ms-file {
+  width: 16px;
+  flex: none;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.ms-file.folder {
+  color: var(--accent-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-task {
+    transition: none;
+  }
+}

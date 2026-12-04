@@ -56,6 +56,27 @@ const meetingsDemo = [
   { id: "m-3", title: "Alinhamento com o cliente", started: now - 86400 * 2, ended: now - 86400 * 2 + 1500, durationSecs: 1500, status: "error", progress: "transcribing", error: "Groq Whisper (429): limite de uso atingido.", pieces: 5, summary: "", decisions: [], tasks: [], transcript: "", note: "", sources: "só o microfone" },
 ];
 
+// A fictional Microsoft 365 account (the Microsoft 365 tab).
+const msMail = [
+  { id: "m1", from: "Bia Souza <bia@empresa.com>", subject: "Proposta revisada", date: "03/12 10:12", preview: "Segue a proposta com os valores novos. Consegue olhar até amanhã?", unread: true, webLink: "https://outlook.live.com/" },
+  { id: "m2", from: "Microsoft Teams", subject: "Você foi mencionado em Projeto Aluga", date: "03/12 08:40", preview: "Carlos mencionou você: \"@Ana pode aprovar o deploy?\"", unread: false, webLink: "" },
+  { id: "m3", from: "Banco", subject: "Sua fatura chegou", date: "02/12 19:05", preview: "A fatura de dezembro já está disponível.", unread: false, webLink: "" },
+];
+const msTodo = {
+  listId: "L1",
+  listName: "Tarefas",
+  tasks: [
+    { id: "t1", title: "Pagar o boleto do condomínio", due: "2026-12-01" },
+    { id: "t2", title: "Enviar a proposta para a Bia", due: "2026-12-10" },
+    { id: "t3", title: "Comprar presente de Natal", due: "" },
+  ],
+};
+const msDrive = [
+  { name: "Custos 2026.xlsx", url: "https://onedrive.live.com/", modified: "01/12/2026", folder: false, size: 48213 },
+  { name: "Contratos", url: "https://onedrive.live.com/", modified: "28/11/2026", folder: true, size: 0 },
+  { name: "Proposta Aluga.docx", url: "https://onedrive.live.com/", modified: "02/12/2026", folder: false, size: 1288490 },
+];
+
 // A fictional house for the Casa tab (Home Assistant).
 const ha = (id: string, name: string, area: string, state: string, extra: Record<string, unknown> = {}) => ({
   id, name, area, state, domain: id.split(".")[0], deviceClass: "", unit: "", brightness: null as number | null, targetTemp: null, currentTemp: null, ...extra,
@@ -198,6 +219,28 @@ const answers: Record<string, (args: any) => unknown> = {
     : { configured: false, connected: false, name: "", email: "", kind: "" }),
   ms_login: () => ({ configured: true, connected: true, name: "Ana Souza", email: "ana@empresa.com", kind: "trabalho" }),
   ms_logout: () => undefined,
+  ms_mail: (a: any) => msMail.filter((m) => !a?.query || `${m.subject} ${m.from}`.toLowerCase().includes(String(a.query).toLowerCase())),
+  ms_mail_read: (a: any) => {
+    const m = msMail.find((x) => x.id === a.id)!;
+    return `De: ${m.from}\nPara: ana@outlook.com\nAssunto: ${m.subject}\nData: ${m.date}\n\n${m.preview}\n\nAbraço,\nBia`;
+  },
+  ms_events: () => {
+    // Local dates (as the app sends them), not UTC.
+    const d = (days: number, hm: string) => {
+      const x = new Date();
+      x.setDate(x.getDate() + days);
+      return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}T${hm}`;
+    };
+    return [
+      { id: "e1", title: "Daily do time", start: d(0, "09:30"), end: d(0, "09:45"), allDay: false, location: "Microsoft Teams", online: true },
+      { id: "e2", title: "Revisão do contrato", start: d(0, "15:00"), end: d(0, "16:00"), allDay: false, location: "Sala 2", online: false },
+      { id: "e3", title: "Entrega da proposta", start: d(2, "00:00"), end: d(3, "00:00"), allDay: true, location: "", online: false },
+    ];
+  },
+  ms_todo: () => msTodo,
+  ms_todo_add: (a: any) => { msTodo.tasks.push({ id: `t${msTodo.tasks.length + 9}`, title: a.title, due: a.due ?? "" }); return msTodo; },
+  ms_todo_done: () => undefined,
+  ms_drive: (a: any) => (a?.query ? msDrive.filter((f) => f.name.toLowerCase().includes(String(a.query).toLowerCase())) : msDrive),
   ha_status: () => (params.get("ha") === "setup"
     ? { connected: false, url: "", name: "", version: "", error: "" }
     : { connected: true, url: "http://homeassistant.local:8123", name: "Casa da Ana", version: "2026.11.2", error: "" }),
@@ -340,7 +383,7 @@ const answers: Record<string, (args: any) => unknown> = {
   wakeword_status: () => ({ active: params.has("enrolled"), enrolled: params.has("enrolled"), samples: 0, samplesWanted: 6, error: "" }),
   wakeword_restart: () => null,
   weather_now: (a: any) => ({ place: a?.city ? `${a.city}, Pernambuco` : "Recife, Pernambuco", temp: 30.9, feels: 35.5, max: 31.3, min: 25.8, rainChance: 40, code: 2, isDay: true, kind: params.get("wkind") ?? "partly", label: "Parcialmente nublado" }),
-  boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisScheme: params.get("scheme") ?? "dark", jarvisAccent: params.get("accent") ?? "lime", jarvisBackground: params.get("bg") ?? "none", jarvisNotchShape: params.get("shape") ?? "notch", jarvisSeason: params.get("season") ?? "off", ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),
+  boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisScheme: params.get("scheme") ?? "dark", jarvisAccent: params.get("accent") ?? "lime", jarvisBackground: params.get("bg") ?? "none", jarvisNotchShape: params.get("shape") ?? "notch", jarvisNotchEdge: params.get("edge") ?? "top", jarvisSeason: params.get("season") ?? "off", ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),
   jarvis_data_load: () => data,
   jarvis_brain_status: () => ({
     groqConfigured: true, geminiConfigured: true, openaiConfigured: false, claudeConfigured: true, ollamaUrl: "", brainMode: "auto",

@@ -57,7 +57,7 @@ Uma pílula no topo da tela, com o mascote, a música tocando e as informações
 
 | | |
 |---|---|
-| <img src="docs/images/notch-pill.png" alt="Notch com clima, ping e uso do PC"> | **Clima** da sua cidade (sol, nuvem, chuva e chance de chuva), **ping** da internet e **círculos de uso** de CPU, RAM, placa de vídeo e disco. Passe o mouse num círculo para ver o componente (ex.: *AMD Radeon RX 6650 XT — 78%*). |
+| <img src="docs/images/notch-pill.png" alt="Notch com clima, ping e uso do PC"> | **Clima** da sua cidade (ícone, temperatura e, com 💧, a chance de chuva), **ping** da internet e **medidores** de uso — `CPU 31`, `RAM 65`, `GPU 78`, `SSD 83`, cada um com uma barrinha que fica âmbar (75 %) e vermelha (90 %) quando sobe. Passe o mouse num medidor para ver o componente (ex.: *AMD Radeon RX 6650 XT — 78%*). |
 | <img src="docs/images/notch-offline.png" alt="Notch avisando sem internet"> | Quando a internet cai, o aviso fica **vermelho**. |
 | <img src="docs/images/notch-game.png" width="120" alt="Modo jogo, só o FPS"> | **Medidor de FPS** em jogos e, no **modo jogo**, o notch mostra só o FPS e o Jarvis fica em silêncio. No fim, um resumo: tempo, FPS médio e 1% low. |
 | <img src="docs/images/notch-youtube.png" alt="Notch mostrando um vídeo do YouTube"> | Mostra o que toca em **qualquer app** (YouTube, VLC, Netflix…), não só no Spotify. |
@@ -73,7 +73,7 @@ Numa **ligação do WhatsApp**, o notch mostra quem é, o tempo e os botões (si
 
 <img src="docs/images/notch-call.png" width="640" alt="Ligação do WhatsApp no notch">
 
-**Plano de fundo** — liso, um padrão técnico (**Grade**, **Pontos** ou **Linhas**), uma **imagem sua** ou o **papel de parede do Windows**. Imagens ficam desfocadas sob uma camada da cor do painel, e o controle **Legibilidade** ajusta o quanto ela cobre:
+**Plano de fundo** — liso, um padrão técnico (**Grade**, **Pontos** ou **Linhas**), uma **imagem sua** ou o **papel de parede do Windows**. Imagens ficam desfocadas sob uma camada da cor do painel (igual em toda a área de conteúdo, para os cartões e listas ficarem legíveis por cima), e o controle **Legibilidade** ajusta o quanto ela cobre:
 
 | Papel de parede (claro) | Grade (escuro, destaque Ciano) |
 |---|---|
@@ -89,7 +89,7 @@ Em Ajustes → Notch → **Temas da época**, cada época tem a sua prévia (com
 
 <img src="docs/images/settings-seasons.png" width="720" alt="Escolha dos temas da época">
 
-O notch pode ficar **sempre visível** ou **escondido** (aparece ao passar o mouse no meio da borda de cima ou quando você fala com o Jarvis), no monitor principal, num monitor específico ou **nos dois** (segue o mouse).
+O notch pode ficar **em cima** (no meio da borda) ou na **lateral esquerda ou direita** do monitor — na lateral ele vira uma aba fina, com o mascote, os widgets empilhados e a hora. Pode ficar **sempre visível** ou **escondido** (aparece ao passar o mouse na borda ou quando você fala com o Jarvis), no monitor principal, num monitor específico ou **nos dois** (segue o mouse). O painel aberto cresce com o monitor (até 1120 × 720 numa tela Full HD ou maior).
 
 ### O mascote
 
@@ -107,7 +107,7 @@ Em Ajustes → **Mascote** → **Personagem**, escolha quem mora no notch:
 | **Slime** | Gota gelatinosa, com bolhas subindo quando ele trabalha |
 | **Coruja** | Olhões, tufos e asas que batem quando ele está ocupado |
 
-Todos fazem o que o Mochi faz: reagem quando o Jarvis ouve, pensa e responde, fazem caretas, dançam com a música e usam as **roupas**, **cores**, **acabamentos** e os **temas da época**. Escolher um personagem no branco padrão já troca para a cor dele (raposa laranja, slime verde…); dá para mudar a cor depois.
+Todos fazem o que o Mochi faz: reagem quando o Jarvis ouve, pensa e responde, seguem o mouse com os olhos, fazem caretas, dançam com a música e usam as **roupas**, **cores**, **acabamentos** e os **temas da época**. Quando viram a cabeça, tudo gira junto — orelhas, focinho, bigodes, bico, a tela do robô e os rabos — e os acessórios têm volume, contorno e sombra. Escolher um personagem no branco padrão já troca para a cor dele (raposa laranja, slime verde…); dá para mudar a cor depois.
 
 - **Pixel-art (8-bit)**: o botão no canto desenha qualquer personagem em pixels grandes, estilo jogo antigo.
 - **Importar** um personagem seu:
@@ -148,6 +148,10 @@ Clique no notch para abrir o painel.
 | <img src="docs/images/panel-pc.png" alt="Meu PC" width="420"> |
 | Saída de som (fone/caixa/monitor), volume, microfone, teste de velocidade e mais. |
 
+| Casa | Microsoft 365 |
+|---|---|
+| Os dispositivos do seu **Home Assistant** por cômodo, com favoritos e sensores; um toque liga/desliga. Sem Home Assistant, a aba mostra como conectar ([passo 11](#11-home-assistant--casa-inteligente-opcional)). | **E-mail** do Outlook, **Calendário**, **To Do** e **OneDrive** — conta pessoal ou de trabalho/escola. Sem conta, a aba mostra como conectar ([passo 12](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)). |
+
 | Rotinas | IA com troca automática |
 |---|---|
 | <img src="docs/images/panel-routines.png" alt="Rotinas"> | <img src="docs/images/settings-ai.png" alt="IA"> |
@@ -158,6 +162,7 @@ Clique no notch para abrir o painel.
 - **Conversa natural em português**, por voz (palavra de ativação “Jarvis”) ou texto.
 - **Cadastro da sua voz**: o “Jarvis” é reconhecido no próprio PC — na hora, sem internet e mesmo com barulho em volta.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
+- **Mascote vivo**: ele se inclina e pulsa com a sua voz quando ouve, olha para cima quando pensa, "fala" junto com a voz do Jarvis, comemora quando faz algo e balança a cabeça quando dá erro. Parado, segue o mouse com os olhos (em qualquer lugar da tela), faz pequenos gestos, balança com a música, cochila depois de um tempo e acorda num susto quando você chama. Gravando reunião, põe o fone. Dois cliques: cambalhota. Com *reduzir movimento* do Windows ligado, ele fica parado e só muda a expressão.
 - **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o painel ganha a cor, a faixa e o emblema da época, e o mascote veste a roupa dela — sozinho.
 - **Reuniões**: *“grava essa reunião”* grava o seu microfone e o som do PC (as outras pessoas da chamada); *“para de gravar a reunião”* e ele transcreve (separando o que **você** disse do que os **outros** disseram), resume, lista as decisões e as tarefas para você revisar, manda ao Trello e salva tudo no Obsidian. Depois: *“o que ficou decidido na reunião?”*.
 - **Casa inteligente** (Home Assistant): *“liga a luz da sala”*, *“deixa o ar do quarto em 23”*, *“como está a casa?”*; aba **Casa** com os dispositivos por cômodo e avisos de porta aberta, fumaça, gás, vazamento e alarme no notch.
@@ -387,6 +392,9 @@ Agora “toca Dawn FM do The Weeknd” toca **exatamente** isso.
 
 ### 6. O notch: clima, uso do PC, FPS e mais
 
+> **Onde ele fica:** Ajustes → **Notch** → **Posição do notch**: **em cima** (padrão) ou na **lateral esquerda/direita** do monitor — na lateral ele vira uma aba fina com o mascote, e o painel abre da borda. O painel aberto se ajusta ao tamanho do monitor (maior em telas grandes).
+
+
 Ajustes → **Notch**:
 
 <img src="docs/images/settings-appearance.png" width="720" alt="Ajustes de aparência: modo, cor de destaque e plano de fundo">
@@ -401,7 +409,7 @@ Ajustes → **Notch**:
 | **Quando o notch aparece** | *Sempre visível* ou *Escondido* (aparece ao passar o mouse na borda de cima ou ao falar com o Jarvis). |
 | **Em qual monitor** | Principal, um específico, ou *os dois* (vai para o monitor onde está o mouse). |
 | **Clima** | Digite sua cidade e **Salvar** — ele mostra o que vai aparecer. |
-| **Uso do PC** | Círculos de CPU, RAM, placa de vídeo e disco. |
+| **Uso do PC** | Medidores de CPU, RAM, placa de vídeo e disco (`CPU 31` com uma barrinha; âmbar a partir de 75 %, vermelho a partir de 90 %). |
 | **Medidor de FPS** | FPS do jogo em primeiro plano. Precisa do Jarvis como **administrador**. Jogos DirectX (a maioria); Vulkan/OpenGL podem não aparecer. |
 | **Jogo em tela cheia → outro monitor** | Jogos em *tela cheia exclusiva* cobrem qualquer janela. Com dois monitores, o notch (com o FPS) vai para o outro durante o jogo. Dica: com **“Janela sem bordas”** no jogo, o notch fica por cima no mesmo monitor. |
 | **Internet** | Ping ao lado do relógio; vermelho quando cai. |
@@ -409,7 +417,7 @@ Ajustes → **Notch**:
 | **Não perturbe automático** | Ligado por padrão. Em **tela cheia** (jogo, vídeo) ou com o **OBS gravando/ao vivo**, os avisos do WhatsApp e os lembretes ficam guardados; quando acaba, ele conta tudo de uma vez (*“Enquanto você jogava: a Bia mandou 3 mensagens. Quer que eu leia?”*). |
 | **Bom dia** | No primeiro início do dia, o Jarvis fala o clima, seus compromissos e tarefas. |
 
-**Temperatura de CPU/GPU:** o Windows não tem um jeito próprio de ler esses sensores. Abra o [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (deixe rodando) e a temperatura aparece ao passar o mouse nos círculos.
+**Temperatura de CPU/GPU:** o Windows não tem um jeito próprio de ler esses sensores. Abra o [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (deixe rodando) e a temperatura aparece ao passar o mouse nos medidores.
 
 ### 7. WhatsApp
 
@@ -529,7 +537,7 @@ Para quem já usa o [Home Assistant](https://www.home-assistant.io/). O Jarvis c
 1. No Home Assistant, clique no **seu perfil** (canto inferior esquerdo) → aba **Segurança** → **Tokens de acesso de longa duração** → **Criar token**. Dê um nome (ex.: *Jarvis*) e **copie o token** — ele só aparece uma vez.
 2. No Jarvis: Ajustes → **IA & Voz** → **Pastas e integrações** → card **Home Assistant**. Cole o **endereço** que você usa para abrir o Home Assistant (ex.: `http://homeassistant.local:8123`, `http://192.168.0.10:8123` ou o endereço da Nabu Casa) e o **token**, e clique **Conectar**.
 
-O token fica no **Cofre de Credenciais do Windows**. Aparece a aba **Casa** na barra lateral.
+O token fica no **Cofre de Credenciais do Windows**. (Também dá para conectar direto na aba **Casa** da barra lateral: sem conexão, ela mostra o mesmo card.)
 
 **Por voz:**
 
@@ -570,7 +578,7 @@ Funciona com **conta pessoal** (Outlook.com, Hotmail, Live) e com **conta de tra
 
 Não precisa criar segredo nem certificado: o Jarvis usa login com PKCE, feito para apps de computador.
 
-**2. Conectar no Jarvis:** Ajustes → **IA & Voz** → **Pastas e integrações** → card **Microsoft 365**. Cole o **ID do aplicativo** e clique **Conectar conta Microsoft**. O navegador abre o login da Microsoft; entre e aceite as permissões. O card mostra se é **conta pessoal** ou **de trabalho ou escola**.
+**2. Conectar no Jarvis:** na aba **Microsoft 365** da barra lateral (ou em Ajustes → **IA & Voz** → **Pastas e integrações** → card **Microsoft 365**). Cole o **ID do aplicativo** e clique **Conectar conta Microsoft**. O navegador abre o login da Microsoft; entre e aceite as permissões. O card mostra se é **conta pessoal** ou **de trabalho ou escola**.
 
 > **Conta da empresa:** algumas empresas exigem que o TI aprove apps novos. Se aparecer *“Precisa da aprovação do administrador”*, peça ao TI para dar consentimento ao app (ou use a conta pessoal).
 
@@ -585,6 +593,13 @@ Não precisa criar segredo nem certificado: o Jarvis usa login com PKCE, feito p
 | “O que tenho hoje no calendário da Microsoft?” / “marca reunião com a Bia sexta às 15h” | Lê e cria eventos |
 | “Minhas tarefas do To Do” / “cria uma tarefa: pagar o boleto até sexta” / “conclui a tarefa do boleto” | Microsoft To Do |
 | “Procura a planilha de custos no OneDrive” | Acha o arquivo e dá o link |
+
+**Aba Microsoft 365** (barra lateral), em quatro seções:
+
+- **E-mail**: a caixa de entrada do Outlook (não lidos marcados), busca, leitura e **Abrir no Outlook**;
+- **Calendário**: os compromissos de hoje e dos próximos 7 dias, por dia;
+- **To Do**: as tarefas abertas da lista padrão (vencidas em vermelho), adicionar com prazo e concluir com um toque;
+- **OneDrive**: os arquivos recentes e a busca, abrindo no navegador.
 
 Com **Google e Microsoft** conectados, ele consulta os dois quando você não diz qual (e diz de onde veio cada coisa); para **criar** algo, pergunta onde. O **“bom dia”** inclui o calendário e o To Do da Microsoft, e uma **reunião gravada** durante um evento do calendário ganha o título do evento e usa os nomes dos convidados para acertar a transcrição.
 
@@ -774,7 +789,7 @@ npm run tauri dev
 
 Os testes de interface usam a página de preview (`dev/notch-preview.html`), com dados de exemplo e uma ponte falsa no lugar do app — nada toca suas contas. Eles sobem o `vite` sozinhos (ou usam o que já estiver rodando na porta 1420) e usam o **Chrome instalado no PC**; para usar o Edge: `$env:PW_CHANNEL="msedge"; npm run test:ui`. Quando um teste falha, a captura de tela e o passo a passo ficam em `target/playwright-results` (abra com `npx playwright show-trace <arquivo>.zip`) e o relatório em `target/playwright-report`.
 
-Para ver o painel no navegador enquanto desenvolve: `npx vite` e abra `http://localhost:1420/dev/notch-preview.html?open=meetings` (troque `meetings` pela aba).
+Para ver o painel no navegador enquanto desenvolve: `npx vite` e abra `http://localhost:1420/dev/notch-preview.html?open=meetings` (troque `meetings` pela aba; `&edge=right` põe o notch na lateral, `&widgets` liga os widgets, `&bg=wallpaper` usa um plano de fundo de foto). Os personagens em vários ângulos: `http://localhost:1420/dev/species-preview.html` (`?only=cat,fox&size=120&outfit=halo&light`).
 
 ### Publicar uma versão (com atualização automática)
 

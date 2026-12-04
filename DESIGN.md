@@ -67,6 +67,57 @@ Os temas da época são moderados, sem cara de efeito.
 - **Partículas** (`attachSeasonCanvas`): só no dia especial, e nunca com `prefers-reduced-motion`.
 - O mascote veste a roupa da época.
 
+## Movimento e o mascote
+
+Código: `src/mochi/life.ts` (o comportamento), `src/mochi/engine.ts` (o corpo) e `src/jarvis/life.css`.
+
+- **O mascote reage ao que o Jarvis faz** (`MascotLife`, a cada quadro):
+  - **ouvindo**: inclina para a frente, olhos arregalados e o corpo pulsa com a sua voz;
+  - **pensando**: olha para cima e para o lado, com os pontinhos;
+  - **falando**: um "aperto" por sílaba e pequenos acenos com a cabeça;
+  - **aguardando Permitir**: quica com o "!";
+  - **deu certo** (uma ação feita): pulinho, olhos felizes e faíscas;
+  - **erro**: olhos retos e um "não" com a cabeça;
+  - **aviso no notch**: olha para o texto.
+- **Parado**: os olhos seguem o mouse em qualquer lugar da tela (o app manda a posição do cursor ~30×/s, ~14×/s com o painel aberto); um gesto a cada 10–25 s (olhar em volta, piscar duas vezes, espreguiçar, pulinho, piscadinha, bocejo depois de 3 min); balança discretamente com música (`danceAmp` 0.35); fica sonolento com 10 min sem uso e dorme com 30 (Zz). Qualquer atividade o acorda num susto. Em jogo/tela cheia, sem gestos nem dança. Gravando reunião, usa fone.
+- **Dois cliques**: cambalhota. Um clique: o "aperto".
+- **Os mascotes principais são persistentes** (`role`: `pill`, `bar`, `sidebar`, `hero`): o mesmo canvas e o mesmo motor entre redesenhos, para nenhuma animação ser cortada.
+- **Início**: mascote grande ao lado da saudação. **Páginas vazias**: o mascote numa pose (dormindo, feliz, em dúvida), nunca só texto cinza.
+- **Painel**: a lateral entra item por item (22 ms entre eles) e a página em seguida; trocar de página é um fade de ~160 ms; LEDs só pulsam enquanto algo acontece; o medidor de voz do notch segue o microfone de verdade.
+- **Profundidade**: cartões um tom acima do painel (`--card #15191e` no escuro) com um fio de luz no topo (`--card-shadow: inset 0 1px 0`). Continua sem brilho, vidro ou gradiente.
+- **Reduzir movimento** (Windows): o mascote fica parado (`still`: sem pulos, giros, respiração, dança ou partículas) — só a expressão muda e os olhos piscam; as transições do painel são desligadas.
+
+## O acabamento do mascote
+
+- **Corpo** (`shadeBody` em `engine.ts`): sobre a cor escolhida, luz principal de cima à esquerda, sombra suave do lado oposto, luz refletida na base, brilho largo e um reflexo pequeno e nítido, e uma borda num tom mais escuro da própria cor. Aspecto de brinquedo de vinil. Os mini mascotes continuam lisos.
+- **Olhos**: olhos escuros e abertos ganham dois reflexos de luz (um grande em cima, um pequeno embaixo). Não em olhos que brilham (robô, neon) nem no pixel-art.
+- **Acessórios e partes das espécies** (`finished`): desenhados numa camada e devolvidos com volume (luz em cima, sombra na base), uma borda fina escura e, os da frente, uma sombra suave sobre o corpo.
+
+## Widgets do notch
+
+Código: `src/jarvis/notch_widgets.ts` (estilos em `notch_motion.css`; na lateral, `layout.css`).
+
+- **Medidores, não anéis**: cada um lê `CPU 31` (rótulo pequeno em maiúsculas + número em mono) sobre uma barra de 2 px. Cinza calmo; âmbar a partir de 75 %, vermelho a partir de 90 %. O detalhe (temperatura, GB, nome da peça) fica no balão ao passar o mouse.
+- **Clima**: ícone colorido + temperatura em mono; a chance de chuva (≥ 30 %) com o ícone de gota. **Internet**: luz + ping.
+- **Grupos separados por um fio** (como as seções de um painel de instrumentos).
+- **Na lateral**: os grupos empilham dentro da aba de 52 px e o balão abre ao lado da aba, para o meio da tela.
+
+## As espécies (Gato, Raposa, Robô, Fantasma, Slime, Coruja)
+
+Código: `src/mochi/species.ts`. Folha de conferência: `dev/species-preview.html` (todas as espécies, 7 ângulos; `?only=cat&size=120&outfit=halo&pitch=0.3&light`).
+
+- **Tudo gira junto com a cabeça.** O corpo não gira; o rosto desliza sobre ele como numa esfera. Cada parte é posicionada como o motor posiciona os olhos: um ângulo em volta da cabeça mais o giro (`around`). Nariz, focinho, bigodes, boca, bico e a tela do robô saem do **ponto médio entre os olhos** (`faceMid`), nunca de um deslocamento próprio.
+- **Orelhas e tufos** (`drawEars`): assentados na borda do corpo naquele ponto (`topAt`), estreitam quando a cabeça gira (são placas viradas para a frente), a de trás vai para trás da cabeça e escurece um pouco, a de dentro só aparece de frente. Forma em duas curvas suaves (`earPath`) — nada de triângulo com cantos arredondados, que se dobra quando estreita.
+- **Bigodes**: o lado que se afasta encurta. **Rabos**: a base fica sempre dentro do corpo e vai para o lado oposto ao rosto (`tailBase`); cabem no canvas. **Asas da coruja**: giram com o corpo.
+- **Robô**: o rosto gira menos que a cabeça (`faceYaw` 0,55), para os olhos nunca saírem da tela; parafusos laterais com o mais próximo mais largo.
+- **O Mochi não muda** (`faceYaw` = giro inteiro).
+
+## Tamanho e posição do notch
+
+- **Painel aberto** cresce com o monitor (`panel_size` em `island.rs`): ~62 % × 66 % da tela, entre 860 × 520 e 1120 × 720.
+- **Posição** (Ajustes → Notch): **em cima** (padrão), **lateral esquerda** ou **lateral direita**. Na lateral, o notch fechado vira uma aba fina vertical (mascote, luz de status e hora), a barra de voz e o painel saem da borda, centralizados na vertical, e a faixa do modo escondido corre pela borda. Classes `html.edge-left` / `html.edge-right` (`layout.css`).
+- **Com foto de fundo**: uma camada uniforme sobre a foto em toda a área de conteúdo, superfícies quase sólidas por cima e cabeçalhos fixos (dias da Agenda) translúcidos com desfoque — nunca faixas sólidas alternando com foto.
+
 ## Não fazer
 
 - Vidro, blur decorativo ou glow como estilo. O blur existe só para tornar uma foto de fundo legível.

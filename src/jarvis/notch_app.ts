@@ -5,6 +5,8 @@ import "./notch_motion.css";
 import "./seasons.css";
 import "./polish.css";
 import "./identity.css";
+import "./life.css";
+import "./layout.css";
 import { lineIcon } from "./line_icons";
 import { SEASONS, SEASON_WHEN, activeSeason, nextSeason, seasonGreeting, seasonInfo, type SeasonId } from "./seasons";
 import { attachSeasonCanvas, seasonCountdown, seasonIcon, seasonStrip } from "./season_fx";
@@ -23,7 +25,9 @@ import {
 } from "../core/bridge";
 import { Sound } from "../core/sound";
 import { State, type Settings } from "../core/state";
-import { BODY_FINISHES, BotEngine, hexToRGB, type BodyFinish } from "../mochi/engine";
+import { BODY_FINISHES, BotEngine, hexToRGB, type BodyFinish, type EyeShape } from "../mochi/engine";
+import { MascotLife, voiceLevel } from "../mochi/life";
+import type { BotStateName } from "../core/layout";
 import { SPECIES, parseSpecies, speciesInfo, type Species } from "../mochi/species";
 import { createCustomMascot, forgetMascot, tickCustomMascots } from "../mochi/custom_mascot";
 import type { MascotMeta, WaReadPlan } from "../core/bridge";
@@ -37,6 +41,7 @@ import { createTrelloPanel } from "./trello_panel";
 import { clockOf, createMeetingsTab } from "./meetings_tab";
 import { createHomeTab } from "./home_tab";
 import { createMicrosoftCard } from "./microsoft_card";
+import { createMicrosoftTab } from "./microsoft_tab";
 import type { Meeting } from "../core/bridge";
 import { createNotchWidgets } from "./notch_widgets";
 import { createToolTabs } from "./tool_tabs";
@@ -56,6 +61,7 @@ type TabId =
   | "trello"
   | "meetings"
   | "casa"
+  | "microsoft"
   | "clipboard"
   | "routines"
   | "nicknames"
@@ -105,6 +111,13 @@ interface LiveMochi {
   ownSpecies?: Species;
   ownColor?: string;
   ownPixel?: boolean;
+  /**
+   * One of the user's own mascots on screen (the pill, the voice bar, the
+   * sidebar, Início): kept across redraws and moved by MascotLife.
+   */
+  role?: string;
+  /** A fixed pose (the empty pages: asleep, happy, dizzy). */
+  pose?: BotStateName;
 }
 
 /** How a preview differs from the user's mascot. */
@@ -115,6 +128,8 @@ interface MochiLook {
 }
 
 const liveMochis = new Map<HTMLCanvasElement, LiveMochi>();
+/** The role mascots, by role: the same canvas and engine across redraws. */
+const roleMochis = new Map<string, LiveMochi>();
 
 function createDressedMochi(
   bodySize: number,
@@ -123,6 +138,7 @@ function createDressedMochi(
   state: "idle" | "working" | "thinking" = "idle",
   keepOutfit = false,
   look: MochiLook = {},
+  opts: { role?: string; pose?: BotStateName; eye?: EyeShape; onDouble?: () => void } = {},
 ): HTMLElement {
   // An imported mascot replaces the drawn one (not in previews of a character
   // or of an outfit, which are about the drawn one).
@@ -137,8 +153,17 @@ function createDressedMochi(
   slot.style.justifyContent = "center";
   slot.style.overflow = "visible";
 
-  const canvas = document.createElement("canvas");
   const engineSize = Math.round(bodySize / 0.56);
+  // A role mascot keeps its engine (and whatever it is in the middle of doing).
+  const kept = opts.role ? roleMochis.get(opts.role) : undefined;
+  if (kept && kept.size === engineSize) {
+    slot.append(kept.canvas);
+    liveMochis.set(kept.canvas, kept);
+    if (opts.onDouble) slot.addEventListener("dblclick", opts.onDouble);
+    slot.addEventListener("pointerdown", () => kept.engine.squash());
+    return slot;
+  }
+  const canvas = document.createElement("canvas");
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(engineSize * dpr);
   canvas.height = Math.round(engineSize * dpr);
@@ -155,7 +180,7 @@ function createDressedMochi(
   engine.setState(state, true);
   engine.setOutfit(outfit, false);
 
-  liveMochis.set(canvas, {
+  const entry: LiveMochi = {
     canvas,
     engine,
     size: engineSize,
@@ -163,9 +188,20 @@ function createDressedMochi(
     ownSpecies: look.species,
     ownColor: look.color,
     ownPixel: look.pixel,
-  });
+    role: opts.role,
+    pose: opts.pose,
+  };
+  if (opts.pose) engine.setState(opts.pose, true);
+  if (opts.eye) {
+    engine.permanentEye = opts.eye;
+    engine.eyeOverride = opts.eye;
+    engine.eyeOverrideUntil = Number.POSITIVE_INFINITY;
+  }
+  liveMochis.set(canvas, entry);
+  if (opts.role) roleMochis.set(opts.role, entry);
   // A press on Mochi is felt: a quick squash (feedback, nothing more).
   slot.addEventListener("pointerdown", () => engine.squash());
+  if (opts.onDouble) slot.addEventListener("dblclick", opts.onDouble);
   return slot;
 }
 
@@ -221,7 +257,7 @@ function pruneDressedMochis() {
   }
 }
 
-function tickDressedMochis(dt: number, colorHex: string, outfit: Outfit, state: "idle" | "working" | "thinking") {
+function tickDressedMochis(dt: number, colorHex: string, outfit: Outfit, state: "idle" | "working" | "thinking", lifeState: BotStateName = state) {
   tickCustomMascots(state);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const m of liveMochis.values()) {
@@ -232,11 +268,14 @@ function tickDressedMochis(dt: number, colorHex: string, outfit: Outfit, state: 
     m.engine.species = m.ownSpecies ?? mochiSpecies;
     m.engine.pixel = m.ownPixel ?? mochiPixel;
     m.engine.setOutfit(m.ownOutfit ?? outfit, true);
-    m.engine.setState(m.ownOutfit ? "idle" : state);
+    m.engine.setState(m.pose ?? (m.ownOutfit ? "idle" : m.role ? lifeState : state));
     m.engine.update(dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, m.size, m.size);
+    ctx.save();
+    m.engine.applyDance(ctx, m.size, m.size);
     m.engine.draw(ctx, m.size, m.size);
+    ctx.restore();
   }
 }
 
@@ -278,6 +317,7 @@ const ICONS = {
   close: "M18 6L6 18 M6 6l12 12",
   chevronUp: "M18 15l-6-6-6 6",
   calendar: "M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4",
+  microsoft: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
   casa: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   trello: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 7h3v9H7z M14 7h3v5h-3z",
   meetings: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8",
@@ -366,6 +406,9 @@ function extractProjectPath(notes?: string): string | null {
 }
 
 export async function startJarvisNotch(root: HTMLElement) {
+  // The mascot's behaviour (src/mochi/life.ts): what it does, every frame.
+  const life = new MascotLife();
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   // render() reads state declared all through this function; an answer that
   // arrives while it is still starting (codeEditorName, accounts…) must not
   // draw before everything exists. The last line of the start draws it all.
@@ -451,12 +494,22 @@ export async function startJarvisNotch(root: HTMLElement) {
     rerender: () => render(),
     saveSettings: (s) => saveSettings(s),
     toast: (t) => showToast(t),
+    changed: () => microsoftTab.reset(),
   });
+  const microsoftTab = createMicrosoftTab({
+    rerender: () => render(),
+    toast: (t) => showToast(t),
+    card: () => microsoftCard.card(),
+    status: () => microsoftCard.status(),
+  });
+  // Whether it is connected, for the tab's first look.
+  void microsoftCard.refresh();
   const meetingsTab = createMeetingsTab({
     rerender: () => render(),
     saveSettings: (s) => saveSettings(s),
     toast: (t) => showToast(t),
     recording: () => meetingRec,
+    empty: (text) => emptyMascot(text, "sleeping"),
   });
   async function refreshTodayEvents() {
     try {
@@ -605,6 +658,8 @@ export async function startJarvisNotch(root: HTMLElement) {
   }
 
   function currentOutfit(): Outfit {
+    // Recording a meeting: the headphones on, whatever the day.
+    if (meetingRec) return "headphones";
     const season = currentSeason();
     if (season) return seasonInfo(season).outfit;
     return (data.mochiOutfit as Outfit) || "santaHat";
@@ -616,6 +671,43 @@ export async function startJarvisNotch(root: HTMLElement) {
       if (running) return running;
     }
     return undefined;
+  }
+
+  /** An empty page with the mascot in a pose (asleep, glad, wondering). */
+  function emptyMascot(text: string, pose: BotStateName, eye?: EyeShape): HTMLElement {
+    const m = createDressedMochi(30, data.mochiColor || "#f4f4f5", currentOutfit(), "idle", false, {}, { pose, eye });
+    return h("div", { class: "empty-mascot" }, h("span", { class: "empty-mascot-art" }, m), h("span", { class: "empty-mascot-text", text }));
+  }
+
+  /** What the Jarvis is doing, for the mascot's behaviour (MascotLife). */
+  function lifeSignals() {
+    const listening = Voice.state === "recording" || Voice.state === "listening";
+    const fresh = performance.now() - Voice.levelAt < 400;
+    return {
+      listening,
+      voice: listening && fresh ? voiceLevel(Voice.level, Voice.levelThreshold) : 0,
+      thinking: sending || liveStatus.phase === "thinking" || Voice.state === "transcribing",
+      working: liveStatus.phase === "executing" || Boolean(hasRunningAction()),
+      speaking: Voice.speakingNow,
+      approval: chatLog.some((m) => m.pendingActions?.some((a) => a.status === "pending")),
+      music: Boolean(nowPlaying.playing || mediaNow?.playing),
+      quiet: Boolean(game),
+      reducedMotion: Boolean(reducedMotion?.matches),
+    };
+  }
+
+  /** The notch's voice meter (while listening): bars that follow the microphone. */
+  let meterSmooth = 0;
+  function updateVoiceMeter() {
+    const meter = root.querySelector<HTMLElement>(".voice-meter");
+    if (!meter) {
+      meterSmooth = 0;
+      return;
+    }
+    const fresh = performance.now() - Voice.levelAt < 400;
+    const v = fresh ? voiceLevel(Voice.level, Voice.levelThreshold) : 0;
+    meterSmooth = Math.max(v, meterSmooth * 0.82);
+    meter.style.setProperty("--lv", meterSmooth.toFixed(3));
   }
 
   function currentBotState(): "idle" | "working" | "thinking" {
@@ -896,6 +988,9 @@ export async function startJarvisNotch(root: HTMLElement) {
     void loadBackgroundImage();
     const cl = html.classList;
     const shape = State.settings.jarvisNotchShape || "notch";
+    const edge = State.settings.jarvisNotchEdge || "top";
+    cl.toggle("edge-left", edge === "left");
+    cl.toggle("edge-right", edge === "right");
     cl.toggle("shape-island", shape === "island");
     cl.toggle("shape-tab", shape === "tab");
     applySeason();
@@ -1172,6 +1267,8 @@ export async function startJarvisNotch(root: HTMLElement) {
         pendingActions: pendingItems.length ? pendingItems : undefined,
       });
       Sound.play("finish");
+      // Something was done (not just talk): the mascot is glad about it.
+      if (reply.actions.length && !pendingItems.length) life.celebrate();
       // Asked by voice and he asks back: the answer is heard right after he speaks.
       const followUp = viaVoice && !pendingItems.length && asksBack(reply.text);
       // WhatsApp messages with voice notes: read out step by step, each note
@@ -1205,6 +1302,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       // The brain did not answer: the sidebar status says so until one does.
       aiError = msg;
       chatLog.push({ role: "assistant", content: msg, meta: "Erro" });
+      life.fail();
       if (stayCompact && !expanded) toastReply = msg;
       Sound.play("error");
     } finally {
@@ -1463,7 +1561,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         ),
       );
     }
-    if (!recent.length) activity.append(h("div", { class: "empty", text: "Nenhuma conversa ainda. Diga “Jarvis” ou escreva no campo acima." }));
+    if (!recent.length) activity.append(emptyMascot("Nenhuma conversa ainda. Diga “Jarvis” ou escreva no campo acima.", "idle", "happy"));
 
     const projects = data.memories.filter((m) => m.category === "project").slice(0, 4);
     const projList = h("div", { class: "list" });
@@ -1481,14 +1579,28 @@ export async function startJarvisNotch(root: HTMLElement) {
         ),
       );
     }
-    if (!projects.length) projList.append(h("div", { class: "empty", text: "Nenhum projeto indexado." }));
+    if (!projects.length) projList.append(emptyMascot("Nenhum projeto indexado.", "question"));
 
+    // Início's own mascot, big, beside the greeting: the same behaviour as the
+    // one in the notch (listens, thinks, talks, follows the mouse, dozes off).
+    const hero = createDressedMochi(54, data.mochiColor || "#f4f4f5", currentOutfit(), currentBotState(), false, {}, { role: "hero", onDouble: () => life.flip() });
+    hero.classList.add("home-hero");
+    hero.title = "Dois cliques: cambalhota";
     main.append(
       h(
         "header",
-        { class: "page-head" },
-        h("div", { class: "page-title", text: data.userName.trim() ? `${greet}, ${data.userName.trim()}` : greet }),
-        h("div", { class: "page-sub", text: dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1) }),
+        { class: "page-head home-head" },
+        h(
+          "div",
+          { class: "home-head-row" },
+          hero,
+          h(
+            "div",
+            { class: "home-head-text" },
+            h("div", { class: "page-title", text: data.userName.trim() ? `${greet}, ${data.userName.trim()}` : greet }),
+            h("div", { class: "page-sub", text: dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1) }),
+          ),
+        ),
         (() => {
           const season = currentSeason();
           if (!season) return "";
@@ -2062,7 +2174,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     }
     main.append(
       h("div", { class: "row" }, input, h("button", { class: "btn", text: "Adicionar", onclick: () => void add() })),
-      data.tasks.length ? list : h("div", { class: "empty-state", text: "Nenhuma tarefa pendente." }),
+      data.tasks.length ? list : emptyMascot("Nenhuma tarefa pendente. Tudo em dia!", "idle", "happy"),
     );
   }
 
@@ -2634,6 +2746,24 @@ export async function startJarvisNotch(root: HTMLElement) {
         h("div", { style: "font-weight:600;font-size:12.5px;margin-bottom:4px", text: title }),
         h("div", { style: "font-size:11.5px;color:var(--text-3);line-height:1.4", text: desc }),
       );
+    const edge = State.settings.jarvisNotchEdge || "top";
+    const edgeOption = (id: "top" | "left" | "right", title: string, desc: string) =>
+      h(
+        "button",
+        {
+          class: `brain-card ${edge === id ? "selected" : ""}`,
+          style: "text-align:left",
+          "data-edge": id,
+          onclick: async () => {
+            await saveSettings({ ...State.settings, jarvisNotchEdge: id });
+            applyTheme();
+            render();
+          },
+        },
+        h("div", { class: `edge-swatch ${id}` }),
+        h("div", { style: "font-weight:600;font-size:12.5px;margin-bottom:4px", text: title }),
+        h("div", { style: "font-size:11.5px;color:var(--text-3);line-height:1.4", text: desc }),
+      );
     main.append(
       sectionHead("Aparência"),
       renderAppearance(),
@@ -2646,6 +2776,14 @@ export async function startJarvisNotch(root: HTMLElement) {
         shapeOption("notch", "Notch", "Preso à borda de cima, cantos de baixo arredondados."),
         shapeOption("island", "Ilha", "Uma cápsula flutuando logo abaixo da borda, como a Ilha Dinâmica."),
         shapeOption("tab", "Aba", "Preso à borda, com cantos quase retos."),
+      ),
+      sectionHead("Posição do notch"),
+      h(
+        "div",
+        { style: "display:grid;grid-template-columns:repeat(3,1fr);gap:10px" },
+        edgeOption("top", "Em cima", "No meio da borda de cima da tela."),
+        edgeOption("left", "Lateral esquerda", "Uma aba fina no meio da borda esquerda; o painel abre para a direita."),
+        edgeOption("right", "Lateral direita", "Uma aba fina no meio da borda direita; o painel abre para a esquerda."),
       ),
       sectionHead("Quando o notch aparece"),
       h(
@@ -4790,6 +4928,8 @@ export async function startJarvisNotch(root: HTMLElement) {
     // A redraw of the same page keeps its scroll (it used to jump to the top).
     const view = expanded ? `${activeTab}/${activeTab === "settings" ? settingsSubTab : ""}` : "";
     const keepScroll = view && view === lastView ? (root.querySelector<HTMLElement>(".main")?.scrollTop ?? 0) : 0;
+    // Another page (not the panel opening, which has its own entrance): a short fade.
+    const pageChanged = Boolean(view) && view !== lastView && Boolean(lastView) && !animateOpen;
     lastView = view;
     if (keepScroll) {
       queueMicrotask(() => {
@@ -4897,7 +5037,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       }
 
       if (busy) {
-        const botSlot = createDressedMochi(24, mColor, outfit, bState);
+        const botSlot = createDressedMochi(24, mColor, outfit, bState, false, {}, { role: "bar", onDouble: () => life.flip() });
         const activeAgentName = getAgentsList().find((a) => a.id === selectedAgent)?.label ?? selectedAgent;
         const barText = isListening
           ? "Ouvindo…"
@@ -4949,7 +5089,7 @@ export async function startJarvisNotch(root: HTMLElement) {
             "div",
             { class: "notch-pill-right" },
             isListening
-              ? h("span", { class: "wave" }, h("i"), h("i"), h("i"), h("i"), h("i"))
+              ? h("span", { class: "wave voice-meter", title: "Seu microfone" }, h("i"), h("i"), h("i"), h("i"), h("i"))
               : isExecuting
                 ? h("span", { class: "exec-spinner", title: "Executando" })
                 : isThinking
@@ -5000,7 +5140,7 @@ export async function startJarvisNotch(root: HTMLElement) {
 
       const now = new Date();
       const clock = `${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`;
-      const botSlot = createDressedMochi(20, mColor, outfit, bState);
+      const botSlot = createDressedMochi(20, mColor, outfit, bState, false, {}, { role: "pill", onDouble: () => life.flip() });
       // Only while music is actually playing: paused or stopped shows nothing.
       const other = mediaNow && mediaNow.playing && mediaNow.title && mediaNow.app !== "Spotify" ? mediaNow : null;
       const trackLabel = nowPlaying.playing && nowPlaying.title
@@ -5076,10 +5216,10 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "agenda", label: "Agenda", icon: ICONS.calendar, badge: todayEvents.length ? String(todayEvents.length) : undefined },
       { id: "trello", label: "Trello", icon: ICONS.trello },
       { id: "meetings", label: "Reuniões", icon: ICONS.meetings, badge: meetingRec ? "●" : undefined },
-      // Only for who connected a Home Assistant.
-      ...(homeTab.connected() ? [{ id: "casa" as TabId, label: "Casa", icon: ICONS.casa }] : []),
+      { id: "casa", label: "Casa", icon: ICONS.casa },
       { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
       { id: "mail", label: "E-mail", icon: ICONS.mail },
+      { id: "microsoft", label: "Microsoft 365", icon: ICONS.microsoft },
       { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
       {
         id: "tasks",
@@ -5096,12 +5236,14 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "settings", label: "Ajustes", icon: ICONS.settings, badge: updateInfo?.version ? "Novo" : undefined },
     ];
 
-    const makeNavButton = (item: { id: TabId; label: string; icon: string; badge?: string; activeCheck?: boolean }) =>
+    const makeNavButton = (item: { id: TabId; label: string; icon: string; badge?: string; activeCheck?: boolean }, i = 0) =>
       h(
         "button",
         {
           class: `nav-item ${(item.activeCheck ?? activeTab === item.id) ? "active" : ""}`,
           "data-tab": item.id,
+          // The panel's entrance: one item after the other (life.css).
+          style: `--i:${i}`,
           onclick: () => openTab(item.id),
         },
         h("span", { class: "nav-left" }, svgIcon(item.icon, 14), h("span", { text: item.label })),
@@ -5120,7 +5262,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       ...footerNav.map(makeNavButton),
     );
 
-    const sidebarBot = createDressedMochi(30, mColor, outfit, bState);
+    const sidebarBot = createDressedMochi(30, mColor, outfit, bState, false, {}, { role: "sidebar", onDouble: () => life.flip() });
 
     const health = aiHealth();
     // Activity wins over health; otherwise the AI's real state.
@@ -5171,7 +5313,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       navFooter,
     );
 
-    const main = h("main", { class: "main" });
+    const main = h("main", { class: `main ${pageChanged ? "page-in" : ""}` });
     if (activeTab !== "music") musicPanel.hide();
     if (activeTab !== "agenda") agendaPanel.hide();
     if (activeTab !== "trello") trelloPanel.hide();
@@ -5190,6 +5332,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           break;
         case "meetings": meetingsTab.render(main); break;
         case "casa": homeTab.render(main); break;
+        case "microsoft": microsoftTab.render(main); break;
         case "trello":
           main.classList.add("main-flush");
           main.append(trelloPanel.el);
@@ -5218,7 +5361,30 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   // ── Lifecycle, 60fps Mochi Loop, Voice & Events ────────────────────────────
 
+  // The mascot follows the mouse with its eyes, anywhere on the screen: the
+  // pointer over the window, and the app's cursor feed ("cursor", window
+  // coordinates, also outside it). Any click or key counts as activity.
+  const lookFrom = (x: number, y: number) => {
+    let best: { dx: number; dy: number; d: number } | null = null;
+    for (const m of liveMochis.values()) {
+      if (!m.role || !m.canvas.isConnected) continue;
+      const r = m.canvas.getBoundingClientRect();
+      if (!r.width) continue;
+      const dx = x - (r.left + r.width / 2);
+      const dy = y - (r.top + r.height / 2);
+      const d = Math.hypot(dx, dy);
+      if (!best || d < best.d) best = { dx, dy, d };
+    }
+    life.pointerAt(best ? best.dx : null, best?.dy ?? 0);
+  };
+  window.addEventListener("pointermove", (e) => lookFrom(e.clientX, e.clientY));
+  void onEvent<{ x: number; y: number }>("cursor", (c) => {
+    // Far off-screen marks "no pointer" (Linux sends it when the pointer leaves).
+    if (c.x > -5000) lookFrom(c.x, c.y);
+  });
+  window.addEventListener("pointerdown", () => life.activity());
   window.addEventListener("keydown", (e) => {
+    life.activity();
     if (e.key === "Escape" && expanded) {
       setExpanded(false);
     }
@@ -5350,6 +5516,7 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   // Reminders: Google Agenda notifications and Organizar → Lembretes.
   await onEvent<{ title: string; body: string; alarm?: boolean }>("jarvis-alert", (a) => {
+    life.notice();
     if (a.alarm) {
       // An alarm clock: rings until the notch is opened or a command starts (30 s at most).
       showToast(`⏰ ${a.title} — ${a.body} · abra o notch para parar`, 30000);
@@ -5542,7 +5709,12 @@ export async function startJarvisNotch(root: HTMLElement) {
     mochiSpecies = parseSpecies(data.mochiSpecies);
     mochiPixel = Boolean(data.mochiPixel);
     mochiCustom = (data.mochiCustom && customMascots.find((m) => m.id === data.mochiCustom)) || null;
-    tickDressedMochis(dt, data.mochiColor || "#f4f4f5", currentOutfit(), currentBotState());
+    const lifeState = life.tick(
+      [...liveMochis.values()].filter((m) => m.role && m.canvas.isConnected).map((m) => m.engine),
+      lifeSignals(),
+    );
+    tickDressedMochis(dt, data.mochiColor || "#f4f4f5", currentOutfit(), currentBotState(), lifeState);
+    updateVoiceMeter();
     requestAnimationFrame(animLoop);
   }
   requestAnimationFrame(animLoop);

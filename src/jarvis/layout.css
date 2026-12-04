@@ -1,0 +1,347 @@
+/* The notch's place and size, and the panel over a photo background.
+   Loaded after life.css.
+
+   - The open panel fills the window, and the window grows with the monitor
+     (island.rs → panel_size: up to 1120 × 720, never below 860 × 520).
+   - html.edge-left / html.edge-right: the notch on the side of the monitor
+     (Ajustes → Notch → Posição). The pill turns into a slim vertical tab,
+     the voice bar and the panel hang from that edge, vertically centred.
+   - html[data-bg="photo"]: one even sheet over the picture, so cards, lists
+     and the Agenda's day headers read the same everywhere. */
+
+/* ── Size: the panel fills the window (minus the room for its shadow) ─────── */
+
+.notch-panel {
+  width: calc(100vw - 40px);
+  height: calc(100vh - 28px);
+}
+
+/* ── On the side of the monitor ───────────────────────────────────────────── */
+
+html.edge-left #root,
+html.edge-right #root {
+  align-items: center;
+}
+html.edge-left #root {
+  justify-content: flex-start;
+}
+html.edge-right #root {
+  justify-content: flex-end;
+}
+html.edge-left .notch-panel,
+html.edge-right .notch-panel {
+  width: calc(100vw - 28px);
+  height: calc(100vh - 40px);
+  border: 1px solid var(--border-hi);
+}
+html.edge-left :is(.notch-pill, .notch-voice-bar, .notch-panel) {
+  border-left: none;
+  border-radius: 0 14px 14px 0;
+}
+html.edge-right :is(.notch-pill, .notch-voice-bar, .notch-panel) {
+  border-right: none;
+  border-radius: 14px 0 0 14px;
+}
+html.edge-left :is(.notch-pill, .notch-voice-bar) {
+  border-top: 1px solid rgb(var(--ink) / 0.1);
+}
+html.edge-right :is(.notch-pill, .notch-voice-bar) {
+  border-top: 1px solid rgb(var(--ink) / 0.1);
+}
+
+/* The pill as a slim tab: mascot, status light and the time, stacked. */
+html.edge-left .notch-pill,
+html.edge-right .notch-pill {
+  flex-direction: column;
+  justify-content: center;
+  width: 52px;
+  min-width: 0;
+  height: auto;
+  padding: 10px 0 9px;
+  gap: 6px;
+}
+html.edge-left .notch-pill:hover {
+  transform: translateX(1px);
+}
+html.edge-right .notch-pill:hover {
+  transform: translateX(-1px);
+}
+html.edge-left .notch-pill-left,
+html.edge-right .notch-pill-left,
+html.edge-left .notch-pill-right,
+html.edge-right .notch-pill-right {
+  flex-direction: column;
+  gap: 6px;
+}
+/* What is playing does not fit a 52 px tab: the Início and the panel show it. */
+html.edge-left .notch-pill .notch-pill-title,
+html.edge-right .notch-pill .notch-pill-title {
+  display: none;
+}
+html.edge-left .notch-pill .notch-clock,
+html.edge-right .notch-pill .notch-clock {
+  font-size: 10.5px;
+}
+html.edge-left .notch-pill .rec-badge,
+html.edge-right .notch-pill .rec-badge {
+  padding: 0 5px;
+  font-size: 9.5px;
+}
+
+/* The widgets in the tab: one group under the other, centred, each one
+   narrow enough for the 52 px tab (weather, internet, the four meters). */
+html.edge-left .notch-pill .notch-widgets,
+html.edge-right .notch-pill .notch-widgets {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+}
+html.edge-left .notch-widgets > :not(.nw-first),
+html.edge-right .notch-widgets > :not(.nw-first) {
+  padding: 8px 0 0;
+}
+html.edge-left .notch-widgets > :not(.nw-first)::before,
+html.edge-right .notch-widgets > :not(.nw-first)::before {
+  top: 0;
+  left: 50%;
+  width: 18px;
+  height: 1px;
+  transform: translateX(-50%);
+}
+html.edge-left .nw-weather,
+html.edge-right .nw-weather {
+  flex-direction: column;
+  gap: 2px;
+}
+html.edge-left .nw-net,
+html.edge-right .nw-net {
+  flex-direction: column;
+  gap: 3px;
+  font-size: 9.5px;
+}
+html.edge-left .nw-meters,
+html.edge-right .nw-meters {
+  flex-direction: column;
+  gap: 6px;
+}
+html.edge-left .nw-meter,
+html.edge-right .nw-meter {
+  width: 36px;
+  min-width: 0;
+}
+html.edge-left .nw-fps,
+html.edge-right .nw-fps {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 3px 5px;
+}
+/* The time a little apart from the meters. */
+html.edge-left .notch-pill .notch-clock,
+html.edge-right .notch-pill .notch-clock {
+  margin-top: 2px;
+}
+
+/* The wake strip runs down the edge. */
+html.edge-left .wake-strip,
+html.edge-right .wake-strip {
+  top: 50%;
+  width: 10px;
+  height: 240px;
+  transform: translateY(-50%);
+}
+html.edge-left .wake-strip {
+  left: 0;
+}
+html.edge-right .wake-strip {
+  left: auto;
+  right: 0;
+}
+html.edge-left .wake-strip::after,
+html.edge-right .wake-strip::after {
+  top: 50%;
+  width: 7px;
+  height: 96px;
+  transform: translateY(-50%);
+}
+html.edge-left .wake-strip::after {
+  left: 0;
+  border-radius: 0 7px 7px 0;
+}
+html.edge-right .wake-strip::after {
+  left: auto;
+  right: 0;
+  border-radius: 7px 0 0 7px;
+}
+html.edge-left .wake-strip:hover::after,
+html.edge-right .wake-strip:hover::after {
+  width: 10px;
+  height: 120px;
+}
+
+/* Motion from the side instead of from the top. */
+html.edge-left .notch-panel.opening {
+  animation-name: edgeOpenLeft;
+}
+html.edge-right .notch-panel.opening {
+  animation-name: edgeOpenRight;
+}
+html.edge-left .notch-panel.closing {
+  animation-name: edgeCloseLeft;
+}
+html.edge-right .notch-panel.closing {
+  animation-name: edgeCloseRight;
+}
+html.edge-left :is(.notch-pill, .notch-voice-bar).appear {
+  animation-name: edgeInLeft;
+}
+html.edge-right :is(.notch-pill, .notch-voice-bar).appear {
+  animation-name: edgeInRight;
+}
+html.edge-left :is(.notch-pill, .notch-voice-bar).leaving {
+  animation-name: edgeOutLeft;
+}
+html.edge-right :is(.notch-pill, .notch-voice-bar).leaving {
+  animation-name: edgeOutRight;
+}
+@keyframes edgeOpenLeft {
+  from {
+    clip-path: inset(40% 92% 40% 0 round 0 18px 18px 0);
+    opacity: 0.7;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 0 14px 14px 0);
+    opacity: 1;
+  }
+}
+@keyframes edgeOpenRight {
+  from {
+    clip-path: inset(40% 0 40% 92% round 18px 0 0 18px);
+    opacity: 0.7;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 14px 0 0 14px);
+    opacity: 1;
+  }
+}
+@keyframes edgeCloseLeft {
+  to {
+    clip-path: inset(40% 92% 40% 0 round 0 18px 18px 0);
+    opacity: 0;
+  }
+}
+@keyframes edgeCloseRight {
+  to {
+    clip-path: inset(40% 0 40% 92% round 18px 0 0 18px);
+    opacity: 0;
+  }
+}
+@keyframes edgeInLeft {
+  from {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+@keyframes edgeInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+@keyframes edgeOutLeft {
+  to {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+@keyframes edgeOutRight {
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+/* Ajustes → Notch → Posição: the little drawings. */
+.edge-swatch {
+  position: relative;
+  height: 46px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--well);
+}
+.edge-swatch::after {
+  content: "";
+  position: absolute;
+  background: var(--text-3);
+}
+.edge-swatch.top::after {
+  top: 0;
+  left: 50%;
+  width: 34%;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 0 0 5px 5px;
+}
+.edge-swatch.left::after,
+.edge-swatch.right::after {
+  top: 50%;
+  width: 7px;
+  height: 52%;
+  transform: translateY(-50%);
+}
+.edge-swatch.left::after {
+  left: 0;
+  border-radius: 0 5px 5px 0;
+}
+.edge-swatch.right::after {
+  right: 0;
+  border-radius: 5px 0 0 5px;
+}
+.brain-card.selected .edge-swatch::after {
+  background: var(--accent);
+}
+
+/* ── Over a photo: one even sheet, solid surfaces on it ───────────────────── */
+
+/* The picture shows around and softly through; what is read sits on an even
+   tint instead of patches of photo between rows. */
+html[data-bg="photo"] .main {
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+}
+html[data-bg="photo"] .sidebar {
+  background: color-mix(in srgb, var(--sidebar) 78%, transparent);
+}
+html[data-bg="photo"] :is(.card, .tt-card, .list, .ms-list, .np-card, .meet-row, .meet-task, .ha-tile, .empty-mascot) {
+  background: color-mix(in srgb, var(--card) 93%, transparent);
+}
+html[data-bg="photo"] .ha-tile.on {
+  background: color-mix(in srgb, var(--accent) 16%, var(--card) 84%);
+}
+/* Sticky headers (Agenda days, its top bar): the same tint as the sheet, and
+   what scrolls under them is blurred instead of showing through. */
+html[data-bg="photo"] :is(.ag-day, .ag-top) {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+/* Agenda rows sit on the sheet: a hairline apart, nothing in between. */
+html[data-bg="photo"] .ag-list {
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  border-radius: 10px;
+}
+html[data-bg="photo"] .ag-free {
+  color: var(--text-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.edge-left .notch-panel.opening,
+  html.edge-right .notch-panel.opening,
+  html.edge-left .notch-panel.closing,
+  html.edge-right .notch-panel.closing,
+  html.edge-left :is(.notch-pill, .notch-voice-bar),
+  html.edge-right :is(.notch-pill, .notch-voice-bar) {
+    animation-duration: 0.01s;
+  }
+}

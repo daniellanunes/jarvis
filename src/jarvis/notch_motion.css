@@ -499,46 +499,91 @@
   font-weight: 600;
   color: #7dd3fc;
 }
-.nw-rings {
+/* Usage meters: "CPU 31" over a thin bar, like the readouts of an instrument.
+   Calm in the notch's own grey; amber and red only when it runs high. */
+.nw-meters {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 9px;
 }
-.nw-ring {
-  position: relative;
-  width: 22px;
-  height: 22px;
+.nw-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 34px;
   cursor: default;
 }
-.nw-ring svg {
-  display: block;
-}
-.nw-track {
-  stroke: rgb(var(--ink) / 0.09);
-}
-.nw-arc {
-  stroke: #e4e4e7;
-  transition: stroke-dashoffset 0.6s ease, stroke 0.3s;
-}
-.nw-ring[data-k="cpu"] .nw-arc { stroke: #60a5fa; }
-.nw-ring[data-k="ram"] .nw-arc { stroke: #a78bfa; }
-.nw-ring[data-k="gpu"] .nw-arc { stroke: #34d399; }
-.nw-ring[data-k="disk"] .nw-arc { stroke: #a1a1aa; }
-.nw-ring[data-level="warm"] .nw-arc { stroke: #fbbf24; }
-.nw-ring[data-level="hot"] .nw-arc { stroke: #f87171; }
-.nw-ring-num {
-  position: absolute;
-  inset: 0;
+.nw-meter-head {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 7.5px;
-  font-weight: 700;
-  color: #d4d4d8;
-  letter-spacing: -0.02em;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
 }
-.nw-ring:hover .nw-track {
-  stroke: rgb(var(--ink) / 0.18);
+.nw-meter-k {
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: #8b929b;
+}
+.nw-meter-v {
+  font-family: var(--font-mono, "Cascadia Mono", Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e7e9ec;
+}
+.nw-meter-bar {
+  position: relative;
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: rgb(233 237 241 / 0.12);
+  overflow: hidden;
+}
+.nw-meter-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 1px;
+  background: #c9ced5;
+  transition: width 0.6s ease, background-color 0.3s;
+}
+.nw-meter[data-level="warm"] .nw-meter-bar i { background: #fbbf24; }
+.nw-meter[data-level="warm"] .nw-meter-v { color: #fcd34d; }
+.nw-meter[data-level="hot"] .nw-meter-bar i { background: #f87171; }
+.nw-meter[data-level="hot"] .nw-meter-v { color: #fca5a5; }
+.nw-meter:hover .nw-meter-bar {
+  background: rgb(233 237 241 / 0.2);
+}
+/* Groups apart by a hairline, like the sections of a panel. */
+.notch-widgets > :not(.nw-first) {
+  position: relative;
+  padding-left: 10px;
+}
+.notch-widgets > :not(.nw-first)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 16px;
+  width: 1px;
+  transform: translateY(-50%);
+  background: rgb(233 237 241 / 0.12);
+}
+.nw-weather b {
+  font-family: var(--font-mono, "Cascadia Mono", Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.nw-rain {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nw-meter-bar i {
+    transition: none;
+  }
 }
 .notch-tip {
   position: fixed;
@@ -679,7 +724,7 @@
 .notch-pill.game .notch-pill-left,
 .notch-pill.game .notch-clock,
 .notch-pill.game .nw-weather,
-.notch-pill.game .nw-rings,
+.notch-pill.game .nw-meters,
 .notch-pill.game .nw-net {
   display: none !important;
 }

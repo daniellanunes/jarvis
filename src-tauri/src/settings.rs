@@ -134,6 +134,8 @@ pub struct Settings {
     pub jarvis_tts_rate: i32,
     /// The notch's shape: "notch" (default) | "island" | "tab".
     pub jarvis_notch_shape: String,
+    /// Where the notch sits: "top" (default), "left" or "right" (the side of the monitor).
+    pub jarvis_notch_edge: String,
     /// The sound when the Jarvis starts listening: "loud" | "soft" | "classic" | "off".
     pub jarvis_listen_chime: String,
     /// Keep quiet (hold messages and reminders) in full screen or while OBS records.
@@ -275,6 +277,7 @@ impl Default for Settings {
             jarvis_tts_voice: "pt-BR-AntonioNeural".into(),
             jarvis_tts_rate: 8,
             jarvis_notch_shape: "notch".into(),
+            jarvis_notch_edge: "top".into(),
             jarvis_listen_chime: "loud".into(),
             jarvis_auto_dnd: true,
             jarvis_season: "auto".into(),
@@ -613,6 +616,7 @@ mod tests {
   "jarvisTtsVoice": "pt-BR-FranciscaNeural",
   "jarvisTtsRate": -5,
   "jarvisNotchShape": "island",
+  "jarvisNotchEdge": "right",
   "jarvisListenChime": "soft",
   "jarvisAutoDnd": false,
   "jarvisSeason": "natal",
@@ -1074,6 +1078,7 @@ mod tests {
                 "jarvisTtsVoice",
                 "jarvisTtsRate",
                 "jarvisNotchShape",
+                "jarvisNotchEdge",
                 "jarvisListenChime",
                 "jarvisAutoDnd",
                 "jarvisSeason",

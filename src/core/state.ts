@@ -204,6 +204,8 @@ export interface Settings {
   jarvisTtsRate?: number;
   /** The notch's shape: "notch" | "island" (floating capsule) | "tab". */
   jarvisNotchShape?: string;
+  /** Where the notch sits: the top edge, or the side of the monitor. */
+  jarvisNotchEdge?: "top" | "left" | "right";
   /** The sound when the Jarvis starts listening: "loud" | "soft" | "classic" | "off". */
   jarvisListenChime?: string;
   /** Hold messages and reminders in full screen or while OBS records. */
@@ -317,6 +319,7 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisTtsVoice: "pt-BR-AntonioNeural",
   jarvisTtsRate: 8,
   jarvisNotchShape: "notch",
+  jarvisNotchEdge: "top",
   jarvisListenChime: "loud",
   jarvisAutoDnd: true,
   jarvisSeason: "auto",

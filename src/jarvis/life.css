@@ -1,0 +1,152 @@
+/* A bit more life on the "folha técnica" (DESIGN.md), keeping it quiet:
+   - depth: cards a step above the panel, with a 1px top bevel (no glow);
+   - motion like an instrument: the panel's items come in one after the
+     other, a page change fades, LEDs pulse only while something happens;
+   - the mascot gets room: big in Início, posed on empty pages;
+   - the notch's voice meter follows the real microphone (--lv, 0…1).
+   Everything here stops with "reduce motion". Loaded after identity.css. */
+
+/* ── Depth ────────────────────────────────────────────────────────────────── */
+
+:root,
+html[data-scheme="dark"] {
+  --card: #15191e;
+  --card-2: #1b2026;
+  --border: rgb(var(--ink) / 0.09);
+  --line: rgb(var(--ink) / 0.08);
+  /* A machined edge: light catches the top of the card. */
+  --card-shadow: inset 0 1px 0 rgb(var(--ink) / 0.045);
+}
+html[data-scheme="light"] {
+  --card-shadow: 0 1px 2px rgb(15 18 22 / 0.06), inset 0 -1px 0 rgb(15 18 22 / 0.03);
+}
+
+.tt-card,
+.list,
+.np-card {
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.tt-card:hover {
+  border-color: var(--border-hi);
+}
+
+/* ── The panel's entrance: sidebar items, then the page ───────────────────── */
+
+.notch-panel.opening .nav-item {
+  animation: lifeNavIn 0.3s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  animation-delay: calc(60ms + var(--i, 0) * 22ms);
+}
+.notch-panel.opening .main > * {
+  animation: lifeRise 0.32s cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+.notch-panel.opening .main > :nth-child(1) { animation-delay: 70ms; }
+.notch-panel.opening .main > :nth-child(2) { animation-delay: 110ms; }
+.notch-panel.opening .main > :nth-child(3) { animation-delay: 150ms; }
+.notch-panel.opening .main > :nth-child(n + 4) { animation-delay: 190ms; }
+
+@keyframes lifeNavIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@keyframes lifeRise {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* Another page: a short fade (120 ms), the content settles 3px. */
+.main.page-in > * {
+  animation: lifePage 0.16s ease-out both;
+}
+@keyframes lifePage {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* ── LEDs: they pulse only while something is going on ────────────────────── */
+
+.notch-voice-bar .status-dot,
+.status-dot.thinking {
+  animation: lifeLed 1.1s ease-in-out infinite;
+}
+.notch-voice-bar.executing .status-dot {
+  animation-duration: 0.7s;
+}
+@keyframes lifeLed {
+  50% {
+    filter: brightness(0.55);
+  }
+}
+
+/* ── The voice meter (notch, while listening) ─────────────────────────────── */
+
+.wave.voice-meter {
+  --lv: 0;
+  align-items: center;
+}
+.wave.voice-meter i {
+  animation: none;
+  height: calc(3px + var(--lv) * 13px * var(--k, 1));
+  opacity: calc(0.5 + var(--lv) * 0.5);
+  transition: height 70ms linear, opacity 70ms linear;
+}
+.wave.voice-meter i:nth-child(1) { --k: 0.5; }
+.wave.voice-meter i:nth-child(2) { --k: 0.85; }
+.wave.voice-meter i:nth-child(3) { --k: 1; }
+.wave.voice-meter i:nth-child(4) { --k: 0.75; }
+.wave.voice-meter i:nth-child(5) { --k: 0.45; }
+
+/* ── The mascot in Início ─────────────────────────────────────────────────── */
+
+.home-head-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.home-head-text {
+  min-width: 0;
+}
+.home-hero {
+  flex: none;
+  cursor: pointer;
+  /* The canvas (96px) is larger than the body: room for hops, the hat and
+     the particles, inside the page instead of past its edge. */
+  width: 84px !important;
+  height: 78px !important;
+  margin: 2px -4px 0 -6px;
+}
+
+/* ── Empty pages, with the mascot ─────────────────────────────────────────── */
+
+.empty-mascot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.empty-mascot-art {
+  flex: none;
+  display: inline-flex;
+  margin: -6px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-panel.opening .nav-item,
+  .notch-panel.opening .main > *,
+  .main.page-in > *,
+  .notch-voice-bar .status-dot,
+  .status-dot.thinking {
+    animation: none;
+  }
+  .wave.voice-meter i {
+    transition: none;
+  }
+}

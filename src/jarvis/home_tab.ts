@@ -110,10 +110,12 @@ export function createHomeTab(host: HomeHost) {
 
   function render(main: HTMLElement) {
     if (status === null) void refreshStatus();
-    if (status && !status.connected) {
+    if (!status || !status.connected) {
+      // Not connected yet: the connection card right here (as the Trello tab does).
       main.append(
-        h("div", { class: "page-head" }, h("div", { class: "page-title", text: "Casa" }), h("div", { class: "page-sub", text: "Home Assistant" })),
-        h("div", { class: "tt-hint", text: "Conecte o Home Assistant em Ajustes → IA & Voz → Pastas e integrações." }),
+        h("div", { class: "page-head" }, h("div", { class: "page-title", text: "Casa" }), h("div", { class: "page-sub", text: "Casa inteligente com o Home Assistant" })),
+        h("div", { class: "tt-hint", style: "margin:0 0 10px", text: "Controle luzes, ar, cortinas, TV e cenas por voz ou aqui, e receba avisos de porta aberta, fumaça, gás e alarme. Precisa de um Home Assistant na sua casa." }),
+        settingsCard(),
       );
       return;
     }

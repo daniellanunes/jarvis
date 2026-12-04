@@ -10,7 +10,7 @@ import type { BotEmoteName, BotStateName } from "../core/layout";
 import { PUMPKIN_BODY, drawOutfitBehind, drawOutfitFront, makeHead } from "./outfits";
 import type { Outfit } from "./wardrobe";
 import {
-  ROBOT_BOX, bodyAlpha, drawBehind, drawFace, drawOverBody, eyeGlow, eyeScale, floatOffset, outlinePoint, pixelate,
+  ROBOT_BOX, bodyAlpha, drawBehind, drawFace, drawOverBody, eyeGlow, eyeScale, faceYaw, floatOffset, outlinePoint, pixelate,
   type Species, type SpeciesCtx,
 } from "./species";
 
@@ -118,6 +118,12 @@ export const STATE_SOUND: Partial<Record<BotStateName, string>> = {
   sleeping: "sleep", dizzy: "dizzy",
 };
 
+/** Shared layers for the accessories' finishing pass (one canvas at a time draws). */
+const FINISH: { layer?: HTMLCanvasElement; ink?: HTMLCanvasElement } = {};
+
+/** Tweened properties that move the body (reduced motion skips them). */
+const MOTION_PROPS: ReadonlySet<PropKey> = new Set<PropKey>(["yaw", "pitch", "roll", "tilt", "sx", "sy", "oy", "ox", "es", "hands"]);
+
 const EMOTE_EYE: Record<BotEmoteName, EyeShape> = {
   love: "heart", surprised: "dot", proud: "star", wink: "wink",
   yawn: "tired", happy: "happy", annoyed: "line",
@@ -166,7 +172,50 @@ const WHITE: RGB = [1, 1, 1];
 const BLACK: RGB = [0, 0, 0];
 
 /** Paints `body` in `color` with `finish` (body space, centred). */
-export function paintBodyFinish(x: CanvasRenderingContext2D, body: Path2D, color: RGB, finish: BodyFinish, R: number, rx: number, ry: number) {
+/**
+ * A vinyl-toy finish over a flat colour: key light from the top left, a
+ * soft shadow on the far side, light bounced back at the base, a broad gloss
+ * and a small sharp glint, and an edge in a darker shade of the colour itself.
+ */
+export function shadeBody(x: CanvasRenderingContext2D, body: Path2D, color: RGB, R: number, rx: number, ry: number, outline = true) {
+  x.save();
+  x.clip(body);
+  // Light and shade: one radial ramp from the lit corner to the far side.
+  const g = x.createRadialGradient(-rx * 0.38, -ry * 0.58, R * 0.05, -rx * 0.12, -ry * 0.12, R * 1.6);
+  g.addColorStop(0, rgba(mix3(color, WHITE, 0.5), 0.75));
+  g.addColorStop(0.42, rgba(color, 0));
+  g.addColorStop(0.78, rgba(mix3(color, BLACK, 0.32), 0.35));
+  g.addColorStop(1, rgba(mix3(color, BLACK, 0.5), 0.6));
+  x.fillStyle = g;
+  x.fillRect(-rx * 1.6, -ry * 1.7, rx * 3.2, ry * 3.4);
+  // Bounce light: the bottom edge catches a little light from below.
+  const b = x.createLinearGradient(0, ry * 0.45, 0, ry * 1.05);
+  b.addColorStop(0, "rgba(255,255,255,0)");
+  b.addColorStop(1, "rgba(255,255,255,0.13)");
+  x.fillStyle = b;
+  x.fillRect(-rx * 1.6, ry * 0.45, rx * 3.2, ry * 0.8);
+  // Broad gloss.
+  const hl = x.createRadialGradient(-rx * 0.36, -ry * 0.56, 0, -rx * 0.36, -ry * 0.56, R * 0.4);
+  hl.addColorStop(0, "rgba(255,255,255,0.5)");
+  hl.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = hl;
+  x.fillRect(-rx * 1.6, -ry * 1.7, rx * 3.2, ry * 3.4);
+  // Sharp glint.
+  x.fillStyle = "rgba(255,255,255,0.78)";
+  x.beginPath();
+  x.ellipse(-rx * 0.5, -ry * 0.62, R * 0.085, R * 0.048, -0.55, 0, Math.PI * 2);
+  x.fill();
+  x.restore();
+  if (outline) {
+    x.save();
+    x.strokeStyle = rgba(mix3(color, BLACK, 0.55), 0.5);
+    x.lineWidth = Math.max(0.9, R * 0.032);
+    x.stroke(body);
+    x.restore();
+  }
+}
+
+export function paintBodyFinish(x: CanvasRenderingContext2D, body: Path2D, color: RGB, finish: BodyFinish, R: number, rx: number, ry: number, soft = false) {
   if (finish === "gradient") {
     const g = x.createLinearGradient(rx * 0.8, -ry * 0.9, -rx * 0.8, ry * 0.9);
     g.addColorStop(0, rgba(mix3(hueShift(color, 40), WHITE, 0.15)));
@@ -211,6 +260,7 @@ export function paintBodyFinish(x: CanvasRenderingContext2D, body: Path2D, color
   }
   x.fillStyle = rgba(color, 1);
   x.fill(body);
+  if (soft) shadeBody(x, body, color, R, rx, ry);
 }
 
 function roundRectPath(x: CanvasRenderingContext2D, X: number, Y: number, W: number, H: number, R: number) {
@@ -315,6 +365,19 @@ export class BotEngine {
   /** Dancing to music; `dancingLevel` follows it, 0→1 in 0.3 s, 1→0 in 0.5 s. */
   isDancing = false;
   dancingLevel = 0;
+  /** How big the dance is (1 = the full party; the Jarvis notch nods to the beat). */
+  danceAmp = 1;
+
+  // ── Set from outside every frame (MascotLife) ──
+  /** Extra stretch, −0.2…0.2: the voice it hears, the syllables it speaks. */
+  pulse = 0;
+  /** Extra head pitch: leaning in to listen (+ looks down/forward). */
+  lean = 0;
+  /**
+   * Reduced motion: no hops, rolls, squashes, breathing or particles — the
+   * face still changes and the eyes still blink.
+   */
+  still = false;
 
   // Mouth spring (fraction of R)
   slotH = 0; slotHTarget = 0; slotHVel = 0; isChewing = false;
@@ -565,6 +628,7 @@ export class BotEngine {
   }
 
   emit(type: Particle["type"], count: number) {
+    if (this.still) return;
     for (let i = 0; i < count; i++) {
       const isZ = type === "z";
       this.particles.push({
@@ -686,6 +750,14 @@ export class BotEngine {
   // ── Tweens ──────────────────────────────────────────────────────────────────
 
   anim(prop: PropKey, keys: TweenKey[], onComplete?: () => void) {
+    if (this.still && MOTION_PROPS.has(prop)) {
+      // Straight to where it ends (usually back at rest): no movement.
+      this[prop] = keys[keys.length - 1][0];
+      this.tweens.delete(prop);
+      this.locks.delete(prop);
+      onComplete?.();
+      return;
+    }
     this.tweens.set(prop, {
       prop, keys, index: 0, from: this[prop], startMs: performance.now(), onComplete,
     });
@@ -743,7 +815,7 @@ export class BotEngine {
     }
 
     this.tgYaw = ty;
-    this.tgPitch = tp;
+    this.tgPitch = tp + this.lean;
     this.tgTilt = this.cfg.tilt;
 
     if (n > this.waveStart && n < this.waveUntil) {
@@ -751,11 +823,14 @@ export class BotEngine {
       this.tgTilt = -0.06 + Math.sin(2 * Math.PI * 1.2 * wt) * 0.07;
     }
 
-    const bounce = this.cfg.bounces ? -Math.abs(Math.sin(t * 5.2)) * 0.07 : 0;
+    const bounce = this.cfg.bounces && !this.still ? -Math.abs(Math.sin(t * 5.2)) * 0.07 : 0;
     const kGen = 1 - Math.pow(0.0008, dt);
     if (!this.locks.has("oy")) this.oy += (bounce - this.oy) * kGen;
 
-    if (this.cfg.breathes) {
+    if (this.still) {
+      this.tgSy = 1;
+      this.tgSx = 1;
+    } else if (this.cfg.breathes) {
       const amp = this.isMini ? 0.07 : 0.035;
       this.tgSy = 1 + Math.sin(t * 1.8) * amp;
       this.tgSx = 1 - Math.sin(t * 1.8) * amp * 0.57;
@@ -765,6 +840,11 @@ export class BotEngine {
     } else {
       this.tgSy = 1;
       this.tgSx = 1;
+    }
+
+    if (!this.still && this.pulse) {
+      this.tgSy += this.pulse;
+      this.tgSx -= this.pulse * 0.55;
     }
 
     if (this.isMini && n > this.miniNextBehavior) this.doMiniBehaviorLoop();
@@ -808,7 +888,7 @@ export class BotEngine {
     this.slotHVel += acc * dt;
     this.slotH = Math.max(0, this.slotH + this.slotHVel * dt);
 
-    this.dancingLevel = stepDanceLevel(this.dancingLevel, this.isDancing, dt);
+    this.dancingLevel = stepDanceLevel(this.dancingLevel, this.isDancing && !this.still, dt);
 
     // Soft-part spring: lags behind head turns, hops and rolls (stiffness 60, damping 9).
     if (dt > 0) {
@@ -881,7 +961,7 @@ export class BotEngine {
     const R = W * 0.3;
     const px = W / 2 + this.ox * R;
     const py = H / 2 + this.particleOverhang / 2 + this.oy * R + R * 0.06 + R * 0.88;
-    const d = danceTransform(now(), this.dancingLevel, R);
+    const d = danceTransform(now(), this.dancingLevel * this.danceAmp, R);
     x.translate(px + d.dx, py + d.dy);
     x.rotate(d.rotate);
     x.scale(d.sx, d.sy);
@@ -940,14 +1020,16 @@ export class BotEngine {
     const eyeW = R * EYE_W * this.es * eyeScale(this.sp);
     return {
       R, rx, ry,
-      yaw: this.yaw,
+      yaw: faceYaw(this.sp, this.yaw),
+      pitch: this.pitch,
       t: now() - this.t0,
       color: this.bodyColor ?? BASE_TOP,
       stateColor: this.col,
       busy: this.state !== "idle" && this.state !== "sleeping" && this.state !== "finished",
       eyeW,
+      eyeFacing: (sd: number) => Math.cos(sd * EYE_SP + faceYaw(this.sp, this.yaw)),
       eyePos: (sd: number) => {
-        const eyeYaw = sd * EYE_SP + this.yaw;
+        const eyeYaw = sd * EYE_SP + faceYaw(this.sp, this.yaw);
         let eyePitch = EYE_P + this.pitch + (this.rigidRoll ? 0 : this.roll);
         eyePitch = (((eyePitch + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
         return {
@@ -986,8 +1068,8 @@ export class BotEngine {
     const outfitState = { presence: this.outfitPresence, morph: this.morph };
     const sp = this.sp;
     const sctx = sp !== "mochi" ? this.speciesCtx(R, rx, ry) : null;
-    if (sctx) drawBehind(x, sp, sctx);
-    if (head) drawOutfitBehind(x, this.outfit, head, outfitState);
+    if (sctx) this.finished(x, R, (c) => drawBehind(c, sp, sctx));
+    if (head) this.finished(x, R, (c) => drawOutfitBehind(c, this.outfit, head, outfitState));
 
     const body = this.bodyPath(rx, ry, R);
     const alpha = sctx ? bodyAlpha(sp, sctx.busy) : 1;
@@ -1017,7 +1099,7 @@ export class BotEngine {
     if (this.morph > 0.05) this.drawMouth(x, body, R);
     if (sctx) drawFace(x, sp, sctx);
 
-    if (head) drawOutfitFront(x, this.outfit, head, outfitState);
+    if (head) this.finished(x, R, (c) => drawOutfitFront(c, this.outfit, head, outfitState), true);
 
     x.restore();
     x.restore();
@@ -1026,6 +1108,79 @@ export class BotEngine {
       this.drawBadge(x, this.badge, R, cx, cy);
     }
     this.drawParticles(x, R, cx, cy);
+  }
+
+  /**
+   * Draws `paint` (an accessory, ears, a tail) with a finish: volume (light
+   * on top, shade at the base), a thin dark edge and, over the body, a small
+   * soft shadow. Drawn on a layer the size of the canvas, with the same
+   * transform, then put back. Minis and pixel art are drawn as they are.
+   */
+  private finished(x: CanvasRenderingContext2D, R: number, paint: (c: CanvasRenderingContext2D) => void, castsShadow = false) {
+    const W = x.canvas.width;
+    const H = x.canvas.height;
+    if (this.isMini || this.pixel || W < 60 || typeof document === "undefined") {
+      paint(x);
+      return;
+    }
+    const layer = (FINISH.layer ??= document.createElement("canvas"));
+    const ink = (FINISH.ink ??= document.createElement("canvas"));
+    // Grown to the largest mascot, never shrunk: only the W × H corner is used.
+    for (const c of [layer, ink]) {
+      if (c.width < W || c.height < H) {
+        c.width = Math.max(c.width, W);
+        c.height = Math.max(c.height, H);
+      }
+    }
+    const l = layer.getContext("2d");
+    const k = ink.getContext("2d");
+    if (!l || !k) {
+      paint(x);
+      return;
+    }
+    const m = x.getTransform();
+    // A clean state each time (the last mascot's styles must not leak in).
+    l.reset?.();
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.clearRect(0, 0, W, H);
+    l.setTransform(m);
+    const real = x;
+    const alpha = real.globalAlpha;
+    paint(l);
+    // Volume: light from above, shade towards the base, only where it painted.
+    l.save();
+    l.globalCompositeOperation = "source-atop";
+    const g = l.createLinearGradient(0, -R * 1.9, 0, R * 1.1);
+    g.addColorStop(0, "rgba(255,255,255,0.24)");
+    g.addColorStop(0.45, "rgba(255,255,255,0)");
+    g.addColorStop(0.7, "rgba(0,0,0,0.06)");
+    g.addColorStop(1, "rgba(0,0,0,0.28)");
+    l.fillStyle = g;
+    l.fillRect(-R * 3, -R * 3, R * 6, R * 6);
+    l.restore();
+    // The silhouette, for the edge and the shadow.
+    k.setTransform(1, 0, 0, 1, 0, 0);
+    k.globalCompositeOperation = "source-over";
+    k.clearRect(0, 0, W, H);
+    k.drawImage(layer, 0, 0, W, H, 0, 0, W, H);
+    k.globalCompositeOperation = "source-in";
+    k.fillStyle = "rgba(18,14,20,1)";
+    k.fillRect(0, 0, W, H);
+    k.globalCompositeOperation = "source-over";
+    const px = Math.max(1, W / 140);
+    real.save();
+    real.setTransform(1, 0, 0, 1, 0, 0);
+    if (castsShadow) {
+      real.globalAlpha = alpha * 0.22;
+      real.filter = `blur(${px * 1.2}px)`;
+      real.drawImage(ink, 0, 0, W, H, 0, px * 1.3, W, H);
+      real.filter = "none";
+    }
+    real.globalAlpha = alpha * 0.42;
+    for (const [dx, dy] of [[-0.7, 0], [0.7, 0], [0, -0.7], [0, 0.7]]) real.drawImage(ink, 0, 0, W, H, dx * px, dy * px, W, H);
+    real.globalAlpha = alpha;
+    real.drawImage(layer, 0, 0, W, H, 0, 0, W, H);
+    real.restore();
   }
 
   private bodyPath(rx: number, ry: number, R: number): Path2D {
@@ -1081,7 +1236,7 @@ export class BotEngine {
     if (this.bodyColor) {
       // Mini bots: flat solid fill — no gradient, no reflection, no highlight.
       // The notch's Mochi may ask for a finish instead (gradient, metal, neon).
-      paintBodyFinish(x, body, this.bodyColor, this.isMini ? "solid" : this.bodyFinish, R, rx, ry);
+      paintBodyFinish(x, body, this.bodyColor, this.isMini ? "solid" : this.bodyFinish, R, rx, ry, !this.isMini);
       if (pumpkin <= 0.001) return;
     } else {
       const g = x.createLinearGradient(rx * 0.7, -ry * 0.85, -rx * 0.8, ry * 0.9);
@@ -1150,8 +1305,9 @@ export class BotEngine {
       x.shadowBlur = R * 0.18;
     }
 
+    this.glossyEyes = !this.isMini && !glow && !neon && !this.pixel && this.morph < 0.3;
     for (const sd of [-1, 1]) {
-      const eyeYaw = sd * EYE_SP + this.yaw;
+      const eyeYaw = sd * EYE_SP + faceYaw(this.sp, this.yaw);
       // Rolling with an outfit on, the whole body turns: the eyes must not roll again.
       let eyePitch = EYE_P + this.pitch + (this.rigidRoll ? 0 : this.roll);
       eyePitch = (((eyePitch + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -1175,6 +1331,24 @@ export class BotEngine {
     x.restore();
   }
 
+  /** Dark, open eyes on the big mascot get a glint of light (not minis, not glowing eyes). */
+  private glossyEyes = false;
+
+  /** Two glints in an eye of `w` × `h`: a big one up and to the left, a small one below. */
+  private catchlights(x: CanvasRenderingContext2D, w: number, h: number) {
+    x.save();
+    x.shadowBlur = 0;
+    x.fillStyle = "rgba(255,255,255,0.92)";
+    x.beginPath();
+    x.ellipse(-w * 0.16, -h * 0.2, w * 0.17, Math.min(h * 0.14, w * 0.2), 0, 0, Math.PI * 2);
+    x.fill();
+    x.fillStyle = "rgba(255,255,255,0.55)";
+    x.beginPath();
+    x.arc(w * 0.13, h * 0.16, w * 0.075, 0, Math.PI * 2);
+    x.fill();
+    x.restore();
+  }
+
   private drawEyeShape(
     x: CanvasRenderingContext2D, shape: EyeShape,
     w: number, h: number, sd: number, ink: string,
@@ -1188,12 +1362,14 @@ export class BotEngine {
         const hh = Math.max(h * this.open, w * 0.3);
         roundRectPath(x, -w / 2, -hh / 2, w, hh, Math.min(w / 2, hh / 2));
         x.fill();
+        if (this.glossyEyes && hh > w * 0.7) this.catchlights(x, w, hh);
         break;
       }
       case "dot":
         x.beginPath();
         x.arc(0, 0, w * 0.45, 0, Math.PI * 2);
         x.fill();
+        if (this.glossyEyes) this.catchlights(x, w * 0.9, w * 0.9);
         break;
       case "line":
         x.rotate(-sd * 0.2);

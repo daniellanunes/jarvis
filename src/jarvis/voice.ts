@@ -58,6 +58,20 @@ export class JarvisVoice {
   onNotice?: (text: string) => void;
   /** Live microphone level and the current threshold (the meter in Ajustes). */
   onLevel?: (level: number, threshold: number) => void;
+  /** The last microphone level and threshold (the mascot and the notch meter read them). */
+  level = 0;
+  levelThreshold = 0.02;
+  levelAt = 0;
+  private reportLevel(level: number, threshold: number) {
+    this.level = level;
+    this.levelThreshold = threshold;
+    this.levelAt = performance.now();
+    this.onLevel?.(level, threshold);
+  }
+  /** The Jarvis's own voice is playing (a reply being spoken). */
+  get speakingNow(): boolean {
+    return Boolean((this.currentAudio && !this.currentAudio.paused) || ("speechSynthesis" in window && window.speechSynthesis.speaking));
+  }
 
   /** Microphone or sensitivity changed: listen again with the new setup. */
   restart() {
@@ -289,7 +303,7 @@ export class JarvisVoice {
           cmdSamples += frame.length;
           // Relative to the room: a voice is clearly above the noise floor.
           const base = voiceThreshold(noiseFloor, State.settings.jarvisMicSensitivity);
-          this.onLevel?.(level, base);
+          this.reportLevel(level, base);
           // Once the user spoke, "silence" is well below *their* voice — so the
           // room talking behind them does not keep the recording open.
           if (level > base) cmdPeak = Math.max(cmdPeak * 0.995, level);
@@ -320,7 +334,7 @@ export class JarvisVoice {
         // With media playing, a moderately stricter threshold so the speakers do
         // not keep waking it (the command after "Jarvis" is recorded above).
         const threshold = voiceThreshold(noiseFloor, State.settings.jarvisMicSensitivity, this.mediaPlaying);
-        this.onLevel?.(rms, threshold);
+        this.reportLevel(rms, threshold);
         const copy = new Float32Array(input);
 
         if (rms > threshold) {
@@ -590,7 +604,7 @@ export class JarvisVoice {
         const rms = Math.sqrt(sum / data.length);
         const now = performance.now();
         const limit = voiceThreshold(0.003, State.settings.jarvisMicSensitivity);
-        this.onLevel?.(rms, limit);
+        this.reportLevel(rms, limit);
         if (rms > limit) {
           heardSpeech = true;
           silentSince = 0;

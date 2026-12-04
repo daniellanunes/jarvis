@@ -10,6 +10,8 @@ export interface MicrosoftHost {
   rerender(): void;
   saveSettings(s: Settings): Promise<void>;
   toast(text: string): void;
+  /** Connected or disconnected (the tab forgets what it loaded). */
+  changed?(): void;
 }
 
 const clean = (e: unknown) => String(e).replace(/^Error:\s*/, "");
@@ -57,6 +59,7 @@ export function createMicrosoftCard(host: MicrosoftHost) {
             text: "Desconectar",
             onclick: async () => {
               await Bridge.msLogout().catch(() => {});
+              host.changed?.();
               await refresh();
             },
           }),
@@ -86,6 +89,7 @@ export function createMicrosoftCard(host: MicrosoftHost) {
       try {
         status = await Bridge.msLogin();
         msg = "";
+        host.changed?.();
         host.toast(`Microsoft 365 conectado${status.name ? `: ${status.name}` : ""}.`);
       } catch (e) {
         msg = clean(e);
@@ -106,5 +110,5 @@ export function createMicrosoftCard(host: MicrosoftHost) {
     return el;
   }
 
-  return { card, refresh };
+  return { card, refresh, status: () => status };
 }

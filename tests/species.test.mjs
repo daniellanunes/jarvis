@@ -30,3 +30,15 @@ test("pixel art: hard edges and fewer colours", () => {
   assert.equal(d[7], 255, "a solid pixel becomes fully opaque");
   for (const v of d.slice(4, 7)) assert.equal(v % 17, 0, "colours snap to 16 levels");
 });
+
+test("the face turns with the head (the robot's box turns less), and the tail never floats loose", async () => {
+  const { faceYaw, tailBase } = await import("../src/mochi/species.ts");
+  assert.equal(faceYaw("mochi", 0.6), 0.6, "Mochi unchanged");
+  assert.equal(faceYaw("cat", -0.6), -0.6);
+  assert.ok(Math.abs(faceYaw("robot", 0.6)) < 0.4, "the screen face stays on the box");
+  for (let yaw = -1.2; yaw <= 1.2; yaw += 0.1) {
+    const b = tailBase({ rx: 100, ry: 80, yaw });
+    assert.ok(b.x <= 62 && b.x >= -35, `yaw ${yaw.toFixed(1)}: tail base ${b.x.toFixed(1)} inside the body`);
+  }
+  assert.ok(tailBase({ rx: 100, ry: 80, yaw: 0.5 }).x < tailBase({ rx: 100, ry: 80, yaw: -0.5 }).x, "the back swings opposite the face");
+});

@@ -40,7 +40,9 @@ export interface SpeciesCtx {
   R: number;
   rx: number;
   ry: number;
+  /** The face's turn (faceYaw: the robot's face turns less than its head). */
   yaw: number;
+  pitch: number;
   /** Seconds, for sways and wobbles. */
   t: number;
   /** Body colour, 0…1. */
@@ -49,8 +51,10 @@ export interface SpeciesCtx {
   stateColor: readonly [number, number, number];
   /** Busy (thinking / working): the antenna blinks, the slime bubbles more. */
   busy: boolean;
-  /** Eye centre for side -1 / 1 (owl's face discs). */
+  /** Eye centre for side -1 / 1 (the face hangs from it). */
   eyePos: (sd: number) => { x: number; y: number };
+  /** How much eye -1 / 1 faces us (cos of its angle around the head). */
+  eyeFacing: (sd: number) => number;
   /** Eye size unit (the eye's width). */
   eyeW: number;
 }
@@ -145,135 +149,272 @@ export function eyeGlow(species: Species, ctx: SpeciesCtx): { ink: string; glow:
   return { ink: css(mix(c, WHITE, 0.25)), glow: css(c, 0.85) };
 }
 
-// ── Parts behind the body (ears, tails, wings, antenna) ───────────────────────
+// ── Geometry shared by the parts ──────────────────────────────────────────────
+//
+// The body does not turn; the face slides over it as if it were a sphere.
+// Every part is placed the same way the engine places the eyes: an angle
+// around the head (0 = the middle of the face), turned by the head's yaw, so
+// ears, nose, whiskers and tails all turn together.
 
-function triangle(x: CanvasRenderingContext2D, a: [number, number], b: [number, number], c: [number, number], round: number) {
-  // A triangle with softly rounded corners.
-  const pts = [a, b, c];
-  x.beginPath();
-  for (let i = 0; i < 3; i++) {
-    const p = pts[i];
-    const n = pts[(i + 1) % 3];
-    const mx = (p[0] + n[0]) / 2;
-    const my = (p[1] + n[1]) / 2;
-    if (i === 0) x.moveTo(mx, my);
-    x.arcTo(n[0], n[1], (n[0] + pts[(i + 2) % 3][0]) / 2, (n[1] + pts[(i + 2) % 3][1]) / 2, round);
+/** How much the face turns with the head (a box turns its face less than a ball). */
+export function faceYaw(species: Species, yaw: number): number {
+  if (species === "robot") return yaw * 0.55;
+  if (species === "ghost" || species === "slime") return yaw * 0.85;
+  return yaw;
+}
+
+/** A spot `ang` radians from the middle of the face: its x (×k·rx) and how much it faces us (cos). */
+function around(c: SpeciesCtx, ang: number, k = 1): { x: number; facing: number; side: number } {
+  const a = ang + c.yaw;
+  return { x: Math.sin(a) * c.rx * k, facing: Math.cos(a), side: Math.sin(a) };
+}
+
+/** The middle of the face: between the eyes (the nose, the mouth, the screen hang from it). */
+function faceMid(c: SpeciesCtx): { x: number; y: number } {
+  const l = c.eyePos(-1);
+  const r = c.eyePos(1);
+  return { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** The top of the body's outline at `x` (y, negative = up): where an ear sits. */
+function topAt(species: Species, c: SpeciesCtx, xAt: number): number {
+  // The top half's x grows from −rx to rx as the angle goes from −π to 0.
+  let lo = -Math.PI;
+  let hi = 0;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    const p = outlinePoint(species, Math.cos(mid), Math.sin(mid), c.rx, c.ry, c.R, c.t);
+    if (p.x < xAt) lo = mid;
+    else hi = mid;
   }
+  const a = (lo + hi) / 2;
+  return outlinePoint(species, Math.cos(a), Math.sin(a), c.rx, c.ry, c.R, c.t).y;
+}
+
+/**
+ * An ear (or a tuft) standing on the head: a base of width `w` at (bx, by),
+ * a soft point at height `h`, leaning `lean` sideways. Two smooth curves —
+ * no corner rounding that can fold over itself when the ear narrows.
+ */
+function earPath(x: CanvasRenderingContext2D, bx: number, by: number, w: number, h: number, lean: number, pointy = 0.16) {
+  const tx = bx + lean;
+  const ty = by - h;
+  const sink = h * 0.18; // the base goes into the head, under the body
+  x.beginPath();
+  x.moveTo(bx - w / 2, by + sink);
+  x.bezierCurveTo(bx - w * 0.5 + lean * 0.15, by - h * 0.42, tx - w * pointy, ty + h * 0.14, tx, ty);
+  x.bezierCurveTo(tx + w * pointy, ty + h * 0.14, bx + w * 0.5 + lean * 0.15, by - h * 0.42, bx + w / 2, by + sink);
   x.closePath();
 }
 
+/** The ears of the cat and the fox (and the owl's tufts): placed on the head, turning with it. */
+function drawEars(x: CanvasRenderingContext2D, species: Species, c: SpeciesCtx, kind: "cat" | "fox" | "owl") {
+  const { R } = c;
+  const spec = {
+    cat: { ang: 0.66, w: 0.6, h: 0.66, lean: 0.2, pointy: 0.16 },
+    fox: { ang: 0.6, w: 0.62, h: 0.86, lean: 0.18, pointy: 0.12 },
+    owl: { ang: 0.56, w: 0.34, h: 0.5, lean: 0.34, pointy: 0.08 },
+  }[kind];
+  // The far ear first: the near one overlaps it.
+  const order = c.yaw >= 0 ? [-1, 1] : [1, -1];
+  // Ears are plates facing forward: they narrow as the head turns.
+  const turn = 0.42 + 0.58 * Math.abs(Math.cos(c.yaw));
+  for (const sd of order) {
+    const p = around(c, sd * spec.ang, 0.9);
+    if (p.facing < -0.5) continue; // all the way behind the head
+    const back = clamp01(-p.facing * 2); // 0 in front … 1 behind
+    const bx = p.x;
+    const by = topAt(species, c, bx) + R * (0.12 + back * 0.12);
+    const w = R * spec.w * turn;
+    const h = R * spec.h * (1 - back * 0.25);
+    const lean = p.side * R * spec.lean;
+    const base = shade(c.color, kind === "owl" ? 0.2 : 0.06 + back * 0.12);
+    // The ear itself, a touch lighter at the front edge.
+    const g = x.createLinearGradient(bx - w / 2, by, bx + w / 2, by - h);
+    g.addColorStop(0, css(mix(base, WHITE, 0.08)));
+    g.addColorStop(1, css(shade(base, 0.08)));
+    x.fillStyle = g;
+    earPath(x, bx, by, w, h, lean, spec.pointy);
+    x.fill();
+    if (kind === "owl") {
+      // A feather line down the tuft.
+      x.strokeStyle = css(shade(c.color, 0.38), 0.5);
+      x.lineWidth = R * 0.025;
+      x.lineCap = "round";
+      x.beginPath();
+      x.moveTo(bx + lean * 0.15, by - h * 0.12);
+      x.quadraticCurveTo(bx + lean * 0.55, by - h * 0.55, bx + lean * 0.85, by - h * 0.82);
+      x.stroke();
+      continue;
+    }
+    // The inside of the ear: only from the front, fading as it turns away.
+    const show = clamp01((p.facing - 0.05) / 0.45) * clamp01((Math.abs(Math.cos(c.yaw)) - 0.15) / 0.5);
+    if (show > 0.02) {
+      x.save();
+      x.globalAlpha *= show;
+      x.fillStyle = kind === "fox" ? "rgba(255,246,236,0.95)" : "rgba(255,164,182,0.9)";
+      earPath(x, bx + lean * 0.06, by - h * 0.04, w * 0.5, h * 0.7, lean * 0.82, spec.pointy);
+      x.fill();
+      x.restore();
+    }
+    if (kind === "fox") {
+      // Dark tips, following the ear's own shape.
+      x.save();
+      earPath(x, bx, by, w, h, lean, spec.pointy);
+      x.clip();
+      const tg = x.createLinearGradient(0, by - h, 0, by - h * 0.62);
+      tg.addColorStop(0, "rgba(48,28,20,0.95)");
+      tg.addColorStop(1, "rgba(48,28,20,0)");
+      x.fillStyle = tg;
+      x.fillRect(bx - w, by - h * 1.05, w * 2 + Math.abs(lean) * 2, h * 0.5);
+      x.restore();
+    }
+  }
+}
+
+/** Where the tail starts: behind the body, on the side away from where the head turns. */
+export function tailBase(c: Pick<SpeciesCtx, "rx" | "ry" | "yaw">): { x: number; y: number; side: number } {
+  // The back of the body is opposite the face: it swings the other way.
+  // Never past the body's edge (a tail floating loose), never far past the middle.
+  const bx = c.rx * Math.max(-0.35, Math.min(0.62, 0.42 - Math.sin(c.yaw) * 0.7));
+  return { x: bx, y: c.ry * 0.52, side: 1 };
+}
+
+// ── Parts behind the body (ears, tails, wings, antenna) ───────────────────────
+
 export function drawBehind(x: CanvasRenderingContext2D, species: Species, c: SpeciesCtx) {
-  const { R, rx, ry, yaw, t } = c;
-  const shift = Math.sin(yaw) * rx * 0.45;
+  const { R, rx, ry, t } = c;
   x.save();
   switch (species) {
-    case "cat":
-    case "fox": {
-      const fox = species === "fox";
-      // Tail first (lowest), swaying.
-      const sway = Math.sin(t * 1.9) * 0.22;
+    case "cat": {
+      // A long tail curling up behind, swaying.
+      const b = tailBase(c);
+      const sway = Math.sin(t * 1.9) * 0.18;
       x.save();
-      x.translate(rx * 0.72, ry * 0.55);
-      x.rotate(-0.5 + sway);
-      if (fox) {
-        // Bushy tail with a white tip.
-        x.beginPath();
-        x.ellipse(R * 0.42, -R * 0.12, R * 0.52, R * 0.24, -0.35, 0, Math.PI * 2);
-        x.fillStyle = css(shade(c.color, 0.06));
-        x.fill();
-        x.beginPath();
-        x.ellipse(R * 0.82, -R * 0.27, R * 0.18, R * 0.15, -0.35, 0, Math.PI * 2);
-        x.fillStyle = "rgba(255,255,255,0.96)";
-        x.fill();
-      } else {
-        x.lineCap = "round";
-        x.lineWidth = R * 0.15;
-        x.strokeStyle = css(shade(c.color, 0.12));
-        x.beginPath();
-        x.moveTo(0, 0);
-        x.bezierCurveTo(R * 0.45, R * 0.05, R * 0.55, -R * 0.45, R * 0.3, -R * 0.62);
-        x.stroke();
-      }
+      x.translate(b.x, b.y);
+      x.rotate(sway);
+      x.lineCap = "round";
+      x.lineJoin = "round";
+      x.strokeStyle = css(shade(c.color, 0.1));
+      x.lineWidth = R * 0.15;
+      x.beginPath();
+      x.moveTo(-R * 0.1, R * 0.02);
+      x.bezierCurveTo(R * 0.42, R * 0.08, R * 0.6, -R * 0.3, R * 0.44, -R * 0.62);
+      x.quadraticCurveTo(R * 0.36, -R * 0.8, R * 0.22, -R * 0.78);
+      x.stroke();
+      // A darker tip.
+      x.strokeStyle = css(shade(c.color, 0.28));
+      x.beginPath();
+      x.moveTo(R * 0.42, -R * 0.68);
+      x.quadraticCurveTo(R * 0.36, -R * 0.8, R * 0.22, -R * 0.78);
+      x.stroke();
       x.restore();
-
-      // Ears.
-      const tall = fox ? 1.42 : 1.26;
-      for (const sd of [-1, 1]) {
-        const bx = sd * rx * 0.58 + shift;
-        const outer: [number, number] = [bx + sd * rx * 0.36, -ry * 0.42];
-        const inner: [number, number] = [bx - sd * rx * 0.3, -ry * 0.72];
-        const tip: [number, number] = [bx + sd * rx * 0.2, -ry * tall];
-        x.fillStyle = css(shade(c.color, 0.08));
-        triangle(x, outer, tip, inner, R * 0.08);
-        x.fill();
-        // Inner ear.
-        const k = 0.55;
-        const cxm = (outer[0] + tip[0] + inner[0]) / 3;
-        const cym = (outer[1] + tip[1] + inner[1]) / 3;
-        const s = (p: [number, number]): [number, number] => [cxm + (p[0] - cxm) * k, cym + (p[1] - cym) * k + R * 0.04];
-        x.fillStyle = fox ? "rgba(255,255,255,0.9)" : "rgba(255,150,170,0.75)";
-        triangle(x, s(outer), s(tip), s(inner), R * 0.05);
-        x.fill();
-        if (fox) {
-          // Dark ear tips.
-          x.save();
-          triangle(x, outer, tip, inner, R * 0.08);
-          x.clip();
-          x.fillStyle = "rgba(40,24,18,0.85)";
-          x.beginPath();
-          x.arc(tip[0], tip[1], R * 0.17, 0, Math.PI * 2);
-          x.fill();
-          x.restore();
-        }
-      }
+      drawEars(x, species, c, "cat");
+      break;
+    }
+    case "fox": {
+      // A big bushy tail rising behind, with a white tip.
+      const b = tailBase(c);
+      const sway = Math.sin(t * 1.7) * 0.14;
+      x.save();
+      x.translate(b.x, b.y);
+      x.rotate(sway);
+      const tail = new Path2D();
+      tail.moveTo(-R * 0.14, R * 0.04);
+      tail.bezierCurveTo(R * 0.1, R * 0.16, R * 0.66, R * 0.06, R * 0.62, -R * 0.42);
+      tail.bezierCurveTo(R * 0.6, -R * 0.76, R * 0.3, -R * 0.94, R * 0.1, -R * 0.82);
+      tail.bezierCurveTo(R * 0.3, -R * 0.52, R * 0.14, -R * 0.16, -R * 0.14, R * 0.04);
+      const tg = x.createLinearGradient(0, R * 0.1, R * 0.5, -R * 0.8);
+      tg.addColorStop(0, css(shade(c.color, 0.14)));
+      tg.addColorStop(1, css(mix(c.color, WHITE, 0.06)));
+      x.fillStyle = tg;
+      x.fill(tail);
+      x.save();
+      x.clip(tail);
+      const tip = x.createRadialGradient(R * 0.32, -R * 0.84, 0, R * 0.32, -R * 0.84, R * 0.36);
+      tip.addColorStop(0, "rgba(255,250,244,1)");
+      tip.addColorStop(0.62, "rgba(255,250,244,1)");
+      tip.addColorStop(1, "rgba(255,250,244,0)");
+      x.fillStyle = tip;
+      x.fillRect(-R, -R * 1.3, R * 2, R * 1.2);
+      x.restore();
+      x.restore();
+      drawEars(x, species, c, "fox");
       break;
     }
     case "owl": {
-      // Wings at the sides, flapping a little.
+      // Wings on the body's sides, turning with it and flapping a little.
       const flap = Math.sin(t * (c.busy ? 9 : 2.2)) * (c.busy ? 0.16 : 0.06);
-      for (const sd of [-1, 1]) {
+      const order = c.yaw >= 0 ? [-1, 1] : [1, -1];
+      for (const sd of order) {
+        const p = around(c, sd * 1.42, 0.92);
+        if (p.facing < -0.55) continue;
+        // Seen edge-on when it faces us, full when it is at the side.
+        const wide = 0.55 + 0.45 * Math.abs(p.side);
         x.save();
-        x.translate(sd * rx * 0.86, ry * 0.12);
-        x.rotate(sd * (0.18 + flap));
-        x.beginPath();
-        x.ellipse(sd * R * 0.12, R * 0.12, R * 0.22, R * 0.5, 0, 0, Math.PI * 2);
-        x.fillStyle = css(shade(c.color, 0.22));
-        x.fill();
+        x.translate(p.x, ry * 0.14);
+        x.rotate(sd * (0.2 + flap));
+        const wing = new Path2D();
+        wing.ellipse(sd * R * 0.08, R * 0.14, R * 0.22 * wide, R * 0.5, 0, 0, Math.PI * 2);
+        x.fillStyle = css(shade(c.color, 0.24));
+        x.fill(wing);
+        // Feather rows.
+        x.save();
+        x.clip(wing);
+        x.strokeStyle = css(shade(c.color, 0.4), 0.55);
+        x.lineWidth = R * 0.025;
+        for (const fy of [0.2, 0.38, 0.54]) {
+          x.beginPath();
+          x.ellipse(sd * R * 0.08, R * fy, R * 0.22 * wide, R * 0.12, 0, Math.PI * 0.15, Math.PI * 0.85);
+          x.stroke();
+        }
+        x.restore();
         x.restore();
       }
-      // Ear tufts.
-      for (const sd of [-1, 1]) {
-        const bx = sd * rx * 0.5 + shift;
-        triangle(x, [bx - sd * rx * 0.22, -ry * 0.7], [bx + sd * rx * 0.38, -ry * 1.22], [bx + sd * rx * 0.26, -ry * 0.62], R * 0.06);
-        x.fillStyle = css(shade(c.color, 0.2));
-        x.fill();
-      }
+      drawEars(x, species, c, "owl");
       break;
     }
     case "robot": {
-      // Antenna with a light that blinks while busy.
+      // Antenna on top of the box, with a light that blinks while busy.
       const top = -ry * ROBOT_BOX.h;
-      x.strokeStyle = css(shade(c.color, 0.35));
-      x.lineWidth = R * 0.06;
+      const ax = Math.sin(c.yaw) * rx * 0.42;
+      x.strokeStyle = css(shade(c.color, 0.38));
+      x.lineWidth = R * 0.055;
       x.lineCap = "round";
       x.beginPath();
-      x.moveTo(shift * 0.6, top);
-      x.lineTo(shift * 0.6, top - R * 0.36);
+      x.moveTo(ax, top + R * 0.02);
+      x.lineTo(ax, top - R * 0.32);
       x.stroke();
-      const on = c.busy ? 0.55 + 0.45 * Math.sin(t * 10) : 0.85;
+      // The antenna's socket.
+      x.fillStyle = css(shade(c.color, 0.28));
+      x.beginPath();
+      x.ellipse(ax, top + R * 0.01, R * 0.1, R * 0.045, 0, 0, Math.PI * 2);
+      x.fill();
+      const on = c.busy ? 0.55 + 0.45 * Math.sin(t * 10) : 0.9;
       const light = mix(c.stateColor, [1, 0.35, 0.35], c.busy ? 0 : 0.6);
       x.shadowColor = css(light, 0.9);
       x.shadowBlur = R * 0.3 * on;
-      x.fillStyle = css(mix(light, WHITE, 0.15), on);
+      const bulb = x.createRadialGradient(ax - R * 0.03, top - R * 0.42, 0, ax, top - R * 0.38, R * 0.1);
+      bulb.addColorStop(0, css(mix(light, WHITE, 0.7), on));
+      bulb.addColorStop(1, css(light, on));
+      x.fillStyle = bulb;
       x.beginPath();
-      x.arc(shift * 0.6, top - R * 0.4, R * 0.1, 0, Math.PI * 2);
+      x.arc(ax, top - R * 0.38, R * 0.095, 0, Math.PI * 2);
       x.fill();
       x.shadowBlur = 0;
-      // Side bolts.
+      // Side bolts: the near one wider, the far one thin (seen at an angle).
       for (const sd of [-1, 1]) {
-        x.fillStyle = css(shade(c.color, 0.3));
+        const near = clamp01(0.5 + sd * Math.sin(c.yaw) * 0.9);
+        const bw = R * (0.07 + 0.09 * near);
+        const bx = sd > 0 ? rx * ROBOT_BOX.w - R * 0.02 : -rx * ROBOT_BOX.w - bw + R * 0.02;
+        const g = x.createLinearGradient(0, -R * 0.18, 0, R * 0.18);
+        g.addColorStop(0, css(shade(c.color, 0.18)));
+        g.addColorStop(1, css(shade(c.color, 0.42)));
+        x.fillStyle = g;
         x.beginPath();
-        x.roundRect(sd * rx * ROBOT_BOX.w - (sd > 0 ? 0 : R * 0.14), -R * 0.17, R * 0.14, R * 0.34, R * 0.05);
+        x.roundRect(bx, -R * 0.18, bw, R * 0.36, R * 0.05);
         x.fill();
       }
       break;
@@ -285,90 +426,113 @@ export function drawBehind(x: CanvasRenderingContext2D, species: Species, c: Spe
 // ── Over the body, under the eyes (clipped to the body) ───────────────────────
 
 export function drawOverBody(x: CanvasRenderingContext2D, body: Path2D, species: Species, c: SpeciesCtx) {
-  const { R, rx, ry, yaw, t } = c;
-  const shift = Math.sin(yaw) * rx * 0.8;
+  const { R, rx, ry, t } = c;
+  const mid = faceMid(c);
+  const front = Math.max(0, Math.cos(c.yaw));
   x.save();
   x.clip(body);
   switch (species) {
     case "fox": {
-      // White cheeks and muzzle.
-      x.fillStyle = "rgba(255,255,255,0.94)";
+      // White cheeks and muzzle: one soft mask under the eyes.
+      const w = rx * 0.48 * (0.55 + 0.45 * front);
+      x.fillStyle = "rgba(255,250,244,0.97)";
       x.beginPath();
-      x.ellipse(shift - rx * 0.3, ry * 0.45, rx * 0.45, ry * 0.5, 0.3, 0, Math.PI * 2);
-      x.ellipse(shift + rx * 0.3, ry * 0.45, rx * 0.45, ry * 0.5, -0.3, 0, Math.PI * 2);
+      x.ellipse(mid.x - w * 0.58, mid.y + R * 0.46, w, ry * 0.5, 0.28, 0, Math.PI * 2);
+      x.ellipse(mid.x + w * 0.58, mid.y + R * 0.46, w, ry * 0.5, -0.28, 0, Math.PI * 2);
       x.fill();
       break;
     }
     case "cat": {
-      // A lighter muzzle and forehead stripes.
-      x.fillStyle = "rgba(255,255,255,0.35)";
+      // A lighter muzzle, and stripes on the forehead that turn with the head.
+      x.fillStyle = "rgba(255,255,255,0.3)";
       x.beginPath();
-      x.ellipse(shift, ry * 0.42, rx * 0.42, ry * 0.32, 0, 0, Math.PI * 2);
+      x.ellipse(mid.x, mid.y + R * 0.36, rx * 0.4 * (0.55 + 0.45 * front), R * 0.27, 0, 0, Math.PI * 2);
       x.fill();
-      x.strokeStyle = css(shade(c.color, 0.22), 0.7);
-      x.lineWidth = R * 0.05;
+      x.strokeStyle = css(shade(c.color, 0.24), 0.65);
       x.lineCap = "round";
-      for (const dx of [-0.16, 0, 0.16]) {
+      for (const ang of [-0.16, 0, 0.16]) {
+        const p = around(c, ang);
+        if (p.facing < 0.15) continue;
+        x.lineWidth = R * 0.05 * (0.5 + 0.5 * p.facing);
         x.beginPath();
-        x.moveTo(shift * 0.7 + rx * dx, -ry * 0.9);
-        x.lineTo(shift * 0.7 + rx * dx * 0.8, -ry * 0.62);
+        x.moveTo(p.x, -ry * 0.92);
+        x.lineTo(p.x * 0.9, -ry * 0.64);
         x.stroke();
       }
       break;
     }
     case "owl": {
       // Pale belly with feather marks, and the facial discs around the eyes.
+      const bx = mid.x * 0.55;
       x.fillStyle = css(mix(c.color, WHITE, 0.55));
       x.beginPath();
-      x.ellipse(shift * 0.4, ry * 0.7, rx * 0.58, ry * 0.55, 0, 0, Math.PI * 2);
+      x.ellipse(bx, ry * 0.72, rx * 0.58 * (0.7 + 0.3 * front), ry * 0.55, 0, 0, Math.PI * 2);
       x.fill();
-      x.strokeStyle = css(shade(c.color, 0.15), 0.55);
-      x.lineWidth = R * 0.035;
+      x.strokeStyle = css(shade(c.color, 0.15), 0.5);
+      x.lineWidth = R * 0.032;
       x.lineCap = "round";
-      for (const [dx, dy] of [[-0.22, 0.48], [0.22, 0.48], [0, 0.66], [-0.3, 0.8], [0.3, 0.8]]) {
-        const px = shift * 0.4 + rx * dx;
+      x.lineJoin = "round";
+      for (const [dx, dy] of [[-0.2, 0.5], [0.2, 0.5], [0, 0.66], [-0.3, 0.8], [0.3, 0.8]]) {
+        const px = bx + rx * dx * (0.7 + 0.3 * front);
         const py = ry * dy;
         x.beginPath();
-        x.moveTo(px - R * 0.06, py - R * 0.03);
-        x.lineTo(px, py + R * 0.02);
-        x.lineTo(px + R * 0.06, py - R * 0.03);
+        x.moveTo(px - R * 0.055, py - R * 0.028);
+        x.lineTo(px, py + R * 0.022);
+        x.lineTo(px + R * 0.055, py - R * 0.028);
         x.stroke();
       }
-      x.fillStyle = css(mix(c.color, WHITE, 0.72));
       for (const sd of [-1, 1]) {
         const p = c.eyePos(sd);
+        const f = Math.max(0.3, c.eyeFacing(sd));
+        const g = x.createRadialGradient(p.x, p.y, c.eyeW * 0.3, p.x, p.y, c.eyeW * 1.3);
+        g.addColorStop(0, css(mix(c.color, WHITE, 0.8)));
+        g.addColorStop(0.8, css(mix(c.color, WHITE, 0.68)));
+        g.addColorStop(1, css(mix(c.color, WHITE, 0.5)));
+        x.fillStyle = g;
         x.beginPath();
-        x.arc(p.x, p.y, c.eyeW * 1.25, 0, Math.PI * 2);
+        x.ellipse(p.x, p.y, c.eyeW * 1.28 * f, c.eyeW * 1.28, 0, 0, Math.PI * 2);
         x.fill();
       }
       break;
     }
     case "robot": {
-      // The screen the eyes glow on.
-      const w = rx * 0.78;
-      const top = -ry * 0.6;
-      const bottom = ry * 0.42;
+      // The screen the eyes glow on: centred on the eyes, narrower as it turns.
+      const w = rx * 0.74 * (0.62 + 0.38 * front);
+      const top = mid.y - R * 0.44;
+      const bottom = mid.y + R * 0.52;
+      const left = mid.x - w;
+      // The bezel, then the glass.
+      x.fillStyle = css(shade(c.color, 0.35));
+      x.beginPath();
+      x.roundRect(left - R * 0.05, top - R * 0.05, w * 2 + R * 0.1, bottom - top + R * 0.1, R * 0.24);
+      x.fill();
       const g = x.createLinearGradient(0, top, 0, bottom);
-      g.addColorStop(0, "rgba(10,16,28,0.95)");
-      g.addColorStop(1, "rgba(18,26,40,0.95)");
+      g.addColorStop(0, "rgba(14,22,36,1)");
+      g.addColorStop(1, "rgba(8,12,22,1)");
       x.fillStyle = g;
       x.beginPath();
-      x.roundRect(shift * 0.55 - w, top, w * 2, bottom - top, R * 0.2);
+      x.roundRect(left, top, w * 2, bottom - top, R * 0.2);
       x.fill();
-      // Scan lines.
-      x.fillStyle = "rgba(255,255,255,0.035)";
-      for (let y = top + R * 0.04; y < bottom; y += R * 0.08) x.fillRect(shift * 0.55 - w, y, w * 2, R * 0.02);
-      // Glass glare.
-      x.fillStyle = "rgba(255,255,255,0.08)";
+      x.save();
       x.beginPath();
-      x.roundRect(shift * 0.55 - w + R * 0.06, top + R * 0.05, w * 0.7, R * 0.08, R * 0.04);
-      x.fill();
+      x.roundRect(left, top, w * 2, bottom - top, R * 0.2);
+      x.clip();
+      // Scan lines and the glass's glare.
+      x.fillStyle = "rgba(255,255,255,0.03)";
+      for (let y = top + R * 0.04; y < bottom; y += R * 0.07) x.fillRect(left, y, w * 2, R * 0.018);
+      const glare = x.createLinearGradient(left, top, left + w * 0.9, top + (bottom - top) * 0.7);
+      glare.addColorStop(0, "rgba(255,255,255,0.12)");
+      glare.addColorStop(0.5, "rgba(255,255,255,0.03)");
+      glare.addColorStop(0.51, "rgba(255,255,255,0)");
+      x.fillStyle = glare;
+      x.fillRect(left, top, w * 2, bottom - top);
+      x.restore();
       break;
     }
     case "slime": {
-      // Jelly: a darker core, bubbles rising, a big glossy highlight.
+      // Jelly: a darker core and bubbles rising (the body's own gloss is enough).
       const core = x.createRadialGradient(0, ry * 0.4, R * 0.1, 0, ry * 0.3, R * 1.2);
-      core.addColorStop(0, css(shade(c.color, 0.25), 0.45));
+      core.addColorStop(0, css(shade(c.color, 0.25), 0.42));
       core.addColorStop(1, css(c.color, 0));
       x.fillStyle = core;
       x.fill(body);
@@ -377,20 +541,20 @@ export function drawOverBody(x: CanvasRenderingContext2D, body: Path2D, species:
         const phase = (t * (c.busy ? 0.55 : 0.3) + i / n) % 1;
         const bx = Math.sin(i * 2.4 + t * 0.7) * rx * 0.55;
         const by = ry * 0.75 - phase * ry * 1.4;
-        x.fillStyle = `rgba(255,255,255,${0.32 * (1 - phase)})`;
+        const r = R * (0.035 + (i % 3) * 0.018);
+        x.strokeStyle = `rgba(255,255,255,${0.45 * (1 - phase)})`;
+        x.lineWidth = R * 0.012;
+        x.fillStyle = `rgba(255,255,255,${0.16 * (1 - phase)})`;
         x.beginPath();
-        x.arc(bx, by, R * (0.035 + (i % 3) * 0.018), 0, Math.PI * 2);
+        x.arc(bx, by, r, 0, Math.PI * 2);
         x.fill();
+        x.stroke();
       }
-      x.fillStyle = "rgba(255,255,255,0.4)";
-      x.beginPath();
-      x.ellipse(-rx * 0.42, -ry * 0.42, R * 0.2, R * 0.1, -0.7, 0, Math.PI * 2);
-      x.fill();
       break;
     }
     case "ghost": {
       // A soft inner glow.
-      const g = x.createRadialGradient(0, -ry * 0.2, R * 0.1, 0, 0, R * 1.3);
+      const g = x.createRadialGradient(mid.x * 0.5, -ry * 0.2, R * 0.1, 0, 0, R * 1.3);
       g.addColorStop(0, "rgba(255,255,255,0.3)");
       g.addColorStop(1, "rgba(255,255,255,0)");
       x.fillStyle = g;
@@ -404,71 +568,107 @@ export function drawOverBody(x: CanvasRenderingContext2D, body: Path2D, species:
 // ── Face details over the eyes (noses, whiskers, beak, mouths) ────────────────
 
 export function drawFace(x: CanvasRenderingContext2D, species: Species, c: SpeciesCtx) {
-  const { R, rx, ry, yaw } = c;
-  const shift = Math.sin(yaw) * rx * 0.8;
-  const front = Math.cos(yaw);
+  const { R, rx } = c;
+  const mid = faceMid(c);
+  const front = Math.cos(c.yaw);
   if (front < 0.2) return;
   x.save();
   x.globalAlpha *= Math.min(1, (front - 0.2) * 3);
+  // Features are flat on the face: they narrow as it turns.
+  const narrow = 0.55 + 0.45 * front;
   switch (species) {
     case "cat": {
-      const ny = ry * 0.24;
-      x.fillStyle = "rgba(255,130,155,0.95)";
-      triangle(x, [shift - R * 0.07, ny - R * 0.04], [shift + R * 0.07, ny - R * 0.04], [shift, ny + R * 0.05], R * 0.03);
+      const ny = mid.y + R * 0.2;
+      // Nose: a soft rounded triangle.
+      x.fillStyle = "rgba(255,138,160,0.98)";
+      x.beginPath();
+      x.moveTo(mid.x - R * 0.075 * narrow, ny - R * 0.035);
+      x.quadraticCurveTo(mid.x, ny - R * 0.06, mid.x + R * 0.075 * narrow, ny - R * 0.035);
+      x.quadraticCurveTo(mid.x + R * 0.02, ny + R * 0.05, mid.x, ny + R * 0.055);
+      x.quadraticCurveTo(mid.x - R * 0.02, ny + R * 0.05, mid.x - R * 0.075 * narrow, ny - R * 0.035);
       x.fill();
+      // Mouth: the little "w".
       x.strokeStyle = inkOn(c.color, 0.6);
-      x.lineWidth = R * 0.03;
+      x.lineWidth = R * 0.028;
       x.lineCap = "round";
       x.beginPath();
-      x.moveTo(shift - R * 0.11, ny + R * 0.1);
-      x.quadraticCurveTo(shift - R * 0.05, ny + R * 0.15, shift, ny + R * 0.07);
-      x.quadraticCurveTo(shift + R * 0.05, ny + R * 0.15, shift + R * 0.11, ny + R * 0.1);
+      x.moveTo(mid.x, ny + R * 0.05);
+      x.lineTo(mid.x, ny + R * 0.085);
+      x.moveTo(mid.x - R * 0.1 * narrow, ny + R * 0.1);
+      x.quadraticCurveTo(mid.x - R * 0.05 * narrow, ny + R * 0.14, mid.x, ny + R * 0.085);
+      x.quadraticCurveTo(mid.x + R * 0.05 * narrow, ny + R * 0.14, mid.x + R * 0.1 * narrow, ny + R * 0.1);
       x.stroke();
-      x.strokeStyle = inkOn(c.color, 0.45);
-      x.lineWidth = R * 0.022;
+      // Whiskers: from the muzzle's sides; the far side's get shorter as it turns away.
+      x.strokeStyle = inkOn(c.color, 0.42);
+      x.lineWidth = R * 0.02;
       for (const sd of [-1, 1]) {
+        const p = around(c, sd * 0.85);
+        const len = rx * 0.62 * clamp01(p.facing * 1.1 + 0.1);
+        if (len < R * 0.08) continue;
+        const ax = mid.x + sd * R * 0.2 * narrow;
         for (const k of [-1, 0, 1]) {
+          const ay = ny + R * 0.06 + k * R * 0.045;
           x.beginPath();
-          x.moveTo(shift + sd * rx * 0.36, ny + R * 0.06 + k * R * 0.05);
-          x.lineTo(shift + sd * rx * 1.08, ny + k * R * 0.13);
+          x.moveTo(ax, ay);
+          x.quadraticCurveTo(ax + sd * len * 0.55, ay + k * R * 0.04 - R * 0.01, ax + sd * len, ay + k * R * 0.1 + R * 0.01);
           x.stroke();
         }
       }
       break;
     }
     case "fox": {
-      x.fillStyle = "rgba(30,20,18,0.92)";
+      const ny = mid.y + R * 0.24;
+      const nose = x.createRadialGradient(mid.x - R * 0.02, ny - R * 0.02, 0, mid.x, ny, R * 0.08);
+      nose.addColorStop(0, "rgba(70,52,46,1)");
+      nose.addColorStop(1, "rgba(28,18,16,1)");
+      x.fillStyle = nose;
       x.beginPath();
-      x.ellipse(shift, ry * 0.28, R * 0.075, R * 0.055, 0, 0, Math.PI * 2);
+      x.ellipse(mid.x, ny, R * 0.075 * narrow, R * 0.052, 0, 0, Math.PI * 2);
       x.fill();
+      x.strokeStyle = "rgba(40,26,22,0.6)";
+      x.lineWidth = R * 0.026;
+      x.lineCap = "round";
+      x.beginPath();
+      x.moveTo(mid.x, ny + R * 0.05);
+      x.lineTo(mid.x, ny + R * 0.085);
+      x.moveTo(mid.x - R * 0.08 * narrow, ny + R * 0.1);
+      x.quadraticCurveTo(mid.x - R * 0.04 * narrow, ny + R * 0.13, mid.x, ny + R * 0.085);
+      x.quadraticCurveTo(mid.x + R * 0.04 * narrow, ny + R * 0.13, mid.x + R * 0.08 * narrow, ny + R * 0.1);
+      x.stroke();
       break;
     }
     case "owl": {
-      // Beak between the eyes.
-      const p1 = c.eyePos(-1);
-      const p2 = c.eyePos(1);
-      const bx = (p1.x + p2.x) / 2;
-      const by = (p1.y + p2.y) / 2 + R * 0.08;
-      x.fillStyle = "rgba(245,166,35,0.98)";
-      triangle(x, [bx - R * 0.08, by - R * 0.05], [bx + R * 0.08, by - R * 0.05], [bx, by + R * 0.13], R * 0.03);
+      // A hooked beak between the eyes.
+      const bx = mid.x;
+      const by = mid.y + R * 0.1;
+      const g = x.createLinearGradient(bx, by - R * 0.06, bx, by + R * 0.16);
+      g.addColorStop(0, "rgba(252,186,64,1)");
+      g.addColorStop(1, "rgba(214,128,22,1)");
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(bx - R * 0.085 * narrow, by - R * 0.05);
+      x.quadraticCurveTo(bx, by - R * 0.09, bx + R * 0.085 * narrow, by - R * 0.05);
+      x.quadraticCurveTo(bx + R * 0.04 * narrow, by + R * 0.06, bx, by + R * 0.15);
+      x.quadraticCurveTo(bx - R * 0.04 * narrow, by + R * 0.06, bx - R * 0.085 * narrow, by - R * 0.05);
       x.fill();
       break;
     }
     case "robot": {
-      // An LED mouth.
+      // An LED mouth, on the screen under the eyes.
       const g = eyeGlow("robot", c)!;
       x.shadowColor = g.glow;
       x.shadowBlur = R * 0.12;
       x.fillStyle = g.ink;
       x.beginPath();
-      x.roundRect(shift * 0.55 - R * 0.14, ry * 0.2, R * 0.28, R * 0.045, R * 0.02);
+      x.roundRect(mid.x - R * 0.14 * narrow, mid.y + R * 0.3, R * 0.28 * narrow, R * 0.045, R * 0.02);
       x.fill();
       break;
     }
     case "ghost": {
-      x.fillStyle = inkOn(c.color, 0.75);
+      // A small "o" mouth.
+      x.fillStyle = inkOn(c.color, 0.72);
       x.beginPath();
-      x.ellipse(shift, ry * 0.3, R * 0.06, R * 0.08, 0, 0, Math.PI * 2);
+      x.ellipse(mid.x, mid.y + R * 0.24, R * 0.055 * narrow, R * 0.075, 0, 0, Math.PI * 2);
       x.fill();
       break;
     }

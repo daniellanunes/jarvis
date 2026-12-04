@@ -390,7 +390,8 @@ pub fn utc_to_local(s: &str) -> Option<NaiveDateTime> {
 
 // ── Mail (Outlook) ─────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MailItem {
     pub id: String,
     pub from: String,
@@ -398,6 +399,8 @@ pub struct MailItem {
     pub date: String,
     pub preview: String,
     pub unread: bool,
+    /// Opens the message in Outlook on the web.
+    pub web_link: String,
 }
 
 fn who(v: &Value) -> String {
@@ -418,6 +421,7 @@ fn mail_item(m: &Value) -> MailItem {
         date: m["receivedDateTime"].as_str().and_then(utc_to_local).map(|d| d.format("%d/%m %H:%M").to_string()).unwrap_or_default(),
         preview: m["bodyPreview"].as_str().unwrap_or("").chars().take(160).collect(),
         unread: m["isRead"].as_bool() == Some(false),
+        web_link: m["webLink"].as_str().unwrap_or("").to_string(),
     }
 }
 
@@ -433,7 +437,7 @@ pub fn describe_mail(list: &[MailItem]) -> String {
 
 pub async fn mail_search(query: &str, max: u32) -> Result<Vec<MailItem>, String> {
     let top = max.clamp(1, 25);
-    let sel = "$select=id,subject,from,receivedDateTime,bodyPreview,isRead";
+    let sel = "$select=id,subject,from,receivedDateTime,bodyPreview,isRead,webLink";
     let path = if query.trim().is_empty() {
         format!("/me/mailFolders/inbox/messages?$top={top}&$orderby=receivedDateTime%20desc&{sel}")
     } else {
@@ -564,6 +568,24 @@ pub fn describe_events(list: &[MsEvent]) -> String {
         .join("\n")
 }
 
+/// An event for the tab: local times as "AAAA-MM-DDTHH:MM".
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EventOut {
+    pub id: String,
+    pub title: String,
+    pub start: String,
+    pub end: String,
+    pub all_day: bool,
+    pub location: String,
+    pub online: bool,
+}
+
+pub fn event_out(e: &MsEvent) -> EventOut {
+    let f = |d: Option<NaiveDateTime>| d.map(|d| d.format("%Y-%m-%dT%H:%M").to_string()).unwrap_or_default();
+    EventOut { id: e.id.clone(), title: e.title.clone(), start: f(e.start), end: f(e.end), all_day: e.all_day, location: e.location.clone(), online: e.online }
+}
+
 /// Events between two local times ("AAAA-MM-DDTHH:MM").
 pub async fn events(from: &str, to: &str) -> Result<Vec<MsEvent>, String> {
     let (a, b) = (local_to_utc(from)?, local_to_utc(to)?);
@@ -634,21 +656,56 @@ async fn todo_list_id(name: Option<&str>) -> Result<(String, String), String> {
     Ok((l["id"].as_str().unwrap_or("").to_string(), l["displayName"].as_str().unwrap_or("").to_string()))
 }
 
-pub async fn todo_list(list: Option<&str>) -> Result<String, String> {
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoTask {
+    pub id: String,
+    pub title: String,
+    /// "AAAA-MM-DD" or "".
+    pub due: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoView {
+    pub list_id: String,
+    pub list_name: String,
+    pub tasks: Vec<TodoTask>,
+}
+
+pub fn todo_task(t: &Value) -> TodoTask {
+    TodoTask {
+        id: t["id"].as_str().unwrap_or("").to_string(),
+        title: t["title"].as_str().unwrap_or("").to_string(),
+        due: t["dueDateTime"]["dateTime"].as_str().and_then(|d| d.get(..10)).filter(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()).unwrap_or("").to_string(),
+    }
+}
+
+/// The open tasks of a list (the default one when none is named).
+pub async fn todo_view(list: Option<&str>) -> Result<TodoView, String> {
     let (id, name) = todo_list_id(list).await?;
-    let v = graph(reqwest::Method::GET, &format!("/me/todo/lists/{}/tasks?$filter=status%20ne%20'completed'&$top=50", enc(&id)), None).await?;
-    let tasks: Vec<String> = v["value"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|t| {
-                    let due = t["dueDateTime"]["dateTime"].as_str().and_then(|d| d.get(..10)).and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).map(|d| format!(" (até {})", d.format("%d/%m"))).unwrap_or_default();
-                    format!("- {}{due}", t["title"].as_str().unwrap_or(""))
-                })
-                .collect()
+    let v = graph(reqwest::Method::GET, &format!("/me/todo/lists/{}/tasks?$filter=status%20ne%20'completed'&$top=100", enc(&id)), None).await?;
+    let tasks = v["value"].as_array().map(|a| a.iter().map(todo_task).collect()).unwrap_or_default();
+    Ok(TodoView { list_id: id, list_name: name, tasks })
+}
+
+pub fn describe_todo(v: &TodoView) -> String {
+    if v.tasks.is_empty() {
+        return format!("Nenhuma tarefa aberta em \"{}\" (Microsoft To Do).", v.list_name);
+    }
+    let lines: Vec<String> = v
+        .tasks
+        .iter()
+        .map(|t| {
+            let due = NaiveDate::parse_from_str(&t.due, "%Y-%m-%d").map(|d| format!(" (até {})", d.format("%d/%m"))).unwrap_or_default();
+            format!("- {}{due}", t.title)
         })
-        .unwrap_or_default();
-    Ok(if tasks.is_empty() { format!("Nenhuma tarefa aberta em \"{name}\" (Microsoft To Do).") } else { format!("Microsoft To Do — {name} ({}):\n{}", tasks.len(), tasks.join("\n")) })
+        .collect();
+    format!("Microsoft To Do — {} ({}):\n{}", v.list_name, v.tasks.len(), lines.join("\n"))
+}
+
+pub async fn todo_list(list: Option<&str>) -> Result<String, String> {
+    todo_view(list).await.map(|v| describe_todo(&v))
 }
 
 pub async fn todo_create(title: &str, due: Option<&str>, list: Option<&str>) -> Result<String, String> {
@@ -678,22 +735,92 @@ pub async fn todo_complete(query: &str, list: Option<&str>) -> Result<String, St
 
 // ── OneDrive ───────────────────────────────────────────────────────────────────
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveItem {
+    pub name: String,
+    pub url: String,
+    /// "dd/mm/aaaa".
+    pub modified: String,
+    pub folder: bool,
+    pub size: u64,
+}
+
+pub fn drive_item(f: &Value) -> DriveItem {
+    DriveItem {
+        name: f["name"].as_str().unwrap_or("").to_string(),
+        url: f["webUrl"].as_str().unwrap_or("").to_string(),
+        modified: f["lastModifiedDateTime"].as_str().and_then(utc_to_local).map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default(),
+        folder: f["folder"].is_object(),
+        size: f["size"].as_u64().unwrap_or(0),
+    }
+}
+
+/// Files and folders matching `query` (empty = the most recent files).
+pub async fn drive_items(query: &str) -> Result<Vec<DriveItem>, String> {
+    let path = if query.trim().is_empty() {
+        "/me/drive/recent?$top=20".to_string()
+    } else {
+        let q = query.replace('\'', "''");
+        format!("/me/drive/root/search(q='{}')?$top=25&$select=name,webUrl,lastModifiedDateTime,folder,size", enc(&q))
+    };
+    let v = graph(reqwest::Method::GET, &path, None).await?;
+    Ok(v["value"].as_array().map(|a| a.iter().map(drive_item).collect()).unwrap_or_default())
+}
+
 pub async fn drive_search(query: &str) -> Result<String, String> {
-    let q = query.replace('\'', "''");
-    let v = graph(reqwest::Method::GET, &format!("/me/drive/root/search(q='{}')?$top=15&$select=name,webUrl,lastModifiedDateTime,folder,size", enc(&q)), None).await?;
-    let items: Vec<String> = v["value"]
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|f| {
-                    let kind = if f["folder"].is_object() { "pasta" } else { "arquivo" };
-                    let when = f["lastModifiedDateTime"].as_str().and_then(utc_to_local).map(|d| d.format("%d/%m/%Y").to_string()).unwrap_or_default();
-                    format!("- {} ({kind}, {when}) {}", f["name"].as_str().unwrap_or(""), f["webUrl"].as_str().unwrap_or(""))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(if items.is_empty() { format!("Nada com \"{query}\" no OneDrive.") } else { items.join("\n") })
+    let items = drive_items(query).await?;
+    if items.is_empty() {
+        return Ok(format!("Nada com \"{query}\" no OneDrive."));
+    }
+    Ok(items.iter().map(|f| format!("- {} ({}, {}) {}", f.name, if f.folder { "pasta" } else { "arquivo" }, f.modified, f.url)).collect::<Vec<_>>().join("\n"))
+}
+
+// ── Commands for the Microsoft 365 tab ─────────────────────────────────────────
+
+#[tauri::command]
+pub async fn ms_mail(query: String) -> Result<Vec<MailItem>, String> {
+    mail_search(&query, 25).await
+}
+
+#[tauri::command]
+pub async fn ms_mail_read(id: String) -> Result<String, String> {
+    mail_read(&id).await
+}
+
+/// Today and the next `days` days.
+#[tauri::command]
+pub async fn ms_events(days: u32) -> Result<Vec<EventOut>, String> {
+    let d = Local::now().date_naive();
+    let end = d + chrono::Duration::days(i64::from(days.clamp(1, 31)));
+    let list = events(&format!("{d}T00:00"), &format!("{end}T00:00")).await?;
+    Ok(list.iter().map(event_out).collect())
+}
+
+#[tauri::command]
+pub async fn ms_todo() -> Result<TodoView, String> {
+    todo_view(None).await
+}
+
+#[tauri::command]
+pub async fn ms_todo_add(title: String, due: Option<String>) -> Result<TodoView, String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("Escreva a tarefa.".into());
+    }
+    todo_create(title, due.as_deref(), None).await?;
+    todo_view(None).await
+}
+
+#[tauri::command]
+pub async fn ms_todo_done(list_id: String, task_id: String) -> Result<(), String> {
+    graph(reqwest::Method::PATCH, &format!("/me/todo/lists/{}/tasks/{}", enc(&list_id), enc(&task_id)), Some(&json!({ "status": "completed" }))).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn ms_drive(query: String) -> Result<Vec<DriveItem>, String> {
+    drive_items(&query).await
 }
 
 // ── Brain: tools ───────────────────────────────────────────────────────────────
@@ -935,6 +1062,20 @@ mod tests {
         let all = event_from(&json!({"id": "E2", "subject": "Feriado", "isAllDay": true, "start": {"dateTime": "2026-12-25T00:00:00.0000000"}}));
         assert_eq!(describe_events(&[all]), "[E2] 25/12 (dia todo) Feriado");
         assert!(describe_events(&[]).starts_with("Nenhum"));
+    }
+
+    #[test]
+    fn the_tab_gets_plain_data() {
+        let t = todo_task(&json!({"id": "T1", "title": "Pagar boleto", "dueDateTime": {"dateTime": "2026-12-05T00:00:00.0000000", "timeZone": "UTC"}}));
+        assert_eq!(t, TodoTask { id: "T1".into(), title: "Pagar boleto".into(), due: "2026-12-05".into() });
+        assert_eq!(todo_task(&json!({"id": "T2", "title": "x"})).due, "");
+        let v = TodoView { list_id: "L".into(), list_name: "Tarefas".into(), tasks: vec![t] };
+        assert_eq!(describe_todo(&v), "Microsoft To Do — Tarefas (1):\n- Pagar boleto (até 05/12)");
+        let f = drive_item(&json!({"name": "Custos.xlsx", "webUrl": "https://x", "size": 2048, "lastModifiedDateTime": "2026-12-01T12:00:00Z"}));
+        assert!(!f.folder && f.modified == "01/12/2026" && f.size == 2048);
+        assert!(drive_item(&json!({"name": "Docs", "folder": {}})).folder);
+        let e = event_out(&event_from(&json!({"id": "E", "subject": "Feriado", "isAllDay": true, "start": {"dateTime": "2026-12-25T00:00:00.0000000"}})));
+        assert_eq!((e.start.as_str(), e.all_day), ("2026-12-25T00:00", true));
     }
 
     #[test]

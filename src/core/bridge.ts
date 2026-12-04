@@ -331,6 +331,13 @@ export const Bridge = {
   msStatus: () => call<MsStatus>("ms_status"),
   msLogin: () => callOrThrow<MsStatus>("ms_login"),
   msLogout: () => callOrThrow<void>("ms_logout"),
+  msMail: (query: string) => callOrThrow<MsMail[]>("ms_mail", { query }),
+  msMailRead: (id: string) => callOrThrow<string>("ms_mail_read", { id }),
+  msEvents: (days: number) => callOrThrow<MsEvent[]>("ms_events", { days }),
+  msTodo: () => callOrThrow<MsTodo>("ms_todo"),
+  msTodoAdd: (title: string, due: string | null) => callOrThrow<MsTodo>("ms_todo_add", { title, due }),
+  msTodoDone: (listId: string, taskId: string) => callOrThrow<void>("ms_todo_done", { listId, taskId }),
+  msDrive: (query: string) => callOrThrow<MsDriveItem[]>("ms_drive", { query }),
   trelloPending: () => callOrThrow<TrelloCard[]>("trello_pending"),
   /** A whole board with lists and cards (null = the default board). */
   trelloBoard: (boardId: string | null) => callOrThrow<TrelloBoardView>("trello_board", { boardId }),
@@ -631,6 +638,42 @@ export interface TrelloStatus {
   connected: boolean;
   /** @username when connected. */
   user: string;
+}
+
+export interface MsMail {
+  id: string;
+  from: string;
+  subject: string;
+  /** "dd/mm HH:MM". */
+  date: string;
+  preview: string;
+  unread: boolean;
+  webLink: string;
+}
+
+export interface MsEvent {
+  id: string;
+  title: string;
+  /** Local "AAAA-MM-DDTHH:MM". */
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string;
+  online: boolean;
+}
+
+export interface MsTodo {
+  listId: string;
+  listName: string;
+  tasks: { id: string; title: string; due: string }[];
+}
+
+export interface MsDriveItem {
+  name: string;
+  url: string;
+  modified: string;
+  folder: boolean;
+  size: number;
 }
 
 export interface MsStatus {

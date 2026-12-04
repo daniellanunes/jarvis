@@ -16,6 +16,8 @@ export interface MeetingsHost {
   toast(text: string): void;
   /** The meeting being recorded, and since when (ms). */
   recording(): { id: string; title: string; startedAt: number } | null;
+  /** An empty page with the mascot (asleep), when the host has one. */
+  empty?(text: string): HTMLElement;
 }
 
 function dateOf(unix: number): string {
@@ -416,7 +418,7 @@ export function createMeetingsTab(host: MeetingsHost) {
     );
     const items = (list ?? []).filter((m) => m.status !== "recording");
     if (list === null) main.append(h("div", { class: "tt-row-meta", text: "Carregando…" }));
-    else if (!items.length) main.append(h("div", { class: "tt-hint", text: "Nenhuma reunião gravada ainda." }));
+    else if (!items.length) main.append(host.empty?.("Nenhuma reunião gravada ainda.") ?? h("div", { class: "tt-hint", text: "Nenhuma reunião gravada ainda." }));
     else main.append(h("div", { class: "meet-rows" }, ...items.map(row)));
   }
 

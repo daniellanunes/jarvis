@@ -20,6 +20,55 @@ pub const PANEL_H: f64 = 520.0;
 /// Logical size of the invisible strip that wakes the island when it is hidden.
 /// Jarvis draws a small visible lip in it, so the user knows where to point.
 pub const STRIP_W: f64 = 240.0;
+/// The open panel at most (a big monitor); it shrinks to fit smaller ones,
+/// never below PANEL_W × PANEL_H.
+pub const PANEL_MAX_W: f64 = 1120.0;
+pub const PANEL_MAX_H: f64 = 720.0;
+
+/// The window's size with the panel open, for a monitor of `mon_w` × `mon_h`
+/// logical pixels: about 62 % × 66 % of it, between the old size and the max.
+pub fn panel_size(mon_w: f64, mon_h: f64) -> (f64, f64) {
+    let w = (mon_w * 0.62).clamp(PANEL_W, PANEL_MAX_W).min((mon_w - 24.0).max(PANEL_W.min(mon_w)));
+    let h = (mon_h * 0.66).clamp(PANEL_H, PANEL_MAX_H).min((mon_h - 24.0).max(PANEL_H.min(mon_h)));
+    (w.round(), h.round())
+}
+
+/// Where the notch sits on the monitor: "top" (default), "left" or "right".
+pub fn edge_of(setting: &str) -> &'static str {
+    match setting {
+        "left" => "left",
+        "right" => "right",
+        _ => "top",
+    }
+}
+
+/// The wake strip's size: along the edge it sits on.
+pub fn strip_size(edge: &str) -> (f64, f64) {
+    if edge == "top" {
+        (STRIP_W, STRIP_H)
+    } else {
+        (STRIP_H, STRIP_W)
+    }
+}
+
+/// The window's top-left on the monitor (physical px) for its edge.
+pub fn place(edge: &str, mon: (i32, i32, u32, u32), win: (u32, u32)) -> (i32, i32) {
+    let (mx, my, mw, mh) = mon;
+    let (w, h) = (win.0 as i32, win.1 as i32);
+    match edge {
+        "left" => (mx, my + (mh as i32 - h) / 2),
+        "right" => (mx + mw as i32 - w, my + (mh as i32 - h) / 2),
+        _ => (mx + (mw as i32 - w) / 2, my),
+    }
+}
+
+fn current_edge(app: &AppHandle) -> &'static str {
+    let s = app
+        .try_state::<crate::Shared>()
+        .map(|s| s.settings.lock().unwrap().jarvis_notch_edge.clone())
+        .unwrap_or_else(|| crate::settings::load().jarvis_notch_edge);
+    edge_of(&s)
+}
 pub const STRIP_H: f64 = 10.0;
 
 pub const WINDOW_LABEL: &str = "island";
@@ -373,11 +422,11 @@ pub fn apply_geometry(app: &AppHandle, pref: &str, collapsed: bool) {
     let mp = *m.position();
     let ms = *m.size();
 
-    let (lw, lh) = if collapsed { (STRIP_W, STRIP_H) } else { (PANEL_W, PANEL_H) };
+    let edge = current_edge(app);
+    let (lw, lh) = if collapsed { strip_size(edge) } else { panel_size(ms.width as f64 / scale, ms.height as f64 / scale) };
     let pw = (lw * scale).round().max(1.0) as u32;
     let ph = (lh * scale).round().max(1.0) as u32;
-    let x = mp.x + (ms.width as i32 - pw as i32) / 2;
-    let y = mp.y;
+    let (x, y) = place(edge, (mp.x, mp.y, ms.width, ms.height), (pw, ph));
 
     // GTK never sizes a non-resizable window below its natural size (200 px
     // here), so on Linux the 6 px wake strip would stay a 200 px block. tao
@@ -504,11 +553,13 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
                     let _ = win.set_ignore_cursor_events(!accept);
                 }
 
-                // The page only needs the cursor for the pill (hidden mode), not
-                // with the panel open; and ~30 Hz is plenty. Each event runs a
-                // script in the window: at 120 Hz it made scrolling stutter.
+                // The page wants the cursor anywhere on the screen (the mascot's
+                // eyes follow it; the pill in hidden mode). ~30 Hz with the panel
+                // closed, ~14 Hz open: each event runs a script in the window, and
+                // at 120 Hz it made scrolling stutter.
                 let panel_open = !gate.collapsed.load(Ordering::Relaxed) && r.h > 120.0;
-                if !panel_open && last_emit.elapsed() >= Duration::from_millis(33) {
+                let every = Duration::from_millis(if panel_open { 70 } else { 33 });
+                if last_emit.elapsed() >= every {
                     last_emit = std::time::Instant::now();
                     let _ = win.emit("cursor", CursorPayload { x, y });
                 }
@@ -577,7 +628,8 @@ pub fn refresh_click_through(app: &AppHandle, gate: &PollGate) {
         // The wake strip itself, never "the whole window": if the window ever
         // fails to shrink to the strip, the rest of it must not swallow clicks
         // meant for whatever sits under the top of the screen.
-        Some((0.0, 0.0, STRIP_W, STRIP_H))
+        let (w, h) = strip_size(current_edge(app));
+        Some((0.0, 0.0, w, h))
     } else {
         let r = *gate.rect.lock().unwrap();
         if r.w <= 0.0 {
@@ -597,5 +649,31 @@ pub fn refresh_click_through(app: &AppHandle, gate: &PollGate) {
 pub fn set_ignore_cursor(app: &AppHandle, ignore: bool) {
     if let Some(win) = window(app) {
         let _ = win.set_ignore_cursor_events(ignore);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_open_panel_grows_with_the_monitor() {
+        assert_eq!(panel_size(1920.0, 1080.0), (1120.0, 713.0));
+        assert_eq!(panel_size(2560.0, 1440.0), (1120.0, 720.0), "never past the max");
+        assert_eq!(panel_size(1366.0, 768.0), (860.0, 520.0), "a small screen keeps the old size");
+        assert_eq!(panel_size(1707.0, 960.0), (1058.0, 634.0), "150 % on a 2560 × 1440");
+    }
+
+    #[test]
+    fn the_notch_sits_on_its_edge() {
+        let mon = (0, 0, 1920, 1080);
+        assert_eq!(place("top", mon, (1120, 713)), (400, 0));
+        assert_eq!(place("left", mon, (1120, 713)), (0, 183));
+        assert_eq!(place("right", mon, (1120, 713)), (800, 183));
+        // A second monitor to the right.
+        assert_eq!(place("right", (1920, 0, 1920, 1080), (10, 240)), (3830, 420));
+        assert_eq!(strip_size("top"), (STRIP_W, STRIP_H));
+        assert_eq!(strip_size("left"), (STRIP_H, STRIP_W));
+        assert_eq!(edge_of("lado"), "top");
     }
 }
