@@ -529,6 +529,19 @@ if (scroll) {
     }
   }, 1400);
 }
+// The status bar: "?status=thinking" / "executing" (what the brain reports).
+const statusSim = params.get("status");
+if (statusSim) {
+  setTimeout(
+    () =>
+      (window as any).__emit?.("jarvis-status", {
+        phase: statusSim,
+        title: statusSim === "executing" ? "Abrindo o Spotify" : "Jarvis está analisando o resultado…",
+        detail: statusSim === "executing" ? "Tocando Dawn FM" : "Agente: Orquestrador",
+      }),
+    600,
+  );
+}
 if (params.has("alert")) {
   setTimeout(() => (window as any).__emit("jarvis-alert", { title: "Reunião com cliente", body: "em 10 minutos · 15:30" }), 1200);
 }

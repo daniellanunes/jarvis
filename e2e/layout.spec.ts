@@ -40,3 +40,27 @@ test("com foto de fundo, os cabeçalhos da Agenda não viram faixas sólidas", a
   // A translucent tint (alpha < 1), not the solid panel colour.
   expect(bg).toMatch(/rgba?\(.*,\s*0?\.\d+\)|color\(srgb .* \/ 0?\.\d+\)|oklab|color-mix/);
 });
+
+for (const [edge, status] of [["right", "thinking"], ["left", "executing"]]) {
+  test(`na lateral (${edge}), a barra de status (${status}) fica em uma linha presa à borda`, async ({ page }) => {
+    await page.goto(`${PREVIEW}?edge=${edge}&status=${status}`);
+    const bar = page.locator(".notch-voice-bar");
+    await expect(bar).toBeVisible();
+    await expect(bar.locator(".notch-pill-title")).toHaveText(status === "thinking" ? "Jarvis está analisando o resultado…" : "Abrindo o Spotify");
+    const b = (await bar.boundingBox())!;
+    expect(b.height, "one row, not a stack").toBeLessThan(80);
+    // Mascot and text side by side, not one above the other.
+    const mascot = (await bar.locator(".notch-mochi-slot").boundingBox())!;
+    const text = (await bar.locator(".notch-pill-title").boundingBox())!;
+    expect(Math.abs(mascot.y + mascot.height / 2 - (text.y + text.height / 2))).toBeLessThan(16);
+    // Hanging from its edge, the mascot on that side.
+    const vw = page.viewportSize()!.width;
+    if (edge === "right") {
+      expect(Math.round(b.x + b.width)).toBe(vw);
+      expect(mascot.x).toBeGreaterThan(text.x);
+    } else {
+      expect(Math.round(b.x)).toBe(0);
+      expect(mascot.x).toBeLessThan(text.x);
+    }
+  });
+}

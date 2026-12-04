@@ -66,12 +66,39 @@ html.edge-left .notch-pill:hover {
 html.edge-right .notch-pill:hover {
   transform: translateX(-1px);
 }
-html.edge-left .notch-pill-left,
-html.edge-right .notch-pill-left,
-html.edge-left .notch-pill-right,
-html.edge-right .notch-pill-right {
+/* Only the tab stacks its contents; the status bar (thinking, answering,
+   listening) stays a row, hanging from the edge. */
+html.edge-left .notch-pill > .notch-pill-left,
+html.edge-right .notch-pill > .notch-pill-left,
+html.edge-left .notch-pill > .notch-pill-right,
+html.edge-right .notch-pill > .notch-pill-right {
   flex-direction: column;
   gap: 6px;
+}
+
+/* The status bar on the side: a row from the edge, as wide as its text needs
+   (up to 460 px), the mascot on the edge's side. */
+html.edge-left .notch-voice-bar,
+html.edge-right .notch-voice-bar {
+  min-width: 0;
+  width: auto;
+  max-width: min(460px, calc(100vw - 24px));
+}
+html.edge-left .notch-voice-bar.thinking,
+html.edge-right .notch-voice-bar.thinking,
+html.edge-left .notch-voice-bar.executing,
+html.edge-right .notch-voice-bar.executing {
+  min-width: 300px;
+}
+html.edge-right .notch-voice-bar {
+  flex-direction: row-reverse;
+}
+html.edge-right .notch-voice-bar > .notch-pill-left {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+html.edge-right .notch-voice-bar .notch-status-copy {
+  align-items: flex-end;
 }
 /* What is playing does not fit a 52 px tab: the Início and the panel show it. */
 html.edge-left .notch-pill .notch-pill-title,

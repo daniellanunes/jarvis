@@ -30,6 +30,8 @@ export function createMicrosoftCard(host: MicrosoftHost) {
   let status: MsStatus | null = null;
   let busy = false;
   let msg = "";
+  /** What was typed in the ID field (survives a redraw while typing). */
+  let typedId: string | null = null;
 
   async function refresh() {
     status = (await Bridge.msStatus().catch(() => null)) ?? { configured: false, connected: false, name: "", email: "", kind: "" };
@@ -72,7 +74,8 @@ export function createMicrosoftCard(host: MicrosoftHost) {
       );
       return el;
     }
-    const idIn = h("input", { class: "input", placeholder: "ID do aplicativo (cliente), ex.: 1b9a2c3d-…", value: State.settings.jarvisMsClientId ?? "", style: "flex:1;height:34px" }) as HTMLInputElement;
+    const idIn = h("input", { class: "input", placeholder: "ID do aplicativo (cliente), ex.: 1b9a2c3d-…", value: typedId ?? State.settings.jarvisMsClientId ?? "", style: "flex:1;height:34px" }) as HTMLInputElement;
+    idIn.addEventListener("input", () => (typedId = idIn.value));
     const note = h("span", { class: "tt-row-meta", text: msg });
     const connect = async () => {
       if (busy) return;

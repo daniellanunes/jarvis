@@ -24,6 +24,10 @@ export function createHomeTab(host: HomeHost) {
   let error = "";
   let query = "";
   let fetchedAt = 0;
+  /** The connect card's last message and what was typed (kept across redraws). */
+  let connectMsg = "";
+  let typedUrl: string | null = null;
+  let typedToken = "";
   const busy = new Set<string>();
 
   async function refreshStatus() {
@@ -180,19 +184,24 @@ export function createHomeTab(host: HomeHost) {
       );
       return card;
     }
-    const url = h("input", { class: "input", placeholder: "Endereço, ex.: http://homeassistant.local:8123", value: State.settings.jarvisHaUrl ?? "", style: "flex:1;height:34px" }) as HTMLInputElement;
-    const token = h("input", { class: "input", type: "password", placeholder: "Token de acesso de longa duração", style: "flex:1;height:34px" }) as HTMLInputElement;
-    const msg = h("span", { class: "tt-row-meta" });
+    const url = h("input", { class: "input", placeholder: "Endereço, ex.: http://homeassistant.local:8123", value: typedUrl ?? State.settings.jarvisHaUrl ?? "", style: "flex:1;height:34px" }) as HTMLInputElement;
+    const token = h("input", { class: "input", type: "password", placeholder: "Token de acesso de longa duração", value: typedToken, style: "flex:1;height:34px" }) as HTMLInputElement;
+    url.addEventListener("input", () => (typedUrl = url.value));
+    token.addEventListener("input", () => (typedToken = token.value));
+    const msg = h("span", { class: "tt-row-meta", text: connectMsg });
     const connect = async () => {
-      msg.textContent = "Conectando…";
+      connectMsg = "Conectando…";
+      msg.textContent = connectMsg;
       try {
         status = await Bridge.haConnect(url.value, token.value);
         list = null;
+        connectMsg = "";
+        typedToken = "";
         host.toast(`Home Assistant conectado${status.name ? `: ${status.name}` : ""}.`);
-        host.rerender();
       } catch (e) {
-        msg.textContent = clean(e);
+        connectMsg = clean(e);
       }
+      host.rerender();
     };
     card.append(
       h("div", { class: "tt-searchbar" }, url),
