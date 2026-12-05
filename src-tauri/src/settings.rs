@@ -183,6 +183,12 @@ pub struct Settings {
     pub jarvis_ms_client_id: String,
     /// Smart Life / Tuya: the data center of the user's cloud project ("us", "eu"…).
     pub jarvis_tuya_region: String,
+    /// Notion: where new notes go ("page:<id>" or "data_source:<id>", "" = not chosen).
+    pub jarvis_notion_notes: String,
+    /// Notion: the tasks database (a data source id, "" = none).
+    pub jarvis_notion_tasks: String,
+    /// Notion: where each meeting's summary goes ("page:<id>" / "data_source:<id>", "" = off).
+    pub jarvis_notion_meetings: String,
     /// Write what is said, names and messages into the log (off: only sizes).
     pub jarvis_log_content: bool,
     /// "system" (follow Windows) | "light" | "dark".
@@ -302,6 +308,9 @@ impl Default for Settings {
             jarvis_ha_favorites: Vec::new(),
             jarvis_ms_client_id: String::new(),
             jarvis_tuya_region: "us".into(),
+            jarvis_notion_notes: String::new(),
+            jarvis_notion_tasks: String::new(),
+            jarvis_notion_meetings: String::new(),
             jarvis_log_content: false,
             jarvis_scheme: "system".into(),
             jarvis_accent: "lime".into(),
@@ -642,6 +651,9 @@ mod tests {
   "jarvisHaFavorites": ["light.sala"],
   "jarvisMsClientId": "1b9a2c3d-4e5f-6789-abcd-ef0123456789",
   "jarvisTuyaRegion": "eu",
+  "jarvisNotionNotes": "page:n1",
+  "jarvisNotionTasks": "d1",
+  "jarvisNotionMeetings": "data_source:m1",
   "jarvisLogContent": true,
   "jarvisScheme": "light",
   "jarvisAccent": "cyan",
@@ -1105,6 +1117,9 @@ mod tests {
                 "jarvisHaFavorites",
                 "jarvisMsClientId",
                 "jarvisTuyaRegion",
+                "jarvisNotionNotes",
+                "jarvisNotionTasks",
+                "jarvisNotionMeetings",
                 "jarvisLogContent",
                 "jarvisScheme",
                 "jarvisAccent",

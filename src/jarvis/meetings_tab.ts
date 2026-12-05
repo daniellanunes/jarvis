@@ -365,6 +365,7 @@ export function createMeetingsTab(host: MeetingsHost) {
           "div",
           { class: "row", style: "gap:6px" },
           m.note ? h("button", { class: "btn btn-sm", text: "Abrir no Obsidian", onclick: () => void Bridge.meetingOpenNote(m.id).catch((e) => host.toast(String(e))) }) : "",
+          m.notionUrl ? h("button", { class: "btn btn-sm", text: "Abrir no Notion", onclick: () => void Bridge.jarvisOpenTarget(m.notionUrl) }) : "",
           m.status === "error" ? h("button", { class: "btn btn-sm", text: "Tentar de novo", onclick: () => void Bridge.meetingRetry(m.id).then(refresh) }) : "",
           h("button", {
             class: `btn btn-sm btn-ghost ${deleting ? "danger" : ""}`,

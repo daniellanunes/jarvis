@@ -42,6 +42,8 @@ import { clockOf, createMeetingsTab } from "./meetings_tab";
 import { createHomeTab } from "./home_tab";
 import { createMicrosoftCard } from "./microsoft_card";
 import { createMicrosoftTab } from "./microsoft_tab";
+import { createNotionCard } from "./notion_card";
+import { createNotionTab } from "./notion_tab";
 import type { Meeting } from "../core/bridge";
 import { createNotchWidgets } from "./notch_widgets";
 import { createToolTabs } from "./tool_tabs";
@@ -62,6 +64,7 @@ type TabId =
   | "meetings"
   | "casa"
   | "microsoft"
+  | "notion"
   | "clipboard"
   | "routines"
   | "nicknames"
@@ -318,6 +321,7 @@ const ICONS = {
   chevronUp: "M18 15l-6-6-6 6",
   calendar: "M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4",
   microsoft: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  notion: "M5 4h11l3 3v13H5z M9 16V9l6 7V9",
   casa: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   trello: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 7h3v9H7z M14 7h3v5h-3z",
   meetings: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8",
@@ -504,6 +508,26 @@ export async function startJarvisNotch(root: HTMLElement) {
   });
   // Whether it is connected, for the tab's first look.
   void microsoftCard.refresh();
+  const notionCard = createNotionCard({
+    rerender: () => render(),
+    saveSettings: async (s) => {
+      await saveSettings(s);
+      notionTab.reset();
+    },
+    toast: (t) => showToast(t),
+    changed: () => notionTab.reset(),
+  });
+  const notionTab = createNotionTab({
+    rerender: () => render(),
+    toast: (t) => showToast(t),
+    openSettings: () => {
+      settingsSubTab = "brain";
+      openTab("settings");
+    },
+    card: () => notionCard.card(),
+    status: () => notionCard.status(),
+  });
+  void notionCard.refresh();
   const meetingsTab = createMeetingsTab({
     rerender: () => render(),
     saveSettings: (s) => saveSettings(s),
@@ -4911,6 +4935,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       homeTab.settingsCard(),
       homeTab.tuyaCard(),
       microsoftCard.card(),
+      notionCard.card(),
       renderBrowserLogins(),
       renderFolderSettings(),
       sectionHead("Sobre"),
@@ -5249,6 +5274,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
       { id: "mail", label: "E-mail", icon: ICONS.mail },
       { id: "microsoft", label: "Microsoft 365", icon: ICONS.microsoft },
+      { id: "notion", label: "Notion", icon: ICONS.notion },
       { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
       {
         id: "tasks",
@@ -5362,6 +5388,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         case "meetings": meetingsTab.render(main); break;
         case "casa": homeTab.render(main); break;
         case "microsoft": microsoftTab.render(main); break;
+        case "notion": notionTab.render(main); break;
         case "trello":
           main.classList.add("main-flush");
           main.append(trelloPanel.el);

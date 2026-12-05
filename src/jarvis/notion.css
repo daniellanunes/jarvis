@@ -1,0 +1,135 @@
+/* Notion tab and card: the reader shows a page's Markdown as quiet blocks. */
+
+.nt-icon {
+  width: 20px;
+  flex: none;
+  text-align: center;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+.notion-reader {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  padding: 12px 14px 14px;
+}
+.nt-title {
+  font-size: 17px;
+  font-weight: 650;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.nt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.nt-h1,
+.nt-h2,
+.nt-h3 {
+  font-weight: 650;
+  margin-top: 6px;
+}
+.nt-h1 {
+  font-size: 16px;
+}
+.nt-h2 {
+  font-size: 14.5px;
+}
+.nt-h3 {
+  font-size: 13.5px;
+}
+.nt-gap {
+  height: 4px;
+}
+.nt-li {
+  position: relative;
+  padding-left: 16px;
+}
+.nt-bullet::before {
+  content: "•";
+  position: absolute;
+  left: 4px;
+  color: var(--muted);
+}
+.nt-number::before {
+  content: "–";
+  position: absolute;
+  left: 3px;
+  color: var(--muted);
+}
+.nt-quote {
+  border-left: 3px solid var(--line);
+  padding-left: 10px;
+  color: var(--muted);
+}
+.nt-todo {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.nt-todo.done > span:last-child {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.nt-box {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  flex: none;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 11px;
+  text-align: center;
+}
+.nt-todo.done .nt-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink, #10130a);
+}
+.nt-code {
+  margin: 2px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.notion-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.notion-note-body {
+  min-height: 160px;
+  resize: vertical;
+  padding: 8px 10px;
+  line-height: 1.45;
+  font: inherit;
+}
+
+.notion-picks {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.notion-pick {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .notion-pick {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

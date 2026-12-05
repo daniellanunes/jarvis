@@ -200,6 +200,7 @@ pub fn declarations() -> Vec<Value> {
     // Integrations offer their tools only while connected.
     list.extend(crate::home_assistant::declarations());
     list.extend(crate::microsoft::declarations());
+    list.extend(crate::notion::declarations());
     list
 }
 
@@ -216,7 +217,7 @@ pub const PROMPT_RULES: &str = r#"
 14. "Abre/abri X" (abri é como a transcrição escreve "abre"): para PROGRAMAS chame `open_target` só com o nome do app (ex.: "OpenBot", "Obsidian", "Steam") — ele acha o atalho no menu Iniciar. Nunca abra notas, .md ou arquivos soltos para atender "abre X" a menos que o usuário peça um arquivo. Responda sobre o app que ele pediu, não sobre o pedido anterior."#;
 
 pub fn status_line(name: &str, args: &Value) -> Option<(String, String)> {
-    if let Some(line) = crate::home_assistant::status_line(name, args).or_else(|| crate::microsoft::status_line(name, args)) {
+    if let Some(line) = crate::home_assistant::status_line(name, args).or_else(|| crate::microsoft::status_line(name, args)).or_else(|| crate::notion::status_line(name, args)) {
         return Some(line);
     }
     let s = |k: &str| args[k].as_str().unwrap_or("").to_string();
@@ -387,7 +388,10 @@ pub async fn run(
 ) -> Option<(bool, String, String)> {
     let integration = match crate::home_assistant::run_tool(name, args, queue).await {
         Some(r) => Some(r),
-        None => crate::microsoft::run_tool(name, args, queue).await,
+        None => match crate::microsoft::run_tool(name, args, queue).await {
+            Some(r) => Some(r),
+            None => crate::notion::run_tool(name, args).await,
+        },
     };
     if let Some(r) = integration {
         return Some(match r {

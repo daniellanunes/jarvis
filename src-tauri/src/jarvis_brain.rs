@@ -724,6 +724,9 @@ async fn jarvis_ask_inner(
     if crate::home_assistant::any_connected() {
         system_prompt.push_str(&crate::home_assistant::prompt_rule());
     }
+    if crate::notion::connected() {
+        system_prompt.push_str(crate::notion::PROMPT_RULE);
+    }
     if crate::microsoft::connected() {
         system_prompt.push_str(crate::microsoft::PROMPT_RULE);
     }
@@ -2312,7 +2315,7 @@ async fn execute_native_tool(
     // Reading tools are harmless to repeat on another AI; everything else counts.
     if !matches!(
         name,
-        "get_pc_state" | "browser_snapshot" | "browser_read" | "calendar_list" | "gmail_search" | "gmail_read" | "daily_briefing" | "file_search" | "notes_search" | "notes_read" | "internet_status" | "github_overview"
+        "get_pc_state" | "browser_snapshot" | "browser_read" | "calendar_list" | "gmail_search" | "gmail_read" | "daily_briefing" | "file_search" | "notes_search" | "notes_read" | "internet_status" | "github_overview" | "notion_buscar" | "notion_ler" | "notion_tarefas"
     ) {
         TOOL_RUNS.fetch_add(1, Ordering::Relaxed);
     }

@@ -97,6 +97,19 @@ const haDemo = [
 ];
 
 // A fictional Smart Life / Tuya house: a plug, a power strip and a bulb.
+const notionAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const notionDemo = [
+  { id: "pg-ideias", kind: "page", title: "Ideias do Jarvis", url: "https://notion.so/ideias", edited: notionAgo(2), icon: "💡" },
+  { id: "pg-viagem", kind: "page", title: "Viagem de fim de ano", url: "https://notion.so/viagem", edited: notionAgo(30), icon: "✈️" },
+  { id: "ds-tarefas", kind: "data_source", title: "Tarefas", url: "https://notion.so/tarefas", edited: notionAgo(50), icon: "" },
+  { id: "pg-reunioes", kind: "page", title: "Reuniões", url: "https://notion.so/reunioes", edited: notionAgo(200), icon: "" },
+];
+const notionTasks = [
+  { id: "t1", title: "Gravar o vídeo do Reels", done: false, due: "2026-12-09", url: "" },
+  { id: "t2", title: "Responder o contador", done: false, due: "", url: "" },
+  { id: "t3", title: "Pagar o boleto", done: true, due: "2026-12-01", url: "" },
+];
+
 const tuyaDemo = [
   ha("tuya:p1:switch_1", "Tomada do aquecedor", "", "on", { domain: "switch", powerW: 35.2 }),
   ha("tuya:s1:switch_1", "Filtro da mesa 1", "", "on", { domain: "switch" }),
@@ -270,6 +283,43 @@ const answers: Record<string, (args: any) => unknown> = {
     return { connected: true, region: a.region, devices: tuyaDemo.length, error: "" };
   },
   tuya_disconnect: () => undefined,
+  // ── Notion (?notion=on) ──
+  notion_status: () => (params.get("notion") === "on" ? { connected: true, workspace: "Notion da Ana", error: "" } : { connected: false, workspace: "", error: "" }),
+  notion_connect: (a: any) => {
+    if (String(a?.token ?? "").trim().length < 20) throw new Error("Cole o token da integração (começa com \"ntn_\" ou \"secret_\").");
+    return { connected: true, workspace: "Notion da Ana", error: "" };
+  },
+  notion_disconnect: () => undefined,
+  notion_search: (a: any) => {
+    const q = String(a?.query ?? "").toLowerCase();
+    const kind = String(a?.kind ?? "");
+    return notionDemo.filter((p) => (!q || p.title.toLowerCase().includes(q)) && (!kind || p.kind === kind));
+  },
+  notion_read: (a: any) => {
+    if (a?.id !== "pg-ideias") return "Só um parágrafo.";
+    return [
+      "# Ideias do Jarvis",
+      "",
+      "Coisas para a **próxima versão**:",
+      "",
+      "- Integração com o Notion",
+      "- [x] Smart Life",
+      "- [ ] Voz local para os vídeos",
+      "",
+      "> Lançar antes do Natal.",
+    ].join("\n");
+  },
+  notion_tasks: () => ({ name: "Tarefas", url: "https://notion.so/tarefas", tasks: notionTasks.filter((t) => !t.done) }),
+  notion_task_add: (a: any) => {
+    const t = { id: `t${notionTasks.length + 1}`, title: a.title, done: false, due: a.due ?? "", url: "" };
+    notionTasks.unshift(t);
+    return t;
+  },
+  notion_task_done: (a: any) => {
+    const t = notionTasks.find((x) => x.id === a.id);
+    if (t) t.done = a.done;
+  },
+  notion_note: (a: any) => ({ id: "pg-new", kind: "page", title: a.title, url: "", edited: new Date().toISOString(), icon: "" }),
   ha_toggle: (a: any) => {
     const e = [...haDemo, ...tuyaDemo].find((x) => x.id === a.entityId)!;
     if (e.domain === "scene") return e;
@@ -403,7 +453,7 @@ const answers: Record<string, (args: any) => unknown> = {
   wakeword_status: () => ({ active: params.has("enrolled"), enrolled: params.has("enrolled"), samples: 0, samplesWanted: 6, error: "" }),
   wakeword_restart: () => null,
   weather_now: (a: any) => ({ place: a?.city ? `${a.city}, Pernambuco` : "Recife, Pernambuco", temp: 30.9, feels: 35.5, max: 31.3, min: 25.8, rainChance: 40, code: 2, isDay: true, kind: params.get("wkind") ?? "partly", label: "Parcialmente nublado" }),
-  boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisScheme: params.get("scheme") ?? "dark", jarvisAccent: params.get("accent") ?? "lime", jarvisBackground: params.get("bg") ?? "none", jarvisNotchShape: params.get("shape") ?? "notch", jarvisNotchEdge: params.get("edge") ?? "top", jarvisSeason: params.get("season") ?? "off", ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),
+  boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisScheme: params.get("scheme") ?? "dark", jarvisAccent: params.get("accent") ?? "lime", jarvisBackground: params.get("bg") ?? "none", jarvisNotchShape: params.get("shape") ?? "notch", jarvisNotchEdge: params.get("edge") ?? "top", jarvisSeason: params.get("season") ?? "off", ...(params.get("notion") === "on" && !params.has("notion-blank") ? { jarvisNotionNotes: "page:pg-ideias", jarvisNotionTasks: "ds-tarefas", jarvisNotionMeetings: "page:pg-reunioes" } : {}), ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),
   jarvis_data_load: () => data,
   jarvis_brain_status: () => ({
     groqConfigured: true, geminiConfigured: true, openaiConfigured: false, claudeConfigured: true, ollamaUrl: "", brainMode: "auto",

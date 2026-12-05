@@ -72,6 +72,8 @@ pub struct Meeting {
     pub trello_pending: bool,
     /// The meeting's own Trello card (the "checklist" format), its id.
     pub trello_card: String,
+    /// The meeting's page in the Notion (link), when Ajustes send it there.
+    pub notion_url: String,
 }
 
 /// The two tracks of a piece and how the transcript names who spoke.
@@ -905,6 +907,22 @@ pub async fn process(id: &str) -> Result<(), String> {
                     Ok(n) => cards = n,
                     Err(e) => crate::log::line(format!("reunião: Trello: {e}")),
                 }
+            }
+        }
+
+        // 3b) The meeting's page in the Notion (summary, decisions, tasks as to-dos).
+        if crate::notion::connected() && m.notion_url.is_empty() && !m.summary.is_empty() {
+            let date = chrono::DateTime::from_timestamp(m.started, 0).map(|d| d.with_timezone(&chrono::Local).format("%d/%m/%Y").to_string()).unwrap_or_default();
+            let tasks: Vec<crate::notion::MeetingTask> = m
+                .tasks
+                .iter()
+                .filter(|t| !t.skip)
+                .map(|t| crate::notion::MeetingTask { text: t.text.clone(), owner: t.owner.clone(), due: t.due.clone() })
+                .collect();
+            match crate::notion::meeting_page(&m.title, &date, &m.summary, &m.decisions, &tasks).await {
+                Ok(Some(url)) => m.notion_url = url,
+                Ok(None) => {}
+                Err(e) => crate::log::line(format!("reunião: Notion: {e}")),
             }
         }
 

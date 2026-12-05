@@ -250,6 +250,12 @@ export interface Settings {
   jarvisMsClientId?: string;
   /** Smart Life / Tuya: the cloud project's data center. */
   jarvisTuyaRegion?: string;
+  /** Notion: where new notes go ("page:<id>" / "data_source:<id>", "" = not chosen). */
+  jarvisNotionNotes?: string;
+  /** Notion: the tasks database (data source id). */
+  jarvisNotionTasks?: string;
+  /** Notion: where meeting summaries go ("" = off). */
+  jarvisNotionMeetings?: string;
   /** Write what is said, answers and names into the log (off: only sizes). */
   jarvisLogContent?: boolean;
   /** "system" (follow Windows) | "light" | "dark". */
@@ -344,6 +350,9 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisHaFavorites: [],
   jarvisMsClientId: "",
   jarvisTuyaRegion: "us",
+  jarvisNotionNotes: "",
+  jarvisNotionTasks: "",
+  jarvisNotionMeetings: "",
   jarvisLogContent: false,
   jarvisScheme: "system",
   jarvisAccent: "lime",

@@ -41,6 +41,7 @@ Desenvolvido por **[daniellanunes](https://github.com/daniellanunes)**
   - [10. Trello (opcional)](#10-trello-opcional)
   - [11. Casa inteligente — Home Assistant e Smart Life/Tuya (opcional)](#11-casa-inteligente--home-assistant-e-smart-lifetuya-opcional)
   - [12. Microsoft 365 — Outlook, calendário, To Do e OneDrive (opcional)](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)
+  - [13. Notion — páginas, anotações e tarefas (opcional)](#13-notion--páginas-anotações-e-tarefas-opcional)
 - [Usando no dia a dia](#usando-no-dia-a-dia)
 - [Privacidade e segurança](#privacidade-e-segurança)
 - [Solução de problemas](#solução-de-problemas)
@@ -630,6 +631,50 @@ Com **Google e Microsoft** conectados, ele consulta os dois quando você não di
 
 ---
 
+### 13. Notion — páginas, anotações e tarefas (opcional)
+
+O Jarvis procura e lê as suas páginas do Notion, cria anotações, cuida das tarefas de um banco de dados e pode mandar o resumo das reuniões para lá. Ele usa uma **integração interna** sua (de graça, uns 2 minutos):
+
+**1. Criar a integração (uma vez):**
+
+1. Abra [notion.so/profile/integrations](https://www.notion.so/profile/integrations) → **Nova integração**.
+2. Dê um nome (`Jarvis`), escolha o seu **espaço de trabalho** e o tipo **Interna**. Salve.
+3. Em **Capacidades**, deixe marcado **Ler conteúdo**, **Atualizar conteúdo** e **Inserir conteúdo**.
+4. Copie o **Token de integração interna** (começa com `ntn_`).
+
+**2. Conectar no Jarvis:** na aba **Notion** da barra lateral (ou em Ajustes → **IA & Voz** → **Pastas e integrações** → card **Notion**), cole o token e clique **Conectar**. O token fica no **Cofre de Credenciais do Windows**.
+
+**3. Liberar as páginas:** o Notion só deixa a integração ver o que você compartilhar com ela. Em cada página ou banco que o Jarvis pode usar: **•••** (canto de cima) → **Conexões** → escolha **Jarvis**. Compartilhar uma página libera também as que estão dentro dela — o mais simples é liberar uma página “mãe” (ex.: *Jarvis* ou *Pessoal*).
+
+**4. Escolher onde guardar cada coisa** (no card do Notion, em Ajustes):
+
+| Opção | Para quê |
+|---|---|
+| **Anotações novas vão para** | A página (ou banco) onde “anota no Notion…” cria as páginas novas |
+| **Banco de tarefas** | Um banco de dados com uma caixa de **feito** (checkbox) ou uma coluna de **status**; se tiver uma coluna de data, ela vira o prazo |
+| **Resumo das reuniões** | Cada reunião gravada vira uma página aqui, com o resumo, as decisões e as tarefas. **Não mandar para o Notion** desliga |
+
+**Por voz:**
+
+| Você diz | O que acontece |
+|---|---|
+| “O que tem na minha página de ideias no Notion?” | Acha a página pelo título e lê |
+| “Procura no Notion a página da viagem” | Lista as páginas com esse título |
+| “Anota no Notion: comprar café e pilhas” | Cria uma página na pasta de anotações |
+| “Acrescenta na página da viagem: reservar o hotel” | Escreve no fim da página |
+| “Cria uma página no Notion sobre o lançamento” | Cria a página (dentro da que você disser, se disser) |
+| “Minhas tarefas do Notion” / “cria uma tarefa no Notion: pagar o boleto até sexta” / “conclui a tarefa do boleto” | Lê, cria e conclui no banco de tarefas |
+
+**Aba Notion** (barra lateral), em três seções:
+
+- **Páginas**: as editadas por último e a busca pelo título; um toque abre a página para ler, com **Abrir no Notion**;
+- **Tarefas**: as abertas do banco escolhido (vencidas em vermelho), adicionar com prazo e concluir com um toque;
+- **Nova anotação**: título e texto (aceita Markdown: `## título`, `- lista`, `- [ ] tarefa`) e **Salvar no Notion**.
+
+> A busca do Notion procura **pelo título** das páginas, não pelo texto de dentro. Se o Jarvis “não achar” uma página, confira se ela foi compartilhada com a integração (passo 3).
+
+---
+
 ### Reuniões
 
 Na aba **Reuniões** (ou por voz):
@@ -642,6 +687,7 @@ Na aba **Reuniões** (ou por voz):
    - **resume**, lista as **decisões** e as **tarefas** (com responsável, prazo e o **trecho** em que foram combinadas);
    - deixa as tarefas **esperando a sua revisão** (ou manda direto ao Trello, se você desligar a revisão);
    - salva a reunião como nota em **`Reuniões/`** no seu vault do Obsidian;
+   - com o **Notion** conectado e uma página escolhida em *Resumo das reuniões* ([passo 13](#13-notion--páginas-anotações-e-tarefas-opcional)), cria lá uma página com o resumo, as decisões e as tarefas (a reunião ganha o botão **Abrir no Notion**);
    - apaga o áudio (fica só o texto), e avisa: *“Reunião ‘Planejamento’ resumida, com 3 tarefas. Revise as tarefas na aba Reuniões para mandar ao Trello.”*
 4. **Revisar**: abra a reunião na aba. Em cada tarefa, desmarque o que não é tarefa e ajuste o texto, o responsável ou o prazo; depois clique **Mandar ao Trello**. Também dá para ver resumo, decisões, a transcrição — ou perguntar *“o que ficou decidido na última reunião?”*.
 
@@ -762,6 +808,8 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 | Google: **redirect_uri_mismatch** | O cliente precisa ser do tipo **App para computador** (passo 4.3), não “Aplicativo da Web”. |
 | Agenda desconecta toda semana | Publique o app (passo 4.2, item 4). |
 | Smart Life/Tuya: “data center errado” ou “nenhum aparelho” | O data center do projeto no iot.tuya.com, o escolhido no Jarvis e o do app têm que ser o mesmo (Brasil: **Western America**), e a conta do app precisa estar vinculada em **Devices → Link App Account** ([passo 11](#smart-life--tuya)). |
+| Notion: “não achei” uma página que existe | Ela não foi compartilhada com a integração: na página, **••• → Conexões → Jarvis** ([passo 13](#13-notion--páginas-anotações-e-tarefas-opcional)). A busca usa só o **título**. |
+| Notion: “token inválido” | Copie de novo o **Token de integração interna** em notion.so/profile/integrations (se ele foi renovado lá, o antigo para de funcionar). |
 | Smart Life/Tuya parou de responder | O período de teste do **IoT Core** venceu: renove de graça em iot.tuya.com → **Cloud → Cloud Services**. |
 | E-mail: “Gmail API não está ativada” | Ative a [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) no mesmo projeto. |
 | E-mail: “sem permissão para o Gmail” | Agenda → clique no seu e-mail → **Reconectar conta** e marque o Gmail. |

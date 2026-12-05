@@ -331,6 +331,19 @@ export const Bridge = {
   tuyaStatus: () => call<TuyaStatus>("tuya_status"),
   tuyaConnect: (accessId: string, accessSecret: string, region: string) => callOrThrow<TuyaStatus>("tuya_connect", { accessId, accessSecret, region }),
   tuyaDisconnect: () => callOrThrow<void>("tuya_disconnect"),
+  // ── Notion ───────────────────────────────────────────────────────────────
+  notionStatus: () => call<NotionStatus>("notion_status"),
+  notionConnect: (token: string) => callOrThrow<NotionStatus>("notion_connect", { token }),
+  notionDisconnect: () => callOrThrow<void>("notion_disconnect"),
+  /** By title; empty = most recently edited. `kind`: "page" | "data_source" | "" (both). */
+  notionSearch: (query: string, kind: "page" | "data_source" | "" = "") => callOrThrow<NotionItem[]>("notion_search", { query, kind }),
+  /** A page's content in Markdown. */
+  notionRead: (id: string) => callOrThrow<string>("notion_read", { id }),
+  notionTasks: () => callOrThrow<NotionTaskList>("notion_tasks"),
+  notionTaskAdd: (title: string, due: string | null) => callOrThrow<NotionTask>("notion_task_add", { title, due }),
+  notionTaskDone: (id: string, done: boolean) => callOrThrow<void>("notion_task_done", { id, done }),
+  /** A new page where Ajustes said notes go. */
+  notionNote: (title: string, markdown: string) => callOrThrow<NotionItem>("notion_note", { title, markdown }),
   // ── Microsoft 365 ────────────────────────────────────────────────────────
   msStatus: () => call<MsStatus>("ms_status"),
   msLogin: () => callOrThrow<MsStatus>("ms_login"),
@@ -716,6 +729,40 @@ export interface HaEntity {
   powerW: number | null;
 }
 
+export interface NotionStatus {
+  connected: boolean;
+  /** The workspace's name ("Notion de Ana"). */
+  workspace: string;
+  error: string;
+}
+
+export interface NotionItem {
+  id: string;
+  /** "page" | "data_source" (a database). */
+  kind: string;
+  title: string;
+  url: string;
+  /** Last edit, RFC 3339. */
+  edited: string;
+  /** The page's emoji, if any. */
+  icon: string;
+}
+
+export interface NotionTask {
+  id: string;
+  title: string;
+  done: boolean;
+  /** "AAAA-MM-DD" or "". */
+  due: string;
+  url: string;
+}
+
+export interface NotionTaskList {
+  name: string;
+  url: string;
+  tasks: NotionTask[];
+}
+
 export interface TuyaStatus {
   connected: boolean;
   /** The cloud project's data center ("us", "eu"…). */
@@ -784,6 +831,8 @@ export interface Meeting {
   trelloPending: boolean;
   /** The meeting's own Trello card (checklist format), its id. */
   trelloCard: string;
+  /** The meeting's page in the Notion ("" = none). */
+  notionUrl: string;
 }
 
 export interface MeetingRecording {

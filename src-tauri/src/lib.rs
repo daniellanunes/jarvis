@@ -64,6 +64,7 @@ mod spotify_api;
 mod tray;
 mod trello;
 mod tuya;
+mod notion;
 mod wakeword;
 mod whatsapp;
 mod weather;
@@ -905,6 +906,15 @@ pub fn run() {
             home_assistant::ha_disconnect,
             home_assistant::ha_entities,
             home_assistant::ha_toggle,
+            notion::notion_status,
+            notion::notion_connect,
+            notion::notion_disconnect,
+            notion::notion_search,
+            notion::notion_read,
+            notion::notion_tasks,
+            notion::notion_task_add,
+            notion::notion_task_done,
+            notion::notion_note,
             tuya::tuya_status,
             tuya::tuya_connect,
             tuya::tuya_disconnect,
