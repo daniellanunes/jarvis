@@ -547,17 +547,28 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
         "gemini" | "gemini-cli" => ("gemini", vec![]),
         _ => return Err(format!("Provedor CLI desconhecido: {provider}")),
     };
-    let bin = find_cli_binary(bin_name).ok_or_else(|| {
-        format!("CLI '{bin_name}' não encontrado no PATH. Instale primeiro para fazer login.")
-    })?;
+    let found = find_cli_binary(bin_name);
+    // Claude Code missing: the official installer first, in the same window.
+    if found.is_none() && bin_name != "claude" {
+        return Err(format!("CLI '{bin_name}' não encontrado no PATH. Instale primeiro para fazer login."));
+    }
 
     #[cfg(windows)]
     {
-        let bin_str = bin.to_string_lossy().to_string();
-        let cmdline = if args.is_empty() {
-            format!("& '{bin_str}'")
-        } else {
-            format!("& '{bin_str}' {}", args.join(" "))
+        let cmdline = match &found {
+            Some(bin) => {
+                let bin_str = bin.to_string_lossy().replace('\'', "''");
+                let run = if args.is_empty() { format!("& '{bin_str}'") } else { format!("& '{bin_str}' {}", args.join(" ")) };
+                if bin_name == "claude" {
+                    format!("Write-Host 'Entrando na sua conta Claude (Claude Code)...'; {run}; Write-Host ''; Write-Host 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'")
+                } else {
+                    run
+                }
+            }
+            None => "Write-Host 'Instalando o Claude Code (instalador oficial da Anthropic)...'; irm https://claude.ai/install.ps1 | iex; \
+                     $env:Path += \";$HOME\\.local\\bin\"; Write-Host ''; Write-Host 'Entrando na sua conta Claude...'; claude auth login; \
+                     Write-Host ''; Write-Host 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'"
+                .to_string(),
         };
         std::process::Command::new("cmd")
             .args(["/C", "start", "powershell", "-NoExit", "-Command", &cmdline])
@@ -567,9 +578,85 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (bin, args);
+        let _ = (found, args);
         Err("Login interativo via terminal implementado para Windows".into())
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeCliStatus {
+    pub installed: bool,
+    pub logged_in: bool,
+    pub email: String,
+    /// "pro", "max"… as Claude Code saved it.
+    pub plan: String,
+}
+
+/// Whether Claude Code is installed and signed in to a Claude account (what
+/// the "claude-cli" route uses: the Jarvis runs `claude -p`, so the user's
+/// plan is used through Claude Code itself, with no API key).
+#[tauri::command]
+pub fn jarvis_claude_cli_status() -> ClaudeCliStatus {
+    let installed = find_cli_binary("claude").is_some();
+    let home = user_home_dir();
+    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+    let creds = home.as_ref().and_then(|h| read(h.join(".claude").join(".credentials.json")));
+    let oauth = creds.as_ref().map(|c| c["claudeAiOauth"].clone()).unwrap_or_default();
+    let logged_in = oauth["accessToken"].as_str().is_some_and(|t| !t.trim().is_empty());
+    let profile = home.as_ref().and_then(|h| read(h.join(".claude.json")));
+    let email = profile
+        .as_ref()
+        .and_then(|p| p["oauthAccount"]["emailAddress"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let plan = oauth["subscriptionType"].as_str().unwrap_or("").to_string();
+    ClaudeCliStatus { installed, logged_in, email, plan }
+}
+
+/// The smallest request an account can make, to read its limits now
+/// (Ajustes → IA & Voz → Contas → Verificar).
+pub async fn probe_account(provider: &str, token: &str, oauth: bool) -> Result<(), String> {
+    let client = http_client()?;
+    let hi = json!([{ "role": "user", "content": "oi" }]);
+    let req = match provider {
+        "groq" => {
+            let model = groq_model(token, false).await;
+            client.post(GROQ_CHAT_URL).bearer_auth(token).json(&json!({ "model": model, "messages": hi, "max_tokens": 1 }))
+        }
+        "openai" => client.post(OPENAI_CHAT_URL).bearer_auth(token).json(&json!({ "model": OPENAI_MODEL, "messages": hi, "max_tokens": 1 })),
+        "claude" => {
+            let r = client.post(ANTHROPIC_MESSAGES_URL).header("anthropic-version", "2023-06-01");
+            let r = if token.starts_with("sk-ant-api") { r.header("x-api-key", token) } else { r.bearer_auth(token).header("anthropic-beta", "oauth-2025-04-20") };
+            r.json(&json!({ "model": CLAUDE_MODEL, "max_tokens": 1, "messages": hi }))
+        }
+        "gemini" => {
+            let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent");
+            let r = client.post(url);
+            let r = if oauth { r.bearer_auth(token) } else { r.header("x-goog-api-key", token) };
+            r.json(&json!({ "contents": [{ "role": "user", "parts": [{ "text": "oi" }] }], "generationConfig": { "maxOutputTokens": 16 } }))
+        }
+        _ => return Err("Essa IA não informa limites.".into()),
+    };
+    let res = req.send().await.map_err(|e| net_err(provider, e))?;
+    let status = res.status();
+    let headers = res.headers().clone();
+    let body: serde_json::Value = res.json().await.unwrap_or(serde_json::Value::Null);
+    if status.is_success() {
+        let tokens = match provider {
+            "gemini" => body["usageMetadata"]["totalTokenCount"].as_u64(),
+            "claude" => Some(body["usage"]["input_tokens"].as_u64().unwrap_or(0) + body["usage"]["output_tokens"].as_u64().unwrap_or(0)),
+            _ => body["usage"]["total_tokens"].as_u64(),
+        };
+        crate::ai_usage::record(provider, token, tokens.unwrap_or(0), Some(&headers));
+        return Ok(());
+    }
+    let msg = body["error"]["message"].as_str().unwrap_or("");
+    if oauth && status.as_u16() == 401 {
+        return Err("O login dessa conta precisa ser renovado: faça um pedido ao Jarvis com ela ativa, ou entre de novo.".into());
+    }
+    crate::ai_usage::record_error(provider, token, status.as_u16(), msg, Some(&headers));
+    Err(format!("{provider} ({status}): {msg}"))
 }
 
 #[tauri::command]
@@ -782,9 +869,9 @@ async fn jarvis_ask_inner(
     let groq_creds = jarvis_accounts::get_active_credentials("groq");
     let gemini_creds = jarvis_accounts::get_active_credentials("gemini");
     let openai_creds = jarvis_accounts::get_active_credentials("openai");
-    let claude_creds = jarvis_accounts::get_active_credentials("claude")
-        .map(|(t, _)| t)
-        .or_else(read_claude_oauth_token);
+    // Claude: a key/token saved in the Jarvis. Signing in with a Claude plan goes
+    // through Claude Code (the "claude-cli" route), never its token directly.
+    let claude_creds = jarvis_accounts::get_active_credentials("claude").map(|(t, _)| t);
     let gemini_oauth = gemini_creds
         .as_ref()
         .filter(|(_, m)| m == "oauth")
@@ -1051,10 +1138,12 @@ fn plan_routes(
             c.openai.clone().map(Route::OpenAi),
             "Conta OpenAI / ChatGPT não conectada. Clique em Entrar no ChatGPT em Configurações → Cérebro.",
         ),
-        "claude" | "claude-oauth" => need(
-            c.claude.clone().map(Route::Claude),
-            "Conta Claude não conectada. Clique em Entrar no Claude em Configurações → Cérebro.",
-        ),
+        // A key saved in the Jarvis, else the Claude plan through Claude Code.
+        "claude" | "claude-oauth" => match (&c.claude, claude_cli) {
+            (Some(t), _) => Ok(vec![Route::Claude(t.clone())]),
+            (None, true) => Ok(vec![Route::ClaudeCli]),
+            (None, false) => Err("Claude não conectado. Em Ajustes → IA & Voz → Contas, clique em Entrar com Claude Code.".to_string()),
+        },
         "claude-cli" => Ok(vec![Route::ClaudeCli]),
         "gemini-cli" => Ok(vec![Route::GeminiCli]),
         "ollama" => Ok(vec![Route::Ollama(c.ollama_url.clone())]),
@@ -1578,7 +1667,7 @@ async fn call_groq(
     let client = http_client()?;
     let mut model = groq_model(api_key, false).await;
     let mut tried_refresh = false;
-    let (status, body) = loop {
+    let (status, body, headers) = loop {
         let res = client
             .post(GROQ_CHAT_URL)
             .bearer_auth(api_key)
@@ -1592,6 +1681,7 @@ async fn call_groq(
             .await
             .map_err(|e| net_err("Groq", e))?;
         let status = res.status();
+        let headers = res.headers().clone();
         let body: serde_json::Value = res.json().await.map_err(|e| format!("Resposta inválida do Groq: {e}"))?;
         // The model was retired: read the account's list and try once more.
         let gone = status.as_u16() == 404 || body["error"]["code"].as_str() == Some("model_not_found") || body["error"]["code"].as_str() == Some("model_decommissioned");
@@ -1600,15 +1690,17 @@ async fn call_groq(
             model = groq_model(api_key, true).await;
             continue;
         }
-        break (status, body);
+        break (status, body, headers);
     };
 
     if !status.is_success() {
         let msg = body["error"]["message"]
             .as_str()
             .unwrap_or("Erro na API do Groq");
+        crate::ai_usage::record_error("groq", api_key, status.as_u16(), msg, Some(&headers));
         return Err(format!("Groq ({status}): {msg}"));
     }
+    crate::ai_usage::record("groq", api_key, body["usage"]["total_tokens"].as_u64().unwrap_or(0), Some(&headers));
 
     body["choices"][0]["message"]["content"]
         .as_str()
@@ -1660,6 +1752,7 @@ async fn call_openai(
         .map_err(|e| net_err("OpenAI", e))?;
 
     let status = res.status();
+    let headers = res.headers().clone();
     let body: serde_json::Value = res
         .json()
         .await
@@ -1669,8 +1762,10 @@ async fn call_openai(
         let msg = body["error"]["message"]
             .as_str()
             .unwrap_or("Erro na API da OpenAI");
+        crate::ai_usage::record_error("openai", api_key, status.as_u16(), msg, Some(&headers));
         return Err(format!("OpenAI ({status}): {msg}"));
     }
+    crate::ai_usage::record("openai", api_key, body["usage"]["total_tokens"].as_u64().unwrap_or(0), Some(&headers));
 
     body["choices"][0]["message"]["content"]
         .as_str()
@@ -1737,13 +1832,23 @@ async fn call_gemini_generate(
         };
 
         let status = res.status();
+        let headers = res.headers().clone();
         let body: serde_json::Value = res
             .json()
             .await
             .map_err(|e| format!("Resposta inválida do Gemini: {e}"))?;
+        let used_token = match auth {
+            GeminiAuth::ApiKey(k) => k.clone(),
+            GeminiAuth::OAuth(_) => active_oauth.clone(),
+        };
 
         if status.is_success() {
+            crate::ai_usage::record("gemini", &used_token, body["usageMetadata"]["totalTokenCount"].as_u64().unwrap_or(0), None);
             return Ok(body);
+        }
+        if status.as_u16() != 401 || refreshed_once || matches!(auth, GeminiAuth::ApiKey(_)) {
+            let m = body["error"]["message"].as_str().unwrap_or("");
+            crate::ai_usage::record_error("gemini", &used_token, status.as_u16(), m, Some(&headers));
         }
 
         if matches!(auth, GeminiAuth::OAuth(_)) && status.as_u16() == 401 && !refreshed_once {
@@ -3143,6 +3248,7 @@ async fn call_claude_oauth(
         .map_err(|e| net_err("Claude (Conta)", e))?;
 
     let status = res.status();
+    let headers = res.headers().clone();
     let body: serde_json::Value = res
         .json()
         .await
@@ -3152,8 +3258,11 @@ async fn call_claude_oauth(
         let msg = body["error"]["message"]
             .as_str()
             .unwrap_or("Erro na API do Claude");
+        crate::ai_usage::record_error("claude", token, status.as_u16(), msg, Some(&headers));
         return Err(format!("Claude ({status}): {msg}"));
     }
+    let used = body["usage"]["input_tokens"].as_u64().unwrap_or(0) + body["usage"]["output_tokens"].as_u64().unwrap_or(0);
+    crate::ai_usage::record("claude", token, used, Some(&headers));
 
     body["content"][0]["text"]
         .as_str()

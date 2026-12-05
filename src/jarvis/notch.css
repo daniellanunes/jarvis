@@ -1578,3 +1578,88 @@ body {
   background: var(--live);
   flex-shrink: 0;
 }
+
+/* AI accounts: the arrow that shows/hides an AI's accounts, and each account's use. */
+.provider-toggle,
+.provider-toggle-space {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.provider-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.provider-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateX(-1px) rotate(-45deg);
+  transition: transform 0.16s ease;
+}
+.provider-toggle.open::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+.provider-toggle:hover {
+  background: rgb(var(--ink) / 0.08);
+  color: var(--text-strong);
+}
+.provider-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.usage-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.usage-today {
+  color: var(--text);
+}
+.usage-out {
+  color: #f87171;
+  font-weight: 600;
+}
+.usage-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.usage-bar {
+  height: 4px;
+  max-width: 260px;
+  border-radius: 99px;
+  background: rgb(var(--ink) / 0.1);
+  overflow: hidden;
+}
+.usage-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #10b981;
+}
+.usage-bar.low > i {
+  background: #f87171;
+}
+.usage-note {
+  font-size: 10.5px;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.account-row {
+  align-items: flex-start;
+}

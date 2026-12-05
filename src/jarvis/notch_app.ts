@@ -16,6 +16,8 @@ import {
   type AgentOption,
   type AiAccount,
   type AiProviderId,
+  type AiUsage,
+  type ClaudeCliStatus,
   type JarvisBrainStatus,
   type JarvisData,
   type MemoryNode,
@@ -43,6 +45,7 @@ import { createHomeTab } from "./home_tab";
 import { createMicrosoftCard } from "./microsoft_card";
 import { createMicrosoftTab } from "./microsoft_tab";
 import { createNotionCard } from "./notion_card";
+import { ago, limitView, noLimitsNote, outLine, todayLine } from "./ai_usage_util";
 import { createNotionTab } from "./notion_tab";
 import type { Meeting } from "../core/bridge";
 import { createNotchWidgets } from "./notch_widgets";
@@ -425,6 +428,29 @@ export async function startJarvisNotch(root: HTMLElement) {
   let authNotice = "";
   let accounts: AiAccount[] = [];
   let loggingInProvider: AiProviderId | null = null;
+  /** Usage and limits per AI account id (Ajustes → IA & Voz → Contas). */
+  let aiUsage: Record<string, AiUsage> | null = null;
+  const checkingUsage = new Set<string>();
+  let claudeCli: ClaudeCliStatus | null = null;
+  /** AIs whose account list is open (closed by default, remembered). */
+  const openProviders = new Set<string>((() => {
+    try {
+      return JSON.parse(localStorage.getItem("jarvis.openProviders") ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  })());
+  const toggleProvider = (id: string) => {
+    if (openProviders.has(id)) openProviders.delete(id);
+    else openProviders.add(id);
+    localStorage.setItem("jarvis.openProviders", JSON.stringify([...openProviders]));
+    render();
+  };
+  const loadAiUsage = async () => {
+    aiUsage = (await Bridge.jarvisAiUsage().catch(() => null)) ?? {};
+    claudeCli = await Bridge.jarvisClaudeCliStatus().catch(() => null);
+    render();
+  };
   let selectedAgent = localStorage.getItem("jarvis_selected_agent") || "orquestrador";
   let projectsViewMode: ProjectsViewMode = "list";
   let brainStatus: JarvisBrainStatus | null = null;
@@ -4468,14 +4494,95 @@ export async function startJarvisNotch(root: HTMLElement) {
       { id: "groq", avatar: "Q", name: "Groq", desc: "Conta Groq (Llama & Whisper)" },
     ];
 
+    if (aiUsage === null) {
+      aiUsage = {};
+      void loadAiUsage();
+    }
+
+    /** Today's use, the limits the AI reported, and whether it is out of quota. */
+    const usageBox = (provider: string, accountId: string) => {
+      const u = aiUsage?.[accountId];
+      const box = h("div", { class: "usage-box", "data-usage": accountId });
+      const out = outLine(u);
+      if (out) box.append(h("div", { class: "usage-out", text: out }));
+      box.append(h("div", { class: "usage-today", text: todayLine(u) }));
+      const limits = u?.limits ?? [];
+      for (const l of limits) {
+        const v = limitView(l);
+        box.append(
+          h(
+            "div",
+            { class: "usage-limit" },
+            h("span", { text: v.text }),
+            v.left != null ? h("div", { class: `usage-bar ${v.low ? "low" : ""}` }, h("i", { style: `width:${v.left}%` })) : "",
+          ),
+        );
+      }
+      box.append(
+        h("div", {
+          class: "usage-note",
+          text: limits.length ? `Limites lidos ${ago(u!.limitsAt)}.` : noLimitsNote(provider),
+        }),
+      );
+      return box;
+    };
+
+    const checkUsage = async (acc: AiAccount) => {
+      if (checkingUsage.has(acc.id)) return;
+      checkingUsage.add(acc.id);
+      render();
+      try {
+        const u = await Bridge.jarvisAiUsageCheck(acc.id);
+        aiUsage = { ...(aiUsage ?? {}), [acc.id]: u };
+      } catch (e) {
+        authNotice = String(e).replace(/^Error:\s*/, "");
+      } finally {
+        checkingUsage.delete(acc.id);
+        render();
+      }
+    };
+
+    /** Claude: sign in with the Claude plan through Claude Code (no API key). */
+    const loginClaudeCode = async () => {
+      if (loggingInProvider !== null) return;
+      loggingInProvider = "claude";
+      authNotice = claudeCli?.installed
+        ? "Abrimos uma janela do Claude Code: entre na sua conta Claude no navegador e volte aqui."
+        : "Abrimos uma janela que instala o Claude Code (instalador oficial) e depois pede o login da sua conta Claude.";
+      render();
+      try {
+        await Bridge.jarvisCliLogin("claude");
+        const started = Date.now();
+        while (Date.now() - started < 6 * 60_000) {
+          await new Promise((r) => setTimeout(r, 3000));
+          claudeCli = await Bridge.jarvisClaudeCliStatus().catch(() => claudeCli);
+          if (claudeCli?.installed && claudeCli.loggedIn) break;
+        }
+        brainStatus = await Bridge.jarvisBrainStatus();
+        authNotice = claudeCli?.loggedIn
+          ? `Claude conectado pelo Claude Code${claudeCli.email ? `: ${claudeCli.email}` : ""}.`
+          : "Não vi o login terminar. Quando terminar na janela do Claude Code, clique em Atualizar.";
+      } catch (e) {
+        authNotice = String(e).replace(/^Error:\s*/, "");
+      } finally {
+        loggingInProvider = null;
+        render();
+      }
+    };
+
     const renderProviderCard = (p: { id: AiProviderId; avatar: string; name: string; desc: string }) => {
       const list = accounts.filter((a) => a.provider === p.id);
       const activeAcc = list.find((a) => a.active) ?? list[0];
       const isLoggingIn = loggingInProvider === p.id;
-      const pillText = list.length > 0 ? `${list.length} conta${list.length > 1 ? "s" : ""}` : "Desconectado";
+      const cli = p.id === "claude" && claudeCli?.loggedIn ? claudeCli : null;
+      const total = list.length + (cli ? 1 : 0);
+      const pillText = total > 0 ? `${total} conta${total > 1 ? "s" : ""}` : "Desconectado";
+      const open = openProviders.has(p.id);
       const subText = activeAcc
-        ? `Ativa: ${activeAcc.label}${activeAcc.email ? ` (${activeAcc.email})` : ""}`
-        : p.desc;
+        ? `Ativa: ${activeAcc.label}${activeAcc.email ? ` (${activeAcc.email})` : ""}${open ? "" : ` · ${todayLine(aiUsage?.[activeAcc.id])}`}`
+        : cli
+          ? `Claude Code${cli.email ? `: ${cli.email}` : ""}${cli.plan ? ` · plano ${cli.plan}` : ""}`
+          : p.desc;
 
       return h(
         "div",
@@ -4486,6 +4593,16 @@ export async function startJarvisNotch(root: HTMLElement) {
           h(
             "div",
             { class: "account-info" },
+            total > 0
+              ? h("button", {
+                  class: `provider-toggle ${open ? "open" : ""}`,
+                  "data-toggle": p.id,
+                  title: open ? "Esconder as contas" : "Mostrar as contas",
+                  "aria-expanded": String(open),
+                  "aria-label": open ? `Esconder as contas de ${p.name}` : `Mostrar as contas de ${p.name}`,
+                  onclick: () => toggleProvider(p.id),
+                })
+              : h("span", { class: "provider-toggle-space" }),
             h("div", { class: "account-avatar", text: p.avatar }),
             h(
               "div",
@@ -4505,8 +4622,9 @@ export async function startJarvisNotch(root: HTMLElement) {
             h("button", {
               class: "btn-connect-account",
               disabled: loggingInProvider !== null,
-              text: isLoggingIn ? "Aguardando navegador…" : "Entrar / Conectar conta",
+              text: isLoggingIn ? "Aguardando login…" : p.id === "claude" ? (cli ? "Entrar de novo" : "Entrar com Claude Code") : "Entrar / Conectar conta",
               onclick: async () => {
+                if (p.id === "claude") return void loginClaudeCode();
                 if (loggingInProvider !== null) return;
                 loggingInProvider = p.id;
                 authNotice = `Abrindo navegador para conectar ${p.name}…`;
@@ -4526,10 +4644,23 @@ export async function startJarvisNotch(root: HTMLElement) {
             }),
           ),
         ),
-        list.length > 0
+        open && total > 0
           ? h(
               "div",
               { class: "account-list" },
+              cli
+                ? h(
+                    "div",
+                    { class: "account-row active claude-cli-row" },
+                    h(
+                      "div",
+                      { class: "account-meta" },
+                      h("div", { class: "account-name" }, h("span", { text: cli.email || "Conta Claude" }), h("span", { class: "account-badge-active", text: "Claude Code" })),
+                      h("div", { class: "account-sub", text: `Login pelo Claude Code${cli.plan ? ` · plano ${cli.plan}` : ""} · sem chave de API` }),
+                      h("div", { class: "usage-note", text: "Usa o seu plano Claude pelo próprio Claude Code. O quanto resta do plano aparece em claude.ai → Configurações → Uso." }),
+                    ),
+                  )
+                : "",
               ...list.map((acc) =>
                 h(
                   "div",
@@ -4547,10 +4678,18 @@ export async function startJarvisNotch(root: HTMLElement) {
                       class: "account-sub",
                       text: `${acc.email ? `${acc.email} · ` : ""}${acc.authMethod}`,
                     }),
+                    usageBox(p.id, acc.id),
                   ),
                   h(
                     "div",
                     { class: "account-actions" },
+                    h("button", {
+                      class: "btn-switch-account",
+                      "data-check": acc.id,
+                      text: checkingUsage.has(acc.id) ? "Verificando…" : "Verificar",
+                      title: "Faz um pedido mínimo com esta conta para ler os limites agora",
+                      onclick: () => void checkUsage(acc),
+                    }),
                     !acc.active
                       ? h("button", {
                           class: "btn-switch-account",

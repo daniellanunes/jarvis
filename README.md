@@ -155,6 +155,10 @@ Clique no notch para abrir o painel.
 |---|---|
 | Os dispositivos do seu **Home Assistant** e as tomadas/lâmpadas do **Smart Life/Tuya** (com o consumo em watts), por cômodo, com favoritos e sensores; um toque liga/desliga. Sem nada conectado, a aba pergunta qual sistema você usa e mostra como conectar ([passo 11](#11-casa-inteligente--home-assistant-e-smart-lifetuya-opcional)). | **E-mail** do Outlook, **Calendário**, **To Do** e **OneDrive** — conta pessoal ou de trabalho/escola. Sem conta, a aba mostra como conectar ([passo 12](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)). |
 
+| Notion | |
+|---|---|
+| <img src="docs/images/panel-notion.png" alt="Notion"> | Suas **páginas do Notion** dentro do Jarvis: as editadas por último, busca pelo título e leitura da página; as **tarefas** de um banco (adicionar com prazo e concluir com um toque) e **Nova anotação** direto no Notion. As reuniões gravadas também podem virar página lá ([passo 13](#13-notion--páginas-anotações-e-tarefas-opcional)). |
+
 | Rotinas | IA com troca automática |
 |---|---|
 | <img src="docs/images/panel-routines.png" alt="Rotinas"> | <img src="docs/images/settings-ai.png" alt="IA"> |
@@ -226,8 +230,12 @@ Ajustes → **IA & Voz** → **Conexão com IAs** → **API Keys**. Basta uma; q
 | **Google Gemini** (recomendado) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Grátis, rápido e lê imagens (tela). Pode cadastrar várias chaves. |
 | **Groq** | [console.groq.com/keys](https://console.groq.com/keys) | Grátis e muito rápido; também transcreve sua voz. |
 | **OpenAI** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | Pago por uso; lê imagens. |
-| **Claude** | [console.anthropic.com](https://console.anthropic.com/settings/keys) | Pago por uso. |
+| **Claude** | Sua conta Claude (Pro/Max) pelo **Claude Code** — veja abaixo — ou uma chave em [console.anthropic.com](https://console.anthropic.com/settings/keys) | Com a conta, usa o seu plano; a chave é paga por uso. |
 | **Ollama** (local) | [ollama.com](https://ollama.com) | Roda no seu PC, sem internet. |
+
+**Claude com a sua conta (sem chave de API):** em **Contas** → **Claude (Anthropic)** → **Entrar com Claude Code**. Abre uma janela que instala o [Claude Code](https://code.claude.com/docs/en/setup) (instalador oficial da Anthropic, só na primeira vez) e pede o login da sua conta Claude no navegador — o mesmo login do Claude Code. Depois, o Jarvis usa o Claude pelo próprio Claude Code, com o seu plano. Ele é um pouco mais lento que uma chave (uns segundos a mais por resposta).
+
+**Uso e limites de cada conta:** em **Contas**, a setinha ao lado de cada IA mostra ou esconde as contas dela (começam fechadas). Aberta, cada conta mostra o uso de **hoje** (pedidos e tokens), os **limites que a IA informa** com uma barra do que resta e quando renova — **Groq** (pedidos por dia, tokens por minuto), **OpenAI** e **Claude** com chave (por minuto) —, e um aviso vermelho quando a cota acabou, com a hora em que volta. **Verificar** faz um pedido mínimo com a conta para ler os limites na hora. O **Gemini** não informa quanto da cota resta: aparece o uso de hoje e o aviso quando a cota do dia acaba (renova à meia-noite da Califórnia, umas 5h no Brasil). O plano do Claude usado pelo Claude Code aparece em claude.ai → Configurações → Uso.
 
 Depois:
 

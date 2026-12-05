@@ -15,6 +15,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"], ["html", { open: "never", outputFolder: "target/playwright-report" }]],
   outputDir: "target/playwright-results",
+  // Compiles the preview once before the tests (see e2e/warmup.ts).
+  globalSetup: "./e2e/warmup.ts",
   use: {
     baseURL: "http://localhost:1420",
     channel: process.env.PW_CHANNEL ?? "chrome",

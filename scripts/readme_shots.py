@@ -111,6 +111,7 @@ def main() -> None:
         ("panel-whatsapp", "open=whatsapp"),
         ("panel-whatsapp-chat", "open=whatsapp&wachat=Ana Souza&call=active"),
         ("panel-pc", "open=pc&scroll=end"),
+        ("panel-notion", "open=notion&notion=on"),
         ("panel-routines", "open=tasks&sub=Rotinas"),
         ("panel-contacts", "open=tasks&sub=Contatos"),
         ("panel-season-natal", "open=home&season=natal&scheme=dark"),

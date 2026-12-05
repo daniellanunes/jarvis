@@ -198,6 +198,24 @@ pub fn activate(account_id: &str) -> Result<Vec<AiAccount>, String> {
     Ok(store.accounts)
 }
 
+/// The account whose saved secret is `token`.
+pub fn account_for_secret(provider: &str, token: &str) -> Option<String> {
+    let norm = normalize_provider(provider).ok()?;
+    load_store()
+        .accounts
+        .into_iter()
+        .filter(|a| a.provider == norm)
+        .find(|a| get_account_secret(&a.id).as_deref() == Some(token))
+        .map(|a| a.id)
+}
+
+/// An account and its secret.
+pub fn account_with_secret(account_id: &str) -> Option<(AiAccount, String)> {
+    let acc = load_store().accounts.into_iter().find(|a| a.id == account_id)?;
+    let token = get_account_secret(&acc.id)?;
+    Some((acc, token))
+}
+
 pub fn list_all_accounts() -> Vec<AiAccount> {
     load_store().accounts
 }

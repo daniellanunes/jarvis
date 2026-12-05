@@ -97,6 +97,20 @@ const haDemo = [
 ];
 
 // A fictional Smart Life / Tuya house: a plug, a power strip and a bulb.
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const aiUsageDemo: Record<string, any> = {
+  a1: { day: todayIso(), requestsToday: 248, tokensToday: 1_204_000, lastUsed: Date.now() - 60_000, limits: [], limitsAt: 0, outUntil: params.get("quota") === "out" ? Date.now() + 5 * 3_600_000 : 0, outReason: "Cota do dia do Google acabou" },
+  a2: {
+    day: todayIso(), requestsToday: 23, tokensToday: 41_234, lastUsed: Date.now() - 120_000, outUntil: 0, outReason: "", limitsAt: Date.now() - 120_000,
+    limits: [
+      { label: "Pedidos por dia", remaining: 14_377, limit: 14_400, percentUsed: null, resetsAt: Date.now() + 3 * 3_600_000 },
+      { label: "Tokens por minuto", remaining: 500, limit: 6_000, percentUsed: null, resetsAt: Date.now() + 3_600_000 },
+    ],
+  },
+};
 const notionAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const notionDemo = [
   { id: "pg-ideias", kind: "page", title: "Ideias do Jarvis", url: "https://notion.so/ideias", edited: notionAgo(2), icon: "💡" },
@@ -461,10 +475,23 @@ const answers: Record<string, (args: any) => unknown> = {
     claudeOauthConfigured: true, geminiOauthConfigured: true, availableProviders: ["auto", "gemini", "groq", "claude"],
     availableAgents: [], accounts: [
       { id: "a1", provider: "gemini", label: "Conta pessoal", authMethod: "oauth", email: "ana@exemplo.com", active: true, createdAt: now },
+      { id: "a3", provider: "gemini", label: "Gemini API Key", authMethod: "api_key", active: false, createdAt: now },
       { id: "a2", provider: "groq", label: "Groq", authMethod: "api_key", active: true, createdAt: now },
     ],
   }),
   jarvis_list_accounts: () => [],
+  // ── Usage and limits per AI account ──
+  jarvis_ai_usage: () => aiUsageDemo,
+  jarvis_ai_usage_check: (a: any) => {
+    const u = aiUsageDemo[a.accountId] ?? { day: todayIso(), requestsToday: 0, tokensToday: 0, lastUsed: 0, limits: [], limitsAt: 0, outUntil: 0, outReason: "" };
+    u.requestsToday += 1;
+    u.tokensToday += 9;
+    u.lastUsed = Date.now();
+    aiUsageDemo[a.accountId] = u;
+    return u;
+  },
+  jarvis_claude_cli_status: () => ({ installed: params.get("claude") === "on", loggedIn: params.get("claude") === "on", email: "ana@exemplo.com", plan: "pro" }),
+  jarvis_cli_login: () => "Terminal aberto para login no claude.",
   jarvis_now_playing: () => ({ title: player.title, artist: player.artist, album: player.album, playing: player.playing, coverUrl: player.image }),
   jarvis_pc_stats: () => ({ cpuPercent: 23, memUsedGb: 11.2, memTotalGb: 32, memPercent: 35, diskFreeGb: 412, diskTotalGb: 1000, diskPercent: 59 }),
   jarvis_get_clipboard: () => "",
@@ -538,9 +565,17 @@ if (params.has("ollamatest") || params.has("ollamapull")) {
 
 const open = params.get("open");
 if (open) {
-  // Expand the notch on the requested tab, as a click on the pill would.
-  setTimeout(() => (document.querySelector(".notch-pill") as HTMLElement | null)?.click(), 50);
-  setTimeout(() => (document.querySelector(`[data-tab="${open}"]`) as HTMLElement | null)?.click(), 300);
+  // Expand the notch on the requested tab, as a click on the pill would. It
+  // waits for each element (a cold Vite load can take seconds), not a fixed time.
+  const when = (sel: string, then: (el: HTMLElement) => void, tries = 200) => {
+    const el = document.querySelector(sel) as HTMLElement | null;
+    if (el) then(el);
+    else if (tries > 0) setTimeout(() => when(sel, then, tries - 1), 50);
+  };
+  when(".notch-pill", (pill) => {
+    pill.click();
+    when(`.nav-item[data-tab="${open}"]`, (tab) => tab.click());
+  });
 }
 
 // ── Helpers for README screenshots ────────────────────────────────────────────

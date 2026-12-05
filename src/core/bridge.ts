@@ -247,6 +247,11 @@ export const Bridge = {
     call<PendingAction[]>("jarvis_list_pending_actions"),
   jarvisCliLogin: (provider: "claude" | "gemini") =>
     callOrThrow<string>("jarvis_cli_login", { provider }),
+  jarvisClaudeCliStatus: () => call<ClaudeCliStatus>("jarvis_claude_cli_status"),
+  /** Usage and limits of every AI account, by account id. */
+  jarvisAiUsage: () => call<Record<string, AiUsage>>("jarvis_ai_usage"),
+  /** A tiny request with this account to read its limits now. */
+  jarvisAiUsageCheck: (accountId: string) => callOrThrow<AiUsage>("jarvis_ai_usage_check", { accountId }),
   jarvisSaveAccountToken: (provider: "claude" | "gemini", token: string) =>
     callOrThrow<void>("jarvis_save_account_token", { provider, token }),
   jarvisListAccounts: (provider?: string) =>
@@ -1053,6 +1058,16 @@ export interface ActionExecutionResult {
 }
 
 export type AiProviderId = "claude" | "gemini" | "openai" | "groq";
+export type { AiUsage, AiLimit } from "../jarvis/ai_usage_util";
+import type { AiUsage } from "../jarvis/ai_usage_util";
+
+/** Claude Code (the CLI) installed and signed in to a Claude plan. */
+export interface ClaudeCliStatus {
+  installed: boolean;
+  loggedIn: boolean;
+  email: string;
+  plan: string;
+}
 
 export interface AiAccount {
   id: string;

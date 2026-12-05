@@ -1,6 +1,7 @@
 // OpenJarvis for Windows — app wiring and the commands the island calls.
 
 mod agent_hooks;
+mod ai_usage;
 mod app_update;
 mod alerts;
 mod appearance;
@@ -1008,6 +1009,9 @@ pub fn run() {
             jarvis_brain::jarvis_execute_confirmed_action,
             jarvis_brain::jarvis_list_pending_actions,
             jarvis_brain::jarvis_cli_login,
+            jarvis_brain::jarvis_claude_cli_status,
+            ai_usage::jarvis_ai_usage,
+            ai_usage::jarvis_ai_usage_check,
             jarvis_brain::jarvis_save_account_token,
             jarvis_brain::jarvis_send_to_openbot,
             jarvis_accounts::jarvis_list_accounts,
