@@ -570,7 +570,7 @@ O Jarvis acha os dispositivos pelo **nome** e pelo **cômodo** (área) do Home A
 
 As tomadas e lâmpadas do app Smart Life rodam na nuvem da Tuya. O Jarvis fala com ela por um **projeto grátis** na plataforma de desenvolvedor da Tuya — é feito uma vez só (uns 10 minutos):
 
-1. Crie uma conta em **[iot.tuya.com](https://iot.tuya.com)** (pode ser com o mesmo e-mail do app, mas não precisa).
+1. Crie uma conta em **[developer.tuya.com/en/](https://developer.tuya.com/en/)** (pode ser com o mesmo e-mail do app, mas não precisa).
 2. Vá em **Cloud** → **Development** → **Create Cloud Project**. Dê um nome, em *Industry* escolha **Smart Home**, em *Development Method* **Smart Home**, e em **Data Center** escolha o **mesmo do seu app** — no Brasil e nas Américas é **Western America Data Center**. Na tela seguinte, mantenha os serviços sugeridos (precisa ter o **IoT Core**).
 3. No projeto, aba **Devices** → **Link App Account** → **Add App Account**: aparece um QR code. No app **Smart Life**, toque em **Eu** → ícone de leitura (canto superior direito) e leia o QR. Os seus aparelhos aparecem na lista.
 4. Na aba **Overview** do projeto, copie o **Access ID/Client ID** e o **Access Secret/Client Secret**.
