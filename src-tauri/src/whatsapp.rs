@@ -1964,6 +1964,13 @@ pub fn parse_call(said: &str) -> Option<(String, bool)> {
         }
     }
     let name = name.trim().trim_start_matches("a ").trim_start_matches("o ").trim().to_string();
+    // "Liga pra mim amanhã", "liga pro João às 15h": a reminder or a
+    // scheduled call — the brain decides, not an instant call.
+    let words: Vec<&str> = name.split(' ').collect();
+    let when = ["mim", "amanha", "hoje", "depois", "daqui", "mais", "tarde", "noite", "manha", "as", "horas", "hora", "minutos", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"];
+    if words.iter().any(|w| when.contains(w) || w.chars().next().is_some_and(|c| c.is_ascii_digit())) {
+        return None;
+    }
     if name.is_empty() || name.split(' ').count() > 5 {
         return None;
     }
@@ -2259,6 +2266,10 @@ mod tests {
         assert_eq!(parse_call("Ligar para Carolina Braga no WhatsApp."), Some(("Carolina Braga".into(), false)));
         assert_eq!(parse_call("Jarvis, liga pra Ana"), Some(("Ana".into(), false)));
         assert_eq!(parse_call("faz uma chamada de vídeo com o Pedro"), Some(("Pedro".into(), true)));
+        // A time or "me" is a reminder/scheduled call: the brain decides.
+        assert_eq!(parse_call("liga pra mim amanhã às 9"), None);
+        assert_eq!(parse_call("liga para o João às 15h"), None);
+        assert_eq!(parse_call("liga pra Ana depois do almoço"), None);
         assert_eq!(parse_call("Liga para a mãe por favor"), Some(("mãe".into(), false)));
         assert_eq!(parse_call("toca uma música"), None);
         assert_eq!(parse_call("liga a luz da sala"), None);

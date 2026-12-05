@@ -2038,7 +2038,7 @@ fn gemini_tool_declarations() -> serde_json::Value {
             },
             {
                 "name": "calendar_update",
-                "description": "Muda título, horário e/ou a notificação de um evento (pelo id do calendar_list). Novo início sem fim mantém a duração.",
+                "description": "Muda título, horário e/ou a notificação de um evento (pelo id do calendar_list). Novo início sem fim mantém a duração. Use para remarcar, reagendar, adiar, antecipar ou \"passar/jogar/colocar para outro dia\": primeiro calendar_list do dia em que o evento está hoje para achar o id; se o usuário só mudou o dia, mantenha o mesmo horário no novo start. Se houver mais de um evento que combine, pergunte qual.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {

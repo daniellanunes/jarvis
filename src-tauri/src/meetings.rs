@@ -1024,16 +1024,38 @@ fn fold(s: &str) -> String {
 }
 
 /// What a sentence asks about meetings: Some(true) start, Some(false) stop.
-pub fn intent(said: &str) -> Option<bool> {
+/// `recording`: a meeting is being recorded now (only then do vague words
+/// like "acabou" / "encerra a reunião" mean "stop recording").
+pub fn intent(said: &str, recording: bool) -> Option<bool> {
     let f = fold(said);
     if !f.contains("reuniao") && !f.contains("reunioes") {
         return None;
     }
+    let f = f.trim_start_matches("jarvis").trim_start_matches([',', ' ']).to_string();
     let has = |ws: &[&str]| ws.iter().any(|w| f.contains(w));
-    if has(&["para de gravar", "pare de gravar", "parar de gravar", "encerra", "encerrar", "termina", "terminar", "finaliza", "finalizar", "acabou", "desliga", "para a gravacao", "pare a gravacao"]) {
+    // Questions and agenda talk: "a que horas começa a reunião?", "remarca a
+    // reunião que começa às 3", "o que ficou decidido na última reunião?".
+    let other = f.contains('?')
+        || has(&[
+            "que horas", "quando", "qual ", "quais", "quanto", "sera que", "o que", "ultima reuniao", "resum", "agenda", "marca", "cancela",
+            "adia", "passa ", "joga ", "move ", "muda ", "convite", "link", "amanha", "semana que vem", "proxima reuniao",
+        ]);
+    // Always about the recording.
+    if has(&["para de gravar", "pare de gravar", "parar de gravar", "para a gravacao", "pare a gravacao", "desliga a gravacao", "encerra a gravacao", "termina a gravacao", "finaliza a gravacao"]) {
         return Some(false);
     }
-    if has(&["grava", "gravar", "gravando", "comeca", "começa", "inicia", "iniciar"]) && !has(&["ultima reuniao", "o que", "resum"]) {
+    if has(&["grava", "gravar", "gravando", "gravacao"]) && !other {
+        return Some(true);
+    }
+    if other {
+        return None;
+    }
+    // "Encerra a reunião", "a reunião acabou": only while recording one.
+    if recording && has(&["encerra", "encerrar", "termina", "terminar", "finaliza", "finalizar", "acabou", "terminou"]) {
+        return Some(false);
+    }
+    // "Começa a reunião" said as an order (not "a reunião começa às…").
+    if !recording && ["comeca", "inicia", "iniciar", "bora comecar"].iter().any(|w| f.starts_with(w)) {
         return Some(true);
     }
     None
@@ -1041,7 +1063,7 @@ pub fn intent(said: &str) -> Option<bool> {
 
 /// The quick path: "grava essa reunião" / "para de gravar a reunião".
 pub async fn quick(said: &str) -> Option<String> {
-    match intent(said)? {
+    match intent(said, recording().is_some())? {
         true => Some(match start(None) {
             Ok(_) => "Gravando a reunião: seu microfone e o som do PC. Avise os participantes. Quando acabar, diga \"para de gravar a reunião\".".into(),
             Err(e) => e,
@@ -1186,14 +1208,22 @@ mod tests {
 
     #[test]
     fn voice_asks_to_start_and_stop() {
-        assert_eq!(intent("grava essa reunião"), Some(true));
-        assert_eq!(intent("Jarvis, começa a gravar a reunião"), Some(true));
-        assert_eq!(intent("inicia a gravação da reunião"), Some(true));
-        assert_eq!(intent("para de gravar a reunião"), Some(false));
-        assert_eq!(intent("encerra a reunião"), Some(false));
-        assert_eq!(intent("a reunião acabou"), Some(false));
-        assert_eq!(intent("começa a gravar"), None, "without \"reunião\" it is OBS");
-        assert_eq!(intent("o que ficou decidido na última reunião?"), None);
+        assert_eq!(intent("grava essa reunião", false), Some(true));
+        assert_eq!(intent("Jarvis, começa a gravar a reunião", false), Some(true));
+        assert_eq!(intent("inicia a gravação da reunião", false), Some(true));
+        assert_eq!(intent("começa a reunião", false), Some(true));
+        assert_eq!(intent("para de gravar a reunião", true), Some(false));
+        assert_eq!(intent("encerra a reunião", true), Some(false));
+        assert_eq!(intent("a reunião acabou", true), Some(false));
+        assert_eq!(intent("começa a gravar", false), None, "without \"reunião\" it is OBS");
+        assert_eq!(intent("o que ficou decidido na última reunião?", false), None);
+        // Agenda talk never starts or stops a recording.
+        assert_eq!(intent("a que horas começa a reunião de amanhã?", false), None);
+        assert_eq!(intent("que horas começa a reunião", false), None);
+        assert_eq!(intent("remarca a reunião que começa às 3", false), None);
+        assert_eq!(intent("a reunião de amanhã termina às 5", true), None);
+        assert_eq!(intent("encerra a reunião", false), None, "nothing being recorded");
+        assert_eq!(intent("desliga a luz da sala de reunião", false), None);
     }
 
     #[test]

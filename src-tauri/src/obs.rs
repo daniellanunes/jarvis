@@ -230,7 +230,12 @@ pub fn parse(said: &str) -> Option<(&'static str, String)> {
     let rec = has(&["gravar", "gravacao", "gravando", "grava "]) || t.ends_with("grava");
     let live = has(&["live", "transmissao", "ao vivo", "stream"]);
     let start = has(&["comeca", "comecar", "comece", "inicia", "iniciar", "inicie", "liga a", "abre a", "entra", "bora"]);
-    let stop = has(&["para ", "parar", "pare ", "termina", "terminar", "encerra", "encerrar", "finaliza", "finalizar", "desliga a", "sai do", "sair do"]) || t.starts_with("para");
+    // "para"/"pare" only as the verb ("para a gravação", "para de gravar"), not
+    // the preposition ("grava a tela para mim").
+    let stop = has(&["para de ", "pare de ", "parar", "para a gravacao", "para a live", "para a transmissao", "termina", "terminar", "encerra", "encerrar", "finaliza", "finalizar", "desliga a", "sai do", "sair do"])
+        || t.starts_with("para ")
+        || t.starts_with("pare ")
+        || t == "para";
 
     if has(&["replay"]) && has(&["salva", "salvar", "grava", "clipa"]) {
         return Some(("replay_save", String::new()));
@@ -261,7 +266,9 @@ pub fn parse(said: &str) -> Option<(&'static str, String)> {
         return Some(("stream_start", String::new()));
     }
     // "Troca para a cena Câmera", "muda a cena pra jogo", "cena tela cheia".
-    if let Some(i) = t.find("cena ") {
+    // "cena" as a word (not inside "acena", "obscena"…).
+    let scene_at = if t.starts_with("cena ") { Some(0) } else { t.find(" cena ").map(|i| i + 1) };
+    if let Some(i) = scene_at {
         let mut name = t[i + 5..].trim();
         for pre in ["pra ", "para ", "de ", "a ", "o ", "da ", "do "] {
             name = name.strip_prefix(pre).unwrap_or(name).trim();
@@ -362,6 +369,10 @@ mod tests {
         assert_eq!(parse("Jarvis, começa a gravar"), Some(("record_start", String::new())));
         assert_eq!(parse("inicia a gravação no OBS"), Some(("record_start", String::new())));
         assert_eq!(parse("para de gravar"), Some(("record_stop", String::new())));
+        // "para" as a preposition is not "stop"; "cena" only as a word.
+        assert_eq!(parse("grava a tela para mim"), Some(("record_start", String::new())));
+        assert_eq!(parse("pare a gravação"), Some(("record_stop", String::new())));
+        assert_eq!(parse("ele acena para a câmera"), None);
         assert_eq!(parse("encerra a gravação"), Some(("record_stop", String::new())));
         assert_eq!(parse("começa a live"), Some(("stream_start", String::new())));
         assert_eq!(parse("encerra a transmissão"), Some(("stream_stop", String::new())));

@@ -898,7 +898,12 @@ pub fn quick_parse(said: &str) -> Option<(&'static str, String)> {
         return None;
     }
     // Things the other quick paths own.
-    const NOT_HOME: &[&str] = &["microfone", "mic", "pc", "computador", "musica", "spotify", "volume", "camera", "gravacao", "reuniao", "chamada", "ligacao", "whatsapp", "obs", "navegador", "chrome", "site", "app", "aplicativo", "programa", "aba", "janela", "pasta", "arquivo"];
+    const NOT_HOME: &[&str] = &[
+        "microfone", "mic", "pc", "computador", "musica", "spotify", "volume", "camera", "gravacao", "reuniao", "chamada", "ligacao", "whatsapp",
+        "obs", "navegador", "chrome", "site", "app", "aplicativo", "programa", "aba", "janela", "pasta", "arquivo",
+        // The agenda, reminders and messages are not devices ("apaga o lembrete", "desliga o alarme do celular").
+        "evento", "compromisso", "lembrete", "lembretes", "timer", "despertador", "email", "mensagem", "mensagens", "notificacao", "notificacoes", "card", "tarefa",
+    ];
     if rest.split(' ').any(|w| NOT_HOME.contains(&w)) || rest.starts_with("para ") || rest.starts_with("pra ") {
         return None;
     }
@@ -1198,6 +1203,8 @@ mod tests {
     fn the_quick_path_takes_only_simple_home_orders() {
         assert_eq!(quick_parse("Jarvis, liga a luz da sala"), Some(("ligar", "a luz da sala".into())));
         assert_eq!(quick_parse("apaga todas as luzes"), Some(("desligar", "todas as luzes".into())));
+        assert_eq!(quick_parse("apaga o lembrete das 15h"), None);
+        assert_eq!(quick_parse("desliga o despertador"), None);
         assert_eq!(quick_parse("fecha a cortina"), Some(("fechar", "a cortina".into())));
         assert_eq!(quick_parse("desliga o microfone"), None);
         assert_eq!(quick_parse("liga para a Carol"), None);

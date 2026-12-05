@@ -702,6 +702,8 @@ pub fn dictation(said: &str) -> Option<String> {
     const NOT: &[&str] = &[
         "um email", "um e-mail", "uma mensagem", "um texto", "um resumo", "uma nota", "uma anotacao", "um lembrete", "um post", "uma resposta",
         "no whatsapp", "no email", "no e-mail", "na nota", "nas notas", "no obsidian", "para ", "pra ", "sobre ",
+        "um card", "uma tarefa", "um evento", "um compromisso", "um comentario", "um codigo", "um script", "uma lista", "uma carta",
+        "um artigo", "uma legenda", "uma descricao", "no trello", "na agenda", "no word", "no documento",
     ];
     if NOT.iter().any(|n| t.starts_with(n)) {
         return None;
@@ -854,6 +856,8 @@ mod tests {
     fn dictation_is_told_apart() {
         assert_eq!(dictation("Escreve: bom dia a todos.").as_deref(), Some("bom dia a todos."));
         assert_eq!(dictation("Jarvis, escreve aí Reunião às 15h").as_deref(), Some("Reunião às 15h"));
+        assert_eq!(dictation("escreve um card no Trello sobre o login"), None);
+        assert_eq!(dictation("escreve uma tarefa pra amanhã"), None);
         assert_eq!(dictation("digita 42").as_deref(), Some("42"));
         assert_eq!(dictation("Escreve, Olá, tudo bem?").as_deref(), Some("Olá, tudo bem?"));
         assert_eq!(dictation("escreve isso: até amanhã").as_deref(), Some("até amanhã"));

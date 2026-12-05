@@ -25,6 +25,26 @@ pub enum Intent {
     OpenInstalled(String),
 }
 
+/// Verbs that change the agenda (any form the transcription may write).
+const AGENDA_CHANGES: &[&str] = &[
+    "marca", "marque", "marcar", "agende", "agendar", "cria", "crie", "criar", "adiciona", "adicione", "adicionar",
+    "coloca", "coloque", "colocar", "bota", "boto", "poe", "ponha", "inclui", "inclua", "cancela", "cancele", "cancelar",
+    "apaga", "apague", "apagar", "deleta", "delete", "exclui", "exclua", "remove", "remova", "tira", "tire", "muda", "mude", "mudar",
+    "move", "mova", "mover", "remarca", "remarque", "remarcar", "reagenda", "reagende", "reagendar", "adia", "adie", "adiar",
+    "passa", "passe", "passar", "joga", "jogue", "empurra", "empurre", "transfere", "transfira", "transferir", "troca", "troque",
+    "trocar", "altera", "altere", "alterar", "atualiza", "atualize", "desmarca", "desmarque", "desmarcar", "convida", "convide",
+    "manda", "mande", "envia", "envie", "avisa", "avise", "lembra", "lembre", "confirma", "confirme", "aceita", "aceite",
+    "recusa", "recuse", "antecipa", "antecipe", "estende", "prolonga", "encurta", "duplica", "repete",
+];
+
+/// Words that make an agenda-sounding sentence about something else:
+/// meetings already held (recording, summary, tasks) or to-dos.
+const NOT_AGENDA_QUESTION: &[&str] = &[
+    "resumo", "resume", "resuma", "resumir", "gravacao", "grava", "gravar", "gravei", "gravada", "transcricao", "transcreve",
+    "falado", "falou", "falaram", "falamos", "disse", "decidido", "decidiram", "ata", "anotacoes", "tarefa", "tarefas",
+    "trello", "pauta", "fazer", "comprar", "pendencia", "pendencias", "pendente", "pendentes", "email", "e-mail", "emails",
+];
+
 /// "o que eu tenho hoje", "minha agenda de amanhã", "compromissos da semana"…
 fn agenda_intent(key: &str) -> Option<Intent> {
     let about_agenda = ["agenda", "compromisso", "compromissos", "reuniao", "reunioes", "eventos", "evento"]
@@ -34,9 +54,25 @@ fn agenda_intent(key: &str) -> Option<Intent> {
         || key.starts_with("o que tenho")
         || key.starts_with("tenho algo")
         || key.starts_with("tenho alguma coisa");
-    // Creating or changing goes to the brain ("marca reunião amanhã às 15h").
-    let changes = ["marca", "marque", "agenda uma", "agende", "cria", "crie", "adiciona", "coloca", "coloque", "cancela", "cancele", "apaga", "apague", "muda", "mude", "move", "remarca", "desmarca"];
-    if !about_agenda || changes.iter().any(|c| key.starts_with(c) || key.contains(&format!(" {c} "))) {
+    if !about_agenda {
+        return None;
+    }
+    let words: Vec<&str> = key.split_whitespace().collect();
+    // Only questions about the agenda are instant. Creating, moving or
+    // cancelling goes to the brain ("marca reunião amanhã às 15h", "passa o
+    // compromisso de hoje pra amanhã")…
+    if words.iter().any(|w| AGENDA_CHANGES.contains(w)) {
+        return None;
+    }
+    // …and so does what was said or done in a meeting ("resume a reunião de
+    // hoje"), and tasks ("o que eu tenho que fazer hoje").
+    if words.iter().any(|w| NOT_AGENDA_QUESTION.contains(w)) {
+        return None;
+    }
+    // "Agenda reunião com o João amanhã" is "schedule", not "show".
+    if words.first() == Some(&"agenda")
+        && words.get(1).is_some_and(|w| !["de", "da", "do", "dessa", "desta", "desse", "deste", "pra", "para", "hoje", "amanha", "semana", "completa"].contains(w))
+    {
         return None;
     }
     if key.contains("semana") {
@@ -156,6 +192,58 @@ fn first_number(key: &str) -> Option<u32> {
     key.split(|c: char| !c.is_ascii_digit()).find(|s| !s.is_empty()).and_then(|s| s.parse().ok())
 }
 
+/// Words that never name a song when said after "coloca/bota/põe".
+const NOT_MUSIC: &[&str] = &[
+    "agenda", "compromisso", "compromissos", "reuniao", "reunioes", "evento", "eventos", "lembrete", "lembretes", "alarme",
+    "despertador", "timer", "temporizador", "cronometro", "tarefa", "tarefas", "card", "cartao", "trello", "lista", "nota", "notas",
+    "email", "e-mail", "mensagem", "whatsapp", "arquivo", "pasta", "luz", "luzes", "lampada", "tomada", "ar", "ventilador", "cortina",
+    "tv", "televisao", "modo", "volume", "cena", "obs", "tela", "pc", "computador", "janela", "aba", "brilho", "temperatura",
+    "hoje", "amanha", "ontem", "semana", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo", "hora", "horas",
+    "minuto", "minutos", "meio-dia", "meia-noite",
+];
+
+/// Words that make even "toca …" something other than a song.
+const NOT_MUSIC_EVEN_TOCA: &[&str] = &[
+    "agenda", "compromisso", "compromissos", "reuniao", "reunioes", "evento", "eventos", "lembrete", "lembretes", "alarme",
+    "despertador", "timer", "tarefa", "tarefas", "card", "trello", "whatsapp", "audio", "email", "e-mail", "mensagem",
+];
+
+/// After a play verb: is the rest a song/artist/playlist, or something else
+/// ("coloca o compromisso de hoje pra amanhã")?
+fn sounds_like_music(verb: &str, rest: &str) -> bool {
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let weak = matches!(verb.trim(), "coloca" | "coloque" | "bota" | "poe");
+    let banned = if weak { NOT_MUSIC } else { NOT_MUSIC_EVEN_TOCA };
+    if words.iter().any(|w| banned.contains(w)) {
+        return false;
+    }
+    // Times and percentages ("às 15h", "15:30", "em 50%") are never a song after "coloca".
+    let timeish = |w: &&str| {
+        let after = w.trim_start_matches(|c: char| c.is_ascii_digit());
+        after.len() < w.len() && (after.starts_with('h') || after.starts_with(':') || matches!(after, "%" | "min"))
+    };
+    !(weak && words.iter().any(timeish))
+}
+
+/// "Procura o arquivo X", "busca no meu e-mail…": a search in the user's own
+/// things (files, notes, mail, WhatsApp…), which the brain does — not Google.
+fn is_local_search(rest: &str) -> bool {
+    const STARTS: &[&str] = &[
+        "o arquivo", "um arquivo", "arquivo", "os arquivos", "a pasta", "pasta", "a nota", "nota", "notas", "nas notas", "na nota",
+        "o email", "o e-mail", "um email", "um e-mail", "email", "e-mail", "os emails", "os e-mails", "a mensagem", "mensagem",
+        "as mensagens", "o projeto", "projeto", "o documento", "documento", "a planilha", "a foto", "as fotos", "o contato", "contato",
+        "a reuniao", "na agenda", "no meu", "na minha", "nos meus", "nas minhas", "meu ", "minha ", "meus ", "minhas ",
+    ];
+    const ANYWHERE: &[&str] = &[
+        " no meu ", " na minha ", " nos meus ", " nas minhas ", " no whatsapp", " no email", " no e-mail", " no gmail", " no outlook",
+        " no drive", " no onedrive", " no trello", " no pc", " no computador", " nas notas", " no obsidian", " na agenda",
+        " nos arquivos", " nas reunioes", " na reuniao",
+    ];
+    let r = rest.trim();
+    let padded = format!(" {r} ");
+    STARTS.iter().any(|p| r == p.trim() || r.starts_with(&format!("{} ", p.trim()))) || ANYWHERE.iter().any(|p| padded.contains(p))
+}
+
 pub fn parse(text: &str) -> Option<Intent> {
     let (chars, key_full) = prepare(text);
     if chars.is_empty() || chars.len() > 120 {
@@ -209,22 +297,33 @@ pub fn parse(text: &str) -> Option<Intent> {
 
     // ── Volume ──
     if key.contains("volume") || key.starts_with("som ") {
+        // "Aumenta o volume da TV / da sala": a device at home, not the PC.
+        if words.iter().any(|w| ["tv", "televisao", "alexa", "echo", "sonos", "chromecast", "sala", "quarto", "cozinha", "varanda", "escritorio"].contains(w)) {
+            return None;
+        }
         if has("mudo") || key.contains("muta") || key.contains("silencia") {
             return Some(Intent::Mute);
         }
         if key.contains("maximo") || key.contains("no talo") {
             return Some(Intent::Volume(100));
         }
+        let up = ["aumenta", "aumente", "sobe", "suba", "mais"].iter().any(|w| has(w));
+        let down = ["abaixa", "abaixe", "diminui", "diminua", "baixa", "menos"].iter().any(|w| has(w));
         if let Some(n) = first_number(&key) {
             if n <= 100 {
+                // "Aumenta o volume em 10" is a step; "aumenta o volume pra 60" a level.
+                let to_level = has("pra") || has("para") || has("ate") || has("no");
+                if (up || down) && !to_level {
+                    return Some(Intent::VolumeDelta(if up { n as i32 } else { -(n as i32) }));
+                }
                 return Some(Intent::Volume(n));
             }
         }
         let step = 10;
-        if ["aumenta", "aumente", "sobe", "suba", "mais"].iter().any(|w| has(w)) {
+        if up {
             return Some(Intent::VolumeDelta(step));
         }
-        if ["abaixa", "abaixe", "diminui", "diminua", "baixa", "menos"].iter().any(|w| has(w)) {
+        if down {
             return Some(Intent::VolumeDelta(-step));
         }
         return None;
@@ -248,7 +347,12 @@ pub fn parse(text: &str) -> Option<Intent> {
 
     // ── "toca X" on Spotify ──
     for verb in ["toca ", "toque ", "tocar ", "coloca ", "coloque ", "bota ", "poe ", "da play em ", "play "] {
-        if let Some(_rest) = key.strip_prefix(verb) {
+        if let Some(rest) = key.strip_prefix(verb) {
+            // "Coloca o compromisso de hoje pra amanhã", "bota um lembrete",
+            // "toca o alarme às 7h": not music — the brain decides.
+            if !sounds_like_music(verb, rest) {
+                return None;
+            }
             let q_chars = verb.chars().count();
             let mut query: String = orig.chars().skip(q_chars).collect();
             for tail in [" no spotify", " pra mim", " para mim", " ai"] {
@@ -271,6 +375,11 @@ pub fn parse(text: &str) -> Option<Intent> {
     for verb in ["pesquisa ", "pesquise ", "procura ", "procure ", "busca ", "busque ", "pesquisa no google ", "busca no google "] {
         if let Some(rest) = key.strip_prefix(verb) {
             let rest = rest.strip_prefix("no google ").unwrap_or(rest).strip_prefix("por ").unwrap_or(rest);
+            // "Procura o arquivo do contrato", "busca no meu e-mail…": the
+            // user's own things, not the web.
+            if is_local_search(rest) {
+                return None;
+            }
             let q: String = orig.chars().skip(orig.chars().count() - rest.chars().count()).collect();
             if !q.trim().is_empty() {
                 return Some(Intent::Search(q.trim().to_string()));
@@ -297,7 +406,12 @@ pub fn parse(text: &str) -> Option<Intent> {
             let name: String = orig.chars().skip(orig.chars().count() - rest.chars().count()).collect();
             let name = strip_articles(name.trim().trim_end_matches(['.', '!']).trim()).to_string();
             // Projects, folders, files, notes, sites… are not apps: the AI handles those.
-            let not_an_app = ["projeto", "pasta", "arquivo", "nota", "documento", "site", "pagina", "planilha", "foto", "video", "musica", "e-mail", "email"]
+            let not_an_app = [
+                "projeto", "pasta", "arquivo", "nota", "documento", "site", "pagina", "planilha", "foto", "video", "musica", "e-mail", "email",
+                // The house (the brain or the Casa quick path handle these) and the user's own things.
+                "cortina", "cortinas", "persiana", "portao", "porta", "garagem", "agenda", "reuniao", "mensagem", "mensagens", "conversa",
+                "ultimo", "ultima", "meu", "minha", "meus", "minhas",
+            ]
                 .iter()
                 .any(|w| target.split_whitespace().next() == Some(*w));
             if !name.is_empty() && !not_an_app && name.split_whitespace().count() <= 4 {
@@ -461,6 +575,68 @@ mod tests {
         assert_eq!(parse("tenho alguma reunião depois de amanhã"), Some(Intent::Agenda(2, 1)));
         assert_eq!(parse("marca reunião amanhã às 15h"), None);
         assert_eq!(parse("cancela a reunião de amanhã"), None);
+    }
+
+    #[test]
+    fn agenda_changes_never_become_music() {
+        // The bug: "coloca …" was a Spotify search.
+        for said in [
+            "coloca o compromisso de hoje para amanhã",
+            "Jarvis, coloca a reunião das 15h pra amanhã",
+            "bota o evento de hoje pra sexta",
+            "põe um lembrete pra amanhã às 9h",
+            "coloca um timer de 10 minutos",
+            "coloca na agenda dentista amanhã",
+            "coloca o ar em 23",
+            "coloca a luz da sala em 50%",
+            "toca o alarme às 7h",
+            "toca o áudio do whatsapp",
+            "reagenda o compromisso de hoje para amanhã",
+            "passa a reunião de hoje para amanhã",
+            "adia a reunião de amanhã em uma hora",
+            "joga o compromisso das 3 pra sexta",
+        ] {
+            assert_eq!(parse(said), None, "{said}");
+        }
+        // Music keeps working, songs with "hoje"/"amanhã" after "toca" too.
+        assert_eq!(parse("coloca Dawn FM"), Some(Intent::SpotifyPlay("dawn fm".into())));
+        assert_eq!(parse("bota um rock"), Some(Intent::SpotifyPlay("um rock".into())));
+        assert_eq!(parse("toca Amanhã do Guilherme Arantes"), Some(Intent::SpotifyPlay("amanhã do guilherme arantes".into())));
+    }
+
+    #[test]
+    fn agenda_questions_only_when_they_are_questions() {
+        assert_eq!(parse("agenda reunião com o João amanhã"), None);
+        assert_eq!(parse("resume a reunião de hoje"), None);
+        assert_eq!(parse("o que foi falado na reunião de hoje"), None);
+        assert_eq!(parse("o que eu tenho que fazer hoje"), None);
+        assert_eq!(parse("agenda de amanhã"), Some(Intent::Agenda(1, 1)));
+        assert_eq!(parse("quais reuniões eu tenho hoje"), Some(Intent::Agenda(0, 1)));
+    }
+
+    #[test]
+    fn volume_steps_and_home_devices() {
+        assert_eq!(parse("aumenta o volume em 20"), Some(Intent::VolumeDelta(20)));
+        assert_eq!(parse("abaixa o volume em 5"), Some(Intent::VolumeDelta(-5)));
+        assert_eq!(parse("aumenta o volume pra 60"), Some(Intent::Volume(60)));
+        assert_eq!(parse("aumenta o volume da TV"), None);
+        assert_eq!(parse("abaixa o volume da sala"), None);
+    }
+
+    #[test]
+    fn searches_in_your_own_things_go_to_the_brain() {
+        assert_eq!(parse("procura o arquivo do contrato"), None);
+        assert_eq!(parse("busca no meu e-mail a nota fiscal"), None);
+        assert_eq!(parse("procura a mensagem do João no WhatsApp"), None);
+        assert_eq!(parse("pesquisa minhas notas sobre o projeto"), None);
+        assert_eq!(parse("pesquisa preço do iphone"), Some(Intent::Search("preço do iphone".into())));
+    }
+
+    #[test]
+    fn house_things_are_not_apps() {
+        assert_eq!(parse("abre a cortina"), None);
+        assert_eq!(parse("abre o portão"), None);
+        assert_eq!(parse("abre meu último e-mail"), None);
     }
 
     #[test]
