@@ -96,6 +96,15 @@ const haDemo = [
   ha("binary_sensor.porta", "Porta da frente", "Entrada", "off", { deviceClass: "door" }),
 ];
 
+// A fictional Smart Life / Tuya house: a plug, a power strip and a bulb.
+const tuyaDemo = [
+  ha("tuya:p1:switch_1", "Tomada do aquecedor", "", "on", { domain: "switch", powerW: 35.2 }),
+  ha("tuya:s1:switch_1", "Filtro da mesa 1", "", "on", { domain: "switch" }),
+  ha("tuya:s1:switch_2", "Filtro da mesa 2", "", "off", { domain: "switch" }),
+  ha("tuya:b1:switch_led", "Lâmpada da varanda", "", "off", { domain: "light" }),
+];
+
+
 // A tiny Lottie (a ball that bounces) standing in for an imported mascot.
 function demoLottie(color: number[], speed: number) {
   const pos = (t: number, y: number) => ({ t, s: [100, y, 0], i: { x: [0.5], y: [1] }, o: { x: [0.5], y: [0] } });
@@ -249,9 +258,20 @@ const answers: Record<string, (args: any) => unknown> = {
     return { connected: true, url: "http://homeassistant.local:8123", name: "Casa da Ana", version: "2026.11.2", error: "" };
   },
   ha_disconnect: () => undefined,
-  ha_entities: () => haDemo,
+  ha_entities: () => [
+    ...(params.get("ha") === "setup" ? [] : haDemo),
+    ...(params.get("tuya") === "on" ? tuyaDemo : []),
+  ],
+  tuya_status: () => (params.get("tuya") === "on"
+    ? { connected: true, region: "us", devices: tuyaDemo.length, error: "" }
+    : { connected: false, region: "us", devices: 0, error: "" }),
+  tuya_connect: (a: any) => {
+    if (!String(a?.accessSecret ?? "").trim()) throw new Error("Cole o Access ID e o Access Secret do seu projeto na Tuya (iot.tuya.com → Cloud → seu projeto → Overview).");
+    return { connected: true, region: a.region, devices: tuyaDemo.length, error: "" };
+  },
+  tuya_disconnect: () => undefined,
   ha_toggle: (a: any) => {
-    const e = haDemo.find((x) => x.id === a.entityId)!;
+    const e = [...haDemo, ...tuyaDemo].find((x) => x.id === a.entityId)!;
     if (e.domain === "scene") return e;
     e.state = e.domain === "cover" ? (e.state === "open" ? "closed" : "open") : e.state === "on" ? "off" : "on";
     if (e.domain === "light") e.brightness = e.state === "on" ? 80 : null;

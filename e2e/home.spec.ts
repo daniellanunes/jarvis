@@ -37,10 +37,53 @@ test("favoritar põe o dispositivo no topo e a busca filtra", async ({ page }) =
   await expect(page.getByPlaceholder("Procurar dispositivo ou cômodo")).toBeFocused();
 });
 
-test("sem Home Assistant: a aba Casa mostra como conectar", async ({ page }) => {
+test("sem nenhuma casa: a aba Casa pergunta qual sistema e abre o formulário", async ({ page }) => {
   await page.goto(`${PREVIEW}?open=casa&ha=setup`);
   await expect(page.locator('.nav-item[data-tab="casa"]')).toHaveClass(/active/);
+  const choices = page.locator(".casa-choice");
+  await expect(choices).toHaveCount(2);
+  await expect(page.locator('[data-system="tuya"]')).toContainText("Smart Life / Tuya");
+  await expect(page.locator('[data-system="ha"]')).toContainText("Home Assistant");
+
+  await page.locator('[data-system="ha"]').getByRole("button", { name: "Configurar" }).click();
   await expect(page.locator(".main .tt-card", { hasText: "Home Assistant (casa inteligente)" })).toBeVisible();
+  await page.getByRole("button", { name: "‹ Escolher outro sistema" }).click();
+
+  await page.locator('[data-system="tuya"]').getByRole("button", { name: "Configurar" }).click();
+  const card = page.locator(".tuya-card");
+  await expect(card.getByPlaceholder("Access ID / Client ID")).toBeVisible();
+  await expect(card.locator("select")).toHaveValue("us");
+  await card.getByPlaceholder("Access ID / Client ID").fill("abcdefghij1234567890");
+  await card.getByRole("button", { name: "Conectar" }).click();
+  await expect(card).toContainText("Cole o Access ID e o Access Secret");
+  // What was typed survives the redraw.
+  await expect(card.getByPlaceholder("Access ID / Client ID")).toHaveValue("abcdefghij1234567890");
+});
+
+test("só Smart Life: tomadas com consumo, e onde adicionar o Home Assistant", async ({ page }) => {
+  await page.goto(`${PREVIEW}?open=casa&ha=setup&tuya=on`);
+  await expect(page.locator(".page-sub")).toHaveText("Smart Life");
+  await expect(page.locator(".ha-group .meet-sec-title")).toHaveText(["Smart Life"]);
+  await expect(page.locator('[data-entity="tuya:p1:switch_1"]')).toContainText("Ligado · 35,2 W");
+  await expect(page.locator(".main")).toContainText("Para adicionar o Home Assistant, vá em Ajustes");
+  const lamp = page.locator('[data-entity="tuya:b1:switch_led"]');
+  await lamp.locator(".ha-tile-main").click();
+  await expect(lamp).toHaveClass(/\bon\b/);
+});
+
+test("os dois sistemas: aparelhos juntos na mesma aba", async ({ page }) => {
+  await page.goto(`${PREVIEW}?open=casa&tuya=on`);
+  await expect(page.locator(".page-sub")).toHaveText("Casa da Ana · Home Assistant + Smart Life");
+  await expect(page.locator(".ha-group .meet-sec-title")).toContainText(["Smart Life"]);
+  await expect(page.locator('[data-entity="light.sala_teto"]')).toBeVisible();
+  await expect(page.locator(".main")).not.toContainText("Para adicionar");
+});
+
+test("Ajustes tem o cartão do Smart Life ao lado do Home Assistant", async ({ page }) => {
+  await page.goto(`${PREVIEW}?open=settings&tuya=on`);
+  const card = page.locator(".tuya-card");
+  await expect(card).toContainText("Conectado · 4 aparelhos · Américas (oeste)");
+  await expect(card.getByRole("button", { name: "Desconectar" })).toBeVisible();
 });
 
 test("sem Home Assistant: o cartão de conectar também fica em Ajustes", async ({ page }) => {

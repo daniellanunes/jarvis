@@ -248,6 +248,8 @@ export interface Settings {
   jarvisHaFavorites?: string[];
   /** Microsoft 365: client id of the user's app registration (Entra). */
   jarvisMsClientId?: string;
+  /** Smart Life / Tuya: the cloud project's data center. */
+  jarvisTuyaRegion?: string;
   /** Write what is said, answers and names into the log (off: only sizes). */
   jarvisLogContent?: boolean;
   /** "system" (follow Windows) | "light" | "dark". */
@@ -341,6 +343,7 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisHaAlerts: true,
   jarvisHaFavorites: [],
   jarvisMsClientId: "",
+  jarvisTuyaRegion: "us",
   jarvisLogContent: false,
   jarvisScheme: "system",
   jarvisAccent: "lime",

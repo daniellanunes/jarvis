@@ -43,3 +43,12 @@ test("favorites first, then rooms, then useful sensors", () => {
   assert.deepEqual(g.at(-1).items.map((x) => x.id), ["sensor.t"], "only useful sensors");
   assert.deepEqual(groups(list, [], "sála").map((x) => x.title), ["Sala", "Sensores"], "search ignores accents");
 });
+
+test("Smart Life plugs show their power, and get their own group", () => {
+  // Tuya ids have no "." to take the domain from: Rust sends it ("switch").
+  assert.equal(stateText(e("tuya:p1:switch_1", "Tomada", "", "on", { domain: "switch", powerW: 35.2 })), "Ligado · 35,2 W");
+  assert.equal(stateText(e("tuya:p1:switch_1", "Tomada", "", "off", { domain: "switch", powerW: 0 })), "Desligado");
+  assert.equal(stateText(e("switch.cafe", "Café", "", "on")), "Ligado");
+  const g = groups([e("tuya:p1:switch_1", "Tomada", "", "on", { domain: "switch" }), e("light.s", "Teto", "Sala", "on")], []);
+  assert.deepEqual(g.map((x) => x.title), ["Sala", "Smart Life"]);
+});

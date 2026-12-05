@@ -25,6 +25,7 @@ export function stateText(e: HaEntity): string {
     case "light":
       return s === "on" ? (e.brightness != null ? `Ligada, ${e.brightness}%` : "Ligada") : "Desligada";
     case "switch":
+      return s === "on" ? (e.powerW != null ? `Ligado · ${fmt(e.powerW)} W` : "Ligado") : "Desligado";
     case "fan":
     case "input_boolean":
     case "humidifier":
@@ -82,7 +83,8 @@ export function groups(list: HaEntity[], favorites: string[], query = ""): HomeG
   if (favs.length) out.push({ title: "Favoritos", items: favs });
   const byArea = new Map<string, HaEntity[]>();
   for (const e of shown.filter((e) => !sensor(e))) {
-    const k = e.area || "";
+    // Smart Life devices have no room here: their own group.
+    const k = e.area || (e.id.startsWith("tuya:") ? "Smart Life" : "");
     byArea.set(k, [...(byArea.get(k) ?? []), e]);
   }
   const areas = [...byArea.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));

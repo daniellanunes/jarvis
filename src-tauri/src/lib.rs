@@ -63,6 +63,7 @@ mod spotify;
 mod spotify_api;
 mod tray;
 mod trello;
+mod tuya;
 mod wakeword;
 mod whatsapp;
 mod weather;
@@ -904,6 +905,10 @@ pub fn run() {
             home_assistant::ha_disconnect,
             home_assistant::ha_entities,
             home_assistant::ha_toggle,
+            tuya::tuya_status,
+            tuya::tuya_connect,
+            tuya::tuya_disconnect,
+            tuya::tuya_regions,
             microsoft::ms_status,
             microsoft::ms_login,
             microsoft::ms_logout,

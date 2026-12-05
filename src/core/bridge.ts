@@ -327,6 +327,10 @@ export const Bridge = {
   haDisconnect: () => callOrThrow<void>("ha_disconnect"),
   haEntities: () => callOrThrow<HaEntity[]>("ha_entities"),
   haToggle: (entityId: string) => callOrThrow<HaEntity>("ha_toggle", { entityId }),
+  // ── Smart Life / Tuya ─────────────────────────────────────────────────────
+  tuyaStatus: () => call<TuyaStatus>("tuya_status"),
+  tuyaConnect: (accessId: string, accessSecret: string, region: string) => callOrThrow<TuyaStatus>("tuya_connect", { accessId, accessSecret, region }),
+  tuyaDisconnect: () => callOrThrow<void>("tuya_disconnect"),
   // ── Microsoft 365 ────────────────────────────────────────────────────────
   msStatus: () => call<MsStatus>("ms_status"),
   msLogin: () => callOrThrow<MsStatus>("ms_login"),
@@ -708,6 +712,17 @@ export interface HaEntity {
   brightness: number | null;
   targetTemp: number | null;
   currentTemp: number | null;
+  /** What a smart plug draws now, in watts (Smart Life / Tuya). */
+  powerW: number | null;
+}
+
+export interface TuyaStatus {
+  connected: boolean;
+  /** The cloud project's data center ("us", "eu"…). */
+  region: string;
+  /** How many devices it sees. */
+  devices: number;
+  error: string;
 }
 
 export interface TrelloListRef {

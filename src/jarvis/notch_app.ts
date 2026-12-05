@@ -4909,6 +4909,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       renderObsSettings(),
       renderTrelloSettings(),
       homeTab.settingsCard(),
+      homeTab.tuyaCard(),
       microsoftCard.card(),
       renderBrowserLogins(),
       renderFolderSettings(),

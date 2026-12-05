@@ -68,8 +68,14 @@ fn base() -> Option<String> {
     normalize_url(&crate::settings::load().jarvis_ha_url).ok()
 }
 
+/// Home Assistant itself is connected.
 pub fn connected() -> bool {
     base().is_some() && secrets::present(TOKEN_KEY)
+}
+
+/// Any smart home is connected: Home Assistant and/or Smart Life / Tuya.
+pub fn any_connected() -> bool {
+    connected() || crate::tuya::connected()
 }
 
 async fn call(method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, String> {
@@ -179,6 +185,8 @@ pub struct Entity {
     /// Climate: the set temperature and the current one.
     pub target_temp: Option<f64>,
     pub current_temp: Option<f64>,
+    /// What a smart plug is drawing now, in watts (Smart Life / Tuya).
+    pub power_w: Option<f64>,
 }
 
 /// The domains worth showing or controlling (not the internal ones).
@@ -205,6 +213,7 @@ pub fn entity_from(v: &Value, areas: &HashMap<String, String>) -> Option<Entity>
     Some(Entity {
         brightness: a["brightness"].as_f64().filter(|_| state == "on").map(|b| ((b / 255.0) * 100.0).round() as u32),
         target_temp: a["temperature"].as_f64(),
+        power_w: None,
         current_temp: a["current_temperature"].as_f64(),
         device_class: a["device_class"].as_str().unwrap_or("").to_string(),
         unit: a["unit_of_measurement"].as_str().unwrap_or("").to_string(),
@@ -242,8 +251,37 @@ pub fn parse_areas(text: &str) -> HashMap<String, String> {
         .collect()
 }
 
-/// The entities, fresh (states change all the time: 5 s cache; areas 10 min).
+/// Every device of the connected homes: Home Assistant's and Smart Life's
+/// (Tuya ids start with "tuya:"). One failing does not hide the other.
 pub async fn entities() -> Result<Vec<Entity>, String> {
+    let mut list = Vec::new();
+    let mut errors = Vec::new();
+    if connected() {
+        match ha_list().await {
+            Ok(v) => list.extend(v),
+            Err(e) => errors.push(e),
+        }
+    }
+    if crate::tuya::connected() {
+        match crate::tuya::entities().await {
+            Ok(v) => list.extend(v),
+            Err(e) => errors.push(e),
+        }
+    }
+    if list.is_empty() && !errors.is_empty() {
+        return Err(errors.join(" · "));
+    }
+    for e in &errors {
+        crate::log::line(format!("casa: {e}"));
+    }
+    if !connected() && !crate::tuya::connected() {
+        return Err("Nenhuma casa conectada. Conecte o Home Assistant ou o Smart Life em Ajustes.".into());
+    }
+    Ok(list)
+}
+
+/// Home Assistant's entities, fresh (states change all the time: 5 s cache; areas 10 min).
+async fn ha_list() -> Result<Vec<Entity>, String> {
     let (areas_fresh, areas) = {
         let g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(c) = g.as_ref() {
@@ -389,7 +427,11 @@ pub fn describe(e: &Entity) -> String {
             None => "ligada".into(),
         },
         ("light", "off") => "desligada".into(),
-        ("switch" | "fan" | "input_boolean" | "humidifier" | "siren", "on") => "ligado".into(),
+        ("switch", "on") => match e.power_w {
+            Some(w) => format!("ligado, {w} W"),
+            None => "ligado".into(),
+        },
+        ("fan" | "input_boolean" | "humidifier" | "siren", "on") => "ligado".into(),
         ("switch" | "fan" | "input_boolean" | "humidifier" | "siren", "off") => "desligado".into(),
         ("climate", mode) => {
             let mut s = match mode {
@@ -555,6 +597,10 @@ pub fn sensitive(call: &ServiceCall, e: &Entity) -> bool {
 }
 
 async fn run_call(c: &ServiceCall) -> Result<(), String> {
+    // A Smart Life / Tuya device: its own cloud.
+    if c.data["entity_id"].as_str().is_some_and(|id| id.starts_with("tuya:")) {
+        return crate::tuya::run(c).await;
+    }
     call(reqwest::Method::POST, &format!("/api/services/{}/{}", c.domain, c.service), Some(&c.data)).await?;
     invalidate();
     Ok(())
@@ -718,6 +764,9 @@ pub fn assist_blocked(text: &str) -> bool {
 
 /// A sentence for Home Assistant's own Assist (its intents and aliases).
 pub async fn assist(text: &str) -> Result<String, String> {
+    if !connected() {
+        return Err("O Assist é do Home Assistant, que não está conectado. Use casa_controlar.".into());
+    }
     if assist_blocked(text) {
         return Err("Trancas, alarme, sirene e portão não vão pelo Assist: use casa_controlar (fica aguardando Permitir).".into());
     }
@@ -758,37 +807,52 @@ pub async fn ha_toggle(entity_id: String) -> Result<Entity, String> {
 
 /// The tools, only when connected (no point offering them otherwise).
 pub fn declarations() -> Vec<Value> {
-    if !connected() {
+    if !any_connected() {
         return Vec::new();
     }
-    vec![
+    let mut tools = vec![
         json!({
             "name": "casa_estado",
-            "description": "Casa inteligente (Home Assistant): o que está ligado/aberto, temperaturas, alarme. Sem consulta = resumo da casa; com consulta = os dispositivos que batem ('luzes da sala', 'porta', 'ar do quarto').",
+            "description": "Casa inteligente (Home Assistant e/ou Smart Life/Tuya): o que está ligado/aberto, consumo das tomadas, temperaturas, alarme. Sem consulta = resumo da casa; com consulta = os dispositivos que batem ('luzes da sala', 'porta', 'ar do quarto').",
             "parameters": {"type": "OBJECT", "properties": {
                 "consulta": {"type": "STRING", "description": "O que procurar (vazio = resumo)."}
             }}
         }),
         json!({
             "name": "casa_controlar",
-            "description": "Controla dispositivos do Home Assistant pelo nome falado. Ex.: alvo 'luz da sala' acao 'ligar'; alvo 'todas as luzes' acao 'desligar'; alvo 'ar do quarto' acao 'temperatura' valor '23'; alvo 'cortina' acao 'abrir'; alvo 'luz da cozinha' acao 'brilho' valor '40'. Trancas, alarme e portão ficam aguardando Permitir.",
+            "description": "Controla dispositivos da casa (Home Assistant e/ou Smart Life/Tuya) pelo nome falado. Ex.: alvo 'luz da sala' acao 'ligar'; alvo 'todas as luzes' acao 'desligar'; alvo 'ar do quarto' acao 'temperatura' valor '23'; alvo 'cortina' acao 'abrir'; alvo 'luz da cozinha' acao 'brilho' valor '40'. Trancas, alarme e portão ficam aguardando Permitir.",
             "parameters": {"type": "OBJECT", "properties": {
                 "alvo": {"type": "STRING", "description": "O dispositivo como o usuário falou ('luz do quarto', 'tv da sala', 'cena cinema', 'todas as luzes da sala')."},
                 "acao": {"type": "STRING", "description": "ligar, desligar, alternar, brilho, temperatura, modo, velocidade, abrir, fechar, parar, posicao, trancar, destrancar, volume, pausar, tocar, proxima, armar, desarmar, ativar."},
                 "valor": {"type": "STRING", "description": "Número ou texto da ação: brilho/volume/posição em %, temperatura em °, modo do ar (frio, quente, automático, seco, ventilar), alarme (casa, fora, noite)."}
             }, "required": ["alvo", "acao"]}
-        }),
-        json!({
+        })
+    ];
+    // Assist is Home Assistant's own; Smart Life has nothing like it.
+    if connected() {
+        tools.push(json!({
             "name": "casa_assist",
             "description": "Manda uma frase para o Assist do próprio Home Assistant (usa os apelidos e automações dele). Use quando casa_controlar não achar o dispositivo ou para pedidos que o Home Assistant entende melhor.",
             "parameters": {"type": "OBJECT", "properties": {
                 "texto": {"type": "STRING", "description": "O pedido em português, como o usuário falou."}
             }, "required": ["texto"]}
-        }),
-    ]
+        }));
+    }
+    tools
 }
 
-pub const PROMPT_RULE: &str = "\nCasa inteligente (Home Assistant conectado): luzes, tomadas, ar, cortinas, TV, cenas, alarme → `casa_controlar` (ou `casa_estado` para ver como está). Se não achar o dispositivo, tente `casa_assist` com a frase do usuário. Trancas, alarme e portão ficam aguardando Permitir — avise e não diga que já fez. Responda curto (\"Luz da sala ligada.\").";
+/// The rule for the brain's prompt, for what is connected.
+pub fn prompt_rule() -> String {
+    let which = match (connected(), crate::tuya::connected()) {
+        (true, true) => "Home Assistant e Smart Life/Tuya conectados",
+        (true, false) => "Home Assistant conectado",
+        _ => "Smart Life/Tuya conectado",
+    };
+    let assist = if connected() { " Se não achar o dispositivo, tente `casa_assist` com a frase do usuário." } else { "" };
+    format!(
+        "\nCasa inteligente ({which}): luzes, tomadas, ar, cortinas, TV, cenas, alarme → `casa_controlar` (ou `casa_estado` para ver como está, incluindo o consumo das tomadas).{assist} Trancas, alarme e portão ficam aguardando Permitir — avise e não diga que já fez. Responda curto (\"Tomada da sala ligada.\")."
+    )
+}
 
 pub fn status_line(name: &str, args: &Value) -> Option<(String, String)> {
     let s = |k: &str| args[k].as_str().unwrap_or("").to_string();
@@ -844,7 +908,7 @@ pub fn quick_parse(said: &str) -> Option<(&'static str, String)> {
 /// The instant path: a simple on/off/open/close that matches exactly one
 /// device (or "todas as luzes…"), done without AI. None = let the brain decide.
 pub async fn quick(said: &str) -> Option<String> {
-    if !connected() {
+    if !any_connected() {
         return None;
     }
     let (verb, target) = quick_parse(said)?;

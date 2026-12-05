@@ -721,8 +721,8 @@ async fn jarvis_ask_inner(
     if !crate::google_calendar::connected() {
         system_prompt.push_str(" Google Agenda NÃO conectado: se pedirem agenda, diga para conectar na aba Agenda.");
     }
-    if crate::home_assistant::connected() {
-        system_prompt.push_str(crate::home_assistant::PROMPT_RULE);
+    if crate::home_assistant::any_connected() {
+        system_prompt.push_str(&crate::home_assistant::prompt_rule());
     }
     if crate::microsoft::connected() {
         system_prompt.push_str(crate::microsoft::PROMPT_RULE);

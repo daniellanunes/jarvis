@@ -1,10 +1,12 @@
-// Casa (Home Assistant): the connection card in Ajustes and the tab with the
-// user's devices — favorites first, then by room, then the sensors worth a
-// glance. A tap turns a device on/off; locks, alarms and garages are voice
-// only (with Permitir). The Rust side is home_assistant.rs.
+// Casa: the user's smart home — Home Assistant and/or Smart Life / Tuya.
+// With neither connected, the tab asks which one and shows its connect form;
+// with one, the devices (favorites first, then by room, then the sensors worth
+// a glance), and the other one is added in Ajustes. A tap turns a device
+// on/off; locks, alarms and garages are voice only (with Permitir).
+// The Rust side is home_assistant.rs (which merges in tuya.rs).
 
 import "./home.css";
-import { Bridge, type HaEntity, type HaStatus } from "../core/bridge";
+import { Bridge, type HaEntity, type HaStatus, type TuyaStatus } from "../core/bridge";
 import { State, type Settings } from "../core/state";
 import { h } from "../views/dom";
 import { canToggle, groups, isOn, stateText } from "./home_util";
@@ -16,6 +18,16 @@ export interface HomeHost {
 }
 
 const clean = (e: unknown) => String(e).replace(/^Error:\s*/, "");
+
+/** Tuya's data centers (tuya.rs REGIONS). */
+const TUYA_REGIONS: [string, string][] = [
+  ["us", "Américas (oeste) — Brasil e a maior parte das Américas"],
+  ["us-e", "Américas (leste)"],
+  ["eu", "Europa (central)"],
+  ["eu-w", "Europa (oeste)"],
+  ["in", "Índia"],
+  ["cn", "China"],
+];
 
 export function createHomeTab(host: HomeHost) {
   let status: HaStatus | null = null;
@@ -29,11 +41,25 @@ export function createHomeTab(host: HomeHost) {
   let typedUrl: string | null = null;
   let typedToken = "";
   const busy = new Set<string>();
+  /** Smart Life / Tuya: its status and its connect form (kept across redraws). */
+  let tuya: TuyaStatus | null = null;
+  let tuyaMsg = "";
+  let tuyaBusy = false;
+  let typedTuyaId = "";
+  let typedTuyaSecret = "";
+  let typedRegion: string | null = null;
+  /** The tab with nothing connected: which system is being set up ("" = the choice). */
+  let setup: "" | "ha" | "tuya" = "";
 
   async function refreshStatus() {
-    status = (await Bridge.haStatus().catch(() => null)) ?? { connected: false, url: "", name: "", version: "", error: "" };
+    const [ha, tu] = await Promise.all([Bridge.haStatus().catch(() => null), Bridge.tuyaStatus().catch(() => null)]);
+    status = ha ?? { connected: false, url: "", name: "", version: "", error: "" };
+    tuya = tu ?? { connected: false, region: "us", devices: 0, error: "" };
     host.rerender();
   }
+
+  const haOn = () => !!status?.connected;
+  const tuyaOn = () => !!tuya?.connected;
 
   async function load(force = false) {
     if (loading || (!force && Date.now() - fetchedAt < 5000 && list)) return;
@@ -112,15 +138,40 @@ export function createHomeTab(host: HomeHost) {
     return box;
   }
 
-  function render(main: HTMLElement) {
-    if (status === null) void refreshStatus();
-    if (!status || !status.connected) {
-      // Not connected yet: the connection card right here (as the Trello tab does).
+  /** Nothing connected: which system the house uses, then its form. */
+  function chooser(main: HTMLElement) {
+    main.append(h("div", { class: "page-head" }, h("div", { class: "page-title", text: "Casa" }), h("div", { class: "page-sub", text: "Casa inteligente" })));
+    if (setup) {
       main.append(
-        h("div", { class: "page-head" }, h("div", { class: "page-title", text: "Casa" }), h("div", { class: "page-sub", text: "Casa inteligente com o Home Assistant" })),
-        h("div", { class: "tt-hint", style: "margin:0 0 10px", text: "Controle luzes, ar, cortinas, TV e cenas por voz ou aqui, e receba avisos de porta aberta, fumaça, gás e alarme. Precisa de um Home Assistant na sua casa." }),
-        settingsCard(),
+        h("button", { class: "link-btn", style: "margin-bottom:8px", text: "‹ Escolher outro sistema", onclick: () => { setup = ""; host.rerender(); } }),
+        setup === "ha" ? settingsCard() : tuyaCard(),
       );
+      return;
+    }
+    const choice = (id: "ha" | "tuya", title: string, desc: string, needs: string) =>
+      h(
+        "div",
+        { class: "tt-card casa-choice", "data-system": id },
+        h("div", { class: "casa-choice-title", text: title }),
+        h("div", { class: "tt-hint", style: "margin:4px 0 0", text: desc }),
+        h("div", { class: "tt-row-meta", style: "margin-top:8px", text: needs }),
+        h("button", { class: "btn", style: "margin-top:12px", text: "Configurar", onclick: () => { setup = id; host.rerender(); } }),
+      );
+    main.append(
+      h("div", { class: "tt-hint", style: "margin:0 0 12px", text: "Controle luzes, tomadas, ar, cortinas e cenas por voz ou aqui. Qual sistema a sua casa usa? (Dá para ter os dois: o outro se adiciona depois em Ajustes.)" }),
+      h(
+        "div",
+        { class: "casa-choices" },
+        choice("tuya", "Smart Life / Tuya", "Tomadas, lâmpadas, interruptores, cortinas e sensores Wi-Fi que você usa no app Smart Life (ou Tuya Smart).", "Precisa de um projeto grátis na plataforma da Tuya (passo a passo no card)."),
+        choice("ha", "Home Assistant", "Tudo o que o seu Home Assistant controla, com cômodos, cenas e avisos de porta, fumaça, gás e alarme.", "Precisa de um Home Assistant rodando na sua casa."),
+      ),
+    );
+  }
+
+  function render(main: HTMLElement) {
+    if (status === null || tuya === null) void refreshStatus();
+    if (!haOn() && !tuyaOn()) {
+      chooser(main);
       return;
     }
     void load();
@@ -135,12 +186,19 @@ export function createHomeTab(host: HomeHost) {
         "div",
         { class: "page-head" },
         h("div", { class: "page-title", text: "Casa" }),
-        h("div", { class: "page-sub", text: status?.name ? `${status.name} · Home Assistant` : "Home Assistant" }),
+        h("div", {
+          class: "page-sub",
+          text: [haOn() ? (status?.name ? `${status.name} · Home Assistant` : "Home Assistant") : "", tuyaOn() ? "Smart Life" : ""].filter(Boolean).join(" + "),
+        }),
       ),
       h("div", { class: "tt-searchbar", style: "margin-bottom:10px" }, search, h("button", { class: "btn btn-ghost", text: loading ? "Atualizando…" : "Atualizar", onclick: () => void load(true) })),
       error ? h("div", { class: "meet-error", text: error }) : "",
       list === null ? h("div", { class: "tt-row-meta", text: "Carregando dispositivos…" }) : holder,
-      h("div", { class: "tt-hint", style: "margin-top:10px", text: "Por voz: “liga a luz da sala”, “deixa o ar do quarto em 23”, “como está a casa?”. Trancas, alarme e portão pedem Permitir." }),
+      h("div", { class: "tt-hint", style: "margin-top:10px", text: "Por voz: “liga a tomada da sala”, “deixa a luz do quarto em 40%”, “como está a casa?”. Trancas, alarme e portão pedem Permitir." }),
+      // One connected: where to add the other.
+      !haOn() || !tuyaOn()
+        ? h("div", { class: "tt-hint", style: "margin-top:4px", text: `Para adicionar ${haOn() ? "o Smart Life / Tuya" : "o Home Assistant"}, vá em Ajustes → IA & Voz → Pastas e integrações.` })
+        : "",
     );
     if (list !== null) holder.append(grid());
   }
@@ -216,11 +274,82 @@ export function createHomeTab(host: HomeHost) {
     return card;
   }
 
+  /** The Smart Life / Tuya card (Ajustes, and the tab while nothing is connected). */
+  function tuyaCard(): HTMLElement {
+    const card = h("div", { class: "tt-card tuya-card", style: "margin-bottom:8px" }, h("div", { class: "tt-card-title", text: "Smart Life / Tuya (tomadas e lâmpadas Wi-Fi)" }));
+    if (tuya === null) {
+      void refreshStatus();
+      card.append(h("span", { class: "tt-row-meta", text: "Verificando conexão…" }));
+      return card;
+    }
+    if (tuya.connected) {
+      const region = TUYA_REGIONS.find((r) => r[0] === tuya!.region)?.[1].split(" — ")[0] ?? tuya.region;
+      card.append(
+        h(
+          "div",
+          { class: "row between", style: "align-items:center;gap:8px" },
+          h("span", { class: "tt-row-meta", text: `Conectado · ${tuya.devices === 1 ? "1 aparelho" : `${tuya.devices} aparelhos`} · ${region}` }),
+          h("button", {
+            class: "btn btn-ghost",
+            text: "Desconectar",
+            onclick: async () => {
+              await Bridge.tuyaDisconnect().catch(() => {});
+              list = null;
+              await refreshStatus();
+            },
+          }),
+        ),
+        tuya.error ? h("div", { class: "meet-error", text: tuya.error }) : "",
+      );
+      return card;
+    }
+    const id = h("input", { class: "input", placeholder: "Access ID / Client ID", value: typedTuyaId, style: "flex:1;height:34px" }) as HTMLInputElement;
+    const secret = h("input", { class: "input", type: "password", placeholder: "Access Secret / Client Secret", value: typedTuyaSecret, style: "flex:1;height:34px" }) as HTMLInputElement;
+    const region = h("select", { class: "input", style: "flex:1;height:34px" }) as HTMLSelectElement;
+    for (const [v, label] of TUYA_REGIONS) region.append(h("option", { value: v, text: label }) as HTMLOptionElement);
+    region.value = typedRegion ?? State.settings.jarvisTuyaRegion ?? "us";
+    id.addEventListener("input", () => (typedTuyaId = id.value));
+    secret.addEventListener("input", () => (typedTuyaSecret = secret.value));
+    region.addEventListener("change", () => (typedRegion = region.value));
+    const connect = async () => {
+      if (tuyaBusy) return;
+      tuyaBusy = true;
+      tuyaMsg = "Conectando…";
+      host.rerender();
+      try {
+        tuya = await Bridge.tuyaConnect(id.value, secret.value, region.value);
+        list = null;
+        typedTuyaSecret = "";
+        tuyaMsg = "";
+        setup = "";
+        host.toast(`Smart Life conectado: ${tuya.devices === 1 ? "1 aparelho" : `${tuya.devices} aparelhos`}.`);
+      } catch (e) {
+        tuyaMsg = clean(e);
+      } finally {
+        tuyaBusy = false;
+        host.rerender();
+      }
+    };
+    card.append(
+      h("div", { class: "tt-searchbar" }, id),
+      h("div", { class: "tt-searchbar", style: "margin-top:6px" }, secret),
+      h("div", { class: "tt-searchbar", style: "margin-top:6px" }, region, h("button", { class: "btn", text: tuyaBusy ? "Conectando…" : "Conectar", onclick: () => void connect() })),
+      h("span", { class: "tt-row-meta", text: tuyaMsg }),
+      h("ol", { class: "tt-hint tuya-steps" },
+        h("li", { text: "Em iot.tuya.com, crie uma conta e um projeto na nuvem (Cloud → Development → Create Cloud Project), com o data center da sua conta Smart Life." }),
+        h("li", { text: "No projeto, em Devices → Link App Account, ligue a sua conta: leia o QR code com o app Smart Life (Eu → ícone de leitura no canto)." }),
+        h("li", { text: "Em Overview, copie o Access ID e o Access Secret e cole aqui. Passo a passo com imagens no README." }),
+      ),
+    );
+    return card;
+  }
+
   return {
     render,
     settingsCard,
+    tuyaCard,
     refreshStatus,
-    /** Show the Casa tab in the sidebar? */
-    connected: () => !!status?.connected,
+    /** Something connected (Home Assistant and/or Smart Life). */
+    connected: () => haOn() || tuyaOn(),
   };
 }

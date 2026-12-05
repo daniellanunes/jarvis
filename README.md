@@ -39,7 +39,7 @@ Desenvolvido por **[daniellanunes](https://github.com/daniellanunes)**
   - [8. OpenBot (opcional)](#8-openbot-opcional)
   - [9. OBS Studio (opcional)](#9-obs-studio-opcional)
   - [10. Trello (opcional)](#10-trello-opcional)
-  - [11. Home Assistant — casa inteligente (opcional)](#11-home-assistant--casa-inteligente-opcional)
+  - [11. Casa inteligente — Home Assistant e Smart Life/Tuya (opcional)](#11-casa-inteligente--home-assistant-e-smart-lifetuya-opcional)
   - [12. Microsoft 365 — Outlook, calendário, To Do e OneDrive (opcional)](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)
 - [Usando no dia a dia](#usando-no-dia-a-dia)
 - [Privacidade e segurança](#privacidade-e-segurança)
@@ -152,7 +152,7 @@ Clique no notch para abrir o painel.
 
 | Casa | Microsoft 365 |
 |---|---|
-| Os dispositivos do seu **Home Assistant** por cômodo, com favoritos e sensores; um toque liga/desliga. Sem Home Assistant, a aba mostra como conectar ([passo 11](#11-home-assistant--casa-inteligente-opcional)). | **E-mail** do Outlook, **Calendário**, **To Do** e **OneDrive** — conta pessoal ou de trabalho/escola. Sem conta, a aba mostra como conectar ([passo 12](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)). |
+| Os dispositivos do seu **Home Assistant** e as tomadas/lâmpadas do **Smart Life/Tuya** (com o consumo em watts), por cômodo, com favoritos e sensores; um toque liga/desliga. Sem nada conectado, a aba pergunta qual sistema você usa e mostra como conectar ([passo 11](#11-casa-inteligente--home-assistant-e-smart-lifetuya-opcional)). | **E-mail** do Outlook, **Calendário**, **To Do** e **OneDrive** — conta pessoal ou de trabalho/escola. Sem conta, a aba mostra como conectar ([passo 12](#12-microsoft-365--outlook-calendário-to-do-e-onedrive-opcional)). |
 
 | Rotinas | IA com troca automática |
 |---|---|
@@ -167,7 +167,7 @@ Clique no notch para abrir o painel.
 - **Mascote vivo**: ele se inclina e pulsa com a sua voz quando ouve, olha para cima quando pensa, "fala" junto com a voz do Jarvis, comemora quando faz algo e balança a cabeça quando dá erro. Parado, segue o mouse com os olhos (em qualquer lugar da tela), faz pequenos gestos, balança com a música, cochila depois de um tempo e acorda num susto quando você chama. Gravando reunião, põe o fone. Dois cliques: cambalhota. Com *reduzir movimento* do Windows ligado, ele fica parado e só muda a expressão.
 - **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o painel ganha a cor, a faixa e o emblema da época, e o mascote veste a roupa dela — sozinho.
 - **Reuniões**: *“grava essa reunião”* grava o seu microfone e o som do PC (as outras pessoas da chamada); *“para de gravar a reunião”* e ele transcreve (separando o que **você** disse do que os **outros** disseram), resume, lista as decisões e as tarefas para você revisar, manda ao Trello e salva tudo no Obsidian. Depois: *“o que ficou decidido na reunião?”*.
-- **Casa inteligente** (Home Assistant): *“liga a luz da sala”*, *“deixa o ar do quarto em 23”*, *“como está a casa?”*; aba **Casa** com os dispositivos por cômodo e avisos de porta aberta, fumaça, gás, vazamento e alarme no notch.
+- **Casa inteligente** (Home Assistant e Smart Life/Tuya): *“liga a luz da sala”*, *“deixa o ar do quarto em 23”*, *“como está a casa?”*; aba **Casa** com os dispositivos por cômodo e avisos de porta aberta, fumaça, gás, vazamento e alarme no notch.
 - **Microsoft 365** (conta pessoal ou de trabalho/escola): e-mails do **Outlook**, **calendário**, **Microsoft To Do** e **OneDrive** por voz, ao lado do Google.
 - **Controla o OBS por voz**: “começa a gravar”, “encerra a live”, “troca para a cena Câmera”, “muta o microfone do OBS”.
 - **Sites já logados**: “abre o YouTube” abre no seu navegador de sempre; quando o Jarvis precisa mexer num site, usa o navegador dele, em que você entra nas contas uma vez (Ajustes → *Logins do navegador do Jarvis*).
@@ -530,7 +530,16 @@ Ela se atualiza sozinha a cada minuto (ou no botão ⟳).
 
 ---
 
-### 11. Home Assistant — casa inteligente (opcional)
+### 11. Casa inteligente — Home Assistant e Smart Life/Tuya (opcional)
+
+O Jarvis controla a casa por dois caminhos — dá para usar **um ou os dois juntos**:
+
+- **Home Assistant** — para quem já tem um servidor do Home Assistant em casa (veja abaixo).
+- **Smart Life / Tuya** — tomadas, lâmpadas, interruptores, cortinas e sensores Wi-Fi que você usa no app **Smart Life** (ou **Tuya Smart**), sem servidor nenhum ([veja aqui](#smart-life--tuya)).
+
+Sem nada conectado, a aba **Casa** pergunta qual sistema você usa e mostra o formulário dele. Depois que um estiver conectado, o outro se adiciona em Ajustes → **IA & Voz** → **Pastas e integrações**. Os aparelhos dos dois aparecem juntos na aba Casa e respondem aos mesmos comandos de voz.
+
+#### Home Assistant
 
 Para quem já usa o [Home Assistant](https://www.home-assistant.io/). O Jarvis conversa com ele pela rede (ou pela Nabu Casa, de fora de casa).
 
@@ -556,6 +565,20 @@ O Jarvis acha os dispositivos pelo **nome** e pelo **cômodo** (área) do Home A
 **Aba Casa:** os dispositivos por cômodo, com os **favoritos** (☆) no topo e os sensores úteis (temperatura, umidade, portas). Um toque liga/desliga; trancas, alarme e portão só por voz.
 
 **Avisos no notch** (pode desligar no card): porta ou janela **abriu**, **fumaça**, **gás**, **vazamento** e **alarme disparado**. Os de perigo tocam mesmo em jogo/tela cheia; os outros esperam, como os lembretes.
+
+#### Smart Life / Tuya
+
+As tomadas e lâmpadas do app Smart Life rodam na nuvem da Tuya. O Jarvis fala com ela por um **projeto grátis** na plataforma de desenvolvedor da Tuya — é feito uma vez só (uns 10 minutos):
+
+1. Crie uma conta em **[iot.tuya.com](https://iot.tuya.com)** (pode ser com o mesmo e-mail do app, mas não precisa).
+2. Vá em **Cloud** → **Development** → **Create Cloud Project**. Dê um nome, em *Industry* escolha **Smart Home**, em *Development Method* **Smart Home**, e em **Data Center** escolha o **mesmo do seu app** — no Brasil e nas Américas é **Western America Data Center**. Na tela seguinte, mantenha os serviços sugeridos (precisa ter o **IoT Core**).
+3. No projeto, aba **Devices** → **Link App Account** → **Add App Account**: aparece um QR code. No app **Smart Life**, toque em **Eu** → ícone de leitura (canto superior direito) e leia o QR. Os seus aparelhos aparecem na lista.
+4. Na aba **Overview** do projeto, copie o **Access ID/Client ID** e o **Access Secret/Client Secret**.
+5. No Jarvis (aba **Casa** → *Smart Life / Tuya* → **Configurar**, ou Ajustes → **Pastas e integrações** → card **Smart Life / Tuya**): cole os dois, escolha o **data center** (o mesmo do passo 2 — *Américas (oeste)* para o Brasil) e clique **Conectar**.
+
+O Access ID e o Secret ficam no **Cofre de Credenciais do Windows**. As tomadas com medidor mostram o **consumo em watts** na aba Casa, e as de vários canais (filtro de linha) viram um botão por tomada. Funciona por voz igual ao Home Assistant: *“liga a tomada do aquecedor”*, *“apaga a lâmpada da varanda”*, *“quanto a tomada do PC está gastando?”*. A Tuya não avisa o Jarvis em tempo real, então os avisos de porta/fumaça do notch são só do Home Assistant; para ar-condicionado pela Tuya, o Jarvis só liga e desliga — temperatura e modo, pelo app.
+
+> Deu “data center errado” ou “nenhum aparelho”? O data center do projeto e o do Jarvis têm que ser o mesmo do app, e a conta do app precisa estar vinculada (passo 3). O período de teste do IoT Core é renovado de graça em **Cloud → Cloud Services**.
 
 ---
 
@@ -721,7 +744,7 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
   - a IA não cria, por voz, rotinas que abram scripts ou programas baixados (essas, só em Organizar → Rotinas).
 - **Log sem conteúdo pessoal.** Por padrão o log (`%LOCALAPPDATA%\OpenJarvis\openjarvis.log`) guarda só o **tamanho** do que foi dito, das respostas, nomes e mensagens — nunca o conteúdo. Para investigar um problema, ligue **Detalhes no log** em Ajustes → IA & Voz → **Privacidade** (e desligue depois); o botão **Apagar log agora** limpa tudo. Ao atualizar para a 0.1.18, o log antigo é apagado uma vez.
 - **Mascotes importados** não podem buscar imagens na internet (um Lottie que carrega imagens de fora mostraria seu IP a terceiros).
-- **Casa inteligente**: trancas, alarme, sirene e portão/garagem **sempre** pedem Permitir — nem o toque na aba Casa nem o Assist do Home Assistant passam por cima disso. O token fica no Cofre do Windows e o Jarvis só fala com o endereço que você informou.
+- **Casa inteligente**: trancas, alarme, sirene e portão/garagem **sempre** pedem Permitir — nem o toque na aba Casa nem o Assist do Home Assistant passam por cima disso. O token do Home Assistant e o Access ID/Secret da Tuya ficam no Cofre do Windows; o Jarvis só fala com o endereço do seu Home Assistant e com a nuvem oficial da Tuya do data center que você escolheu.
 - **Microsoft 365**: o login é seu, com o seu app registrado; o Jarvis só lê e-mails quando você pede e nunca envia sem **Permitir**.
 - **Reuniões**: a gravação inclui a voz das outras pessoas — avise os participantes. O áudio é apagado depois de transcrito (a não ser que você ligue *Guardar o áudio*) e o texto fica só no seu PC e no seu vault.
 - **Confirmar comandos do sistema** (Ajustes → IA & Voz), desligado por padrão: ligue para aprovar cada comando de PowerShell/CMD antes de rodar — recomendado se você usa o Jarvis para ler e-mails e mensagens de desconhecidos.
@@ -738,6 +761,8 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 | Google: **Acesso bloqueado / access_denied** | Seu e-mail não está em **Usuários de teste** (passo 4.2) ou o cliente é de outro projeto. A aba Agenda mostra o número do projeto em uso. |
 | Google: **redirect_uri_mismatch** | O cliente precisa ser do tipo **App para computador** (passo 4.3), não “Aplicativo da Web”. |
 | Agenda desconecta toda semana | Publique o app (passo 4.2, item 4). |
+| Smart Life/Tuya: “data center errado” ou “nenhum aparelho” | O data center do projeto no iot.tuya.com, o escolhido no Jarvis e o do app têm que ser o mesmo (Brasil: **Western America**), e a conta do app precisa estar vinculada em **Devices → Link App Account** ([passo 11](#smart-life--tuya)). |
+| Smart Life/Tuya parou de responder | O período de teste do **IoT Core** venceu: renove de graça em iot.tuya.com → **Cloud → Cloud Services**. |
 | E-mail: “Gmail API não está ativada” | Ative a [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) no mesmo projeto. |
 | E-mail: “sem permissão para o Gmail” | Agenda → clique no seu e-mail → **Reconectar conta** e marque o Gmail. |
 | Spotify não toca a música certa | Conecte o Client ID (passo 5) e tenha Premium. |
@@ -876,6 +901,6 @@ src-tauri/src/              back-end (Rust)
 
 ## Créditos e licença
 
-**Autor:** o Jarvis é desenvolvido por **[daniellanunes](https://github.com/daniellanunes)** — o assistente, a voz, as integrações (Spotify, Google, Microsoft 365, Trello, WhatsApp, Home Assistant, OBS), as Reuniões, o mascote e o visual. Gostou? Deixe uma ⭐ no repositório, abra uma *issue* com ideias ou mande um *pull request*.
+**Autor:** o Jarvis é desenvolvido por **[daniellanunes](https://github.com/daniellanunes)** — o assistente, a voz, as integrações (Spotify, Google, Microsoft 365, Trello, WhatsApp, Home Assistant, Smart Life/Tuya, OBS), as Reuniões, o mascote e o visual. Gostou? Deixe uma ⭐ no repositório, abra uma *issue* com ideias ou mande um *pull request*.
 
 Código sob a licença **MIT** — veja [`LICENSE`](LICENSE). Os avisos de código de terceiros incluído no projeto estão em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

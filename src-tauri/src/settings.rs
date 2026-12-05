@@ -181,6 +181,8 @@ pub struct Settings {
     pub jarvis_ha_favorites: Vec<String>,
     /// Microsoft 365: the client id of the user's app registration (Entra).
     pub jarvis_ms_client_id: String,
+    /// Smart Life / Tuya: the data center of the user's cloud project ("us", "eu"…).
+    pub jarvis_tuya_region: String,
     /// Write what is said, names and messages into the log (off: only sizes).
     pub jarvis_log_content: bool,
     /// "system" (follow Windows) | "light" | "dark".
@@ -299,6 +301,7 @@ impl Default for Settings {
             jarvis_ha_alerts: true,
             jarvis_ha_favorites: Vec::new(),
             jarvis_ms_client_id: String::new(),
+            jarvis_tuya_region: "us".into(),
             jarvis_log_content: false,
             jarvis_scheme: "system".into(),
             jarvis_accent: "lime".into(),
@@ -638,6 +641,7 @@ mod tests {
   "jarvisHaAlerts": false,
   "jarvisHaFavorites": ["light.sala"],
   "jarvisMsClientId": "1b9a2c3d-4e5f-6789-abcd-ef0123456789",
+  "jarvisTuyaRegion": "eu",
   "jarvisLogContent": true,
   "jarvisScheme": "light",
   "jarvisAccent": "cyan",
@@ -1100,6 +1104,7 @@ mod tests {
                 "jarvisHaAlerts",
                 "jarvisHaFavorites",
                 "jarvisMsClientId",
+                "jarvisTuyaRegion",
                 "jarvisLogContent",
                 "jarvisScheme",
                 "jarvisAccent",

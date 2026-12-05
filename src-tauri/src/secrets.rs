@@ -37,6 +37,8 @@ pub const KNOWN_KEYS: &[&str] = &[
     "home-assistant-token",
     "microsoft-refresh-token",
     "microsoft-account",
+    "tuya-access-id",
+    "tuya-access-secret",
 ];
 
 /// The keychain service before the app was renamed from Coucou: secrets saved
