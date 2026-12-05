@@ -4,18 +4,26 @@
 //   node marketing/render.mjs                     → out/jarvis-reels.mp4 (Instagram, 1080×1920)
 //   node marketing/render.mjs linkedin            → out/jarvis-linkedin.mp4 (LinkedIn, 1080×1350)
 //   node marketing/render.mjs linkedin --preview  → a few frames only, to check the look
+//   node marketing/render.mjs voz                 → out/jarvis-reels-voz.mp4 (Reels with the
+//        narration: run `python marketing/voz/narrar.py` first, and `npx vite` —
+//        the page imports the real mascot engine)
 //
 // Needs Chrome or Edge, and ffmpeg (or `pip install imageio-ffmpeg`).
 
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
+const VOZ = join(HERE, "out", "voz");
+const vozTotal = existsSync(join(VOZ, "timeline.json")) ? JSON.parse(readFileSync(join(VOZ, "timeline.json"), "utf8")).total : 40;
 const VIDEOS = {
+  voz: { url: "http://localhost:1420/marketing/reels-voz.html", w: 1080, h: 1920, duration: vozTotal, out: "jarvis-reels-voz.mp4",
+    audio: join(VOZ, "narracao.wav"),
+    picks: [1.2, 3.4, 6.0, 9.5, 12.6, 15.0, 18.0, 21.5, 25.0, 27.4, 31.5, 35.5, 39.5, 41.8] },
   instagram: { page: "instagram.html", w: 1080, h: 1920, duration: 28.5, out: "jarvis-reels.mp4",
     picks: [0.9, 2.4, 5.2, 8.4, 10.4, 13.2, 16.2, 18.6, 21.4, 24.2, 27.4] },
   linkedin: { page: "linkedin.html", w: 1080, h: 1350, duration: 50.4, out: "jarvis-linkedin.mp4",
@@ -94,7 +102,7 @@ async function main() {
 
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: pathToFileURL(join(HERE, VIDEO.page)).href });
+  await send("Page.navigate", { url: VIDEO.url ?? pathToFileURL(join(HERE, VIDEO.page)).href });
   for (let i = 0; i < 100; i++) {
     await sleep(100);
     const r = await evaluate("typeof window.ready !== 'undefined'").catch(() => null);
@@ -127,8 +135,8 @@ async function main() {
     ffmpegPath(),
     [
       "-y", "-framerate", String(FPS), "-i", join(FRAMES, "%05d.jpg"),
-      // A silent stereo track: some apps handle audio-less videos badly.
-      "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+      // The narration, or a silent stereo track: some apps handle audio-less videos badly.
+      ...(VIDEO.audio ? ["-i", VIDEO.audio, "-af", "aresample=44100,pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000", "-ar", "48000"] : ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]),
       "-shortest", "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "17",
       // JPEG frames are full range: convert to the standard (TV) range Instagram expects.
       "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p", "-color_range", "tv", "-colorspace", "bt709",

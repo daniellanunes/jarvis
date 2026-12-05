@@ -1,0 +1,60 @@
+{
+  "provider": "elevenlabs",
+  "voice_id": "1OSLpN4fVnJwNlAsKB9n",
+  "model": "eleven_multilingual_v2",
+  "speed": 1.05,
+  "stability": 0.42,
+  "similarity": 0.88,
+  "style": 0.32,
+  "voice": "pt-BR-AntonioNeural",
+  "rate": "+14%",
+  "pitch": "+0Hz",
+  "gap": 0.22,
+  "lines": [
+    {
+      "id": "hook",
+      "text": "E se o seu PC tivesse um assistente... com personalidade?"
+    },
+    {
+      "id": "intro",
+      "text": "Esse é o Jarvis: uma inteligência artificial que mora no topo da sua tela."
+    },
+    {
+      "id": "call",
+      "text": "É só chamar: Jarvis, toca Dawn FM."
+    },
+    {
+      "id": "done",
+      "text": "Ele ouve, pensa... e faz.",
+      "gap": 0.35
+    },
+    {
+      "id": "day",
+      "text": "Cuida da agenda, dos e-mails e do WhatsApp."
+    },
+    {
+      "id": "meet",
+      "text": "Grava suas reuniões e manda as tarefas pro Trello."
+    },
+    {
+      "id": "home",
+      "text": "Controla a casa, o Spotify, e mostra o FPS dos seus jogos."
+    },
+    {
+      "id": "alive",
+      "text": "E ele é vivo: segue o seu mouse, dança com a música e cochila quando você some."
+    },
+    {
+      "id": "species",
+      "text": "Gato, raposa, robô, fantasma, slime ou coruja: você escolhe."
+    },
+    {
+      "id": "privacy",
+      "text": "Tudo no seu PC, com as suas chaves no cofre do Windows."
+    },
+    {
+      "id": "cta",
+      "text": "Grátis e de código aberto. O link tá na bio!"
+    }
+  ]
+}

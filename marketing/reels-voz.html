@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jarvis — Reels com voz</title>
+<!--
+  Instagram Reels (1080×1920) with the narration of marketing/voz (narrar.py).
+  Served by vite (it imports the real mascot engine from src/mochi), drawn
+  frame by frame by marketing/render.mjs ("voz"): setT(t) sets a virtual
+  clock, so every frame is exact however long the screenshot takes.
+  Preview in a browser: npx vite, then /marketing/reels-voz.html?play
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #07080a; }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #f4f6f8; -webkit-font-smoothing: antialiased; position: relative; }
+  .abs { position: absolute; }
+  .bg { inset: 0; background:
+      radial-gradient(70% 38% at 50% 22%, rgba(163,230,53,.10), transparent 70%),
+      radial-gradient(60% 34% at 85% 85%, rgba(56,189,248,.09), transparent 70%),
+      #07080a; }
+  .grid { inset: 0; background-image:
+      linear-gradient(to right, rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 60px 60px; mask-image: radial-gradient(75% 55% at 50% 42%, #000 30%, transparent 85%); }
+  .progress { left: 70px; right: 70px; top: 64px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: #a3e635; }
+  .scene { inset: 0; opacity: 0; will-change: opacity, transform; }
+  h1 { font-size: 104px; font-weight: 800; letter-spacing: -3.5px; line-height: 1.02; }
+  h2 { font-size: 78px; font-weight: 780; letter-spacing: -2.4px; line-height: 1.06; }
+  .lime { color: #a3e635; }
+  .muted { color: #8b939d; }
+  .center { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  canvas { display: block; }
+
+  /* Captions: the words as they are said. */
+  .caps { left: 70px; right: 70px; top: 1300px; height: 210px; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .caps p { font-size: 70px; font-weight: 800; line-height: 1.1; letter-spacing: -1.5px; text-shadow: 0 6px 30px rgba(0,0,0,.75); }
+  .caps span { display: inline-block; margin: 0 .14em; color: rgba(255,255,255,.32); transition: none; }
+  .caps span.said { color: #f4f6f8; }
+  .caps span.now { color: #a3e635; transform: scale(1.08); }
+
+  /* The desktop with the notch. */
+  .screen { left: 70px; width: 940px; top: 520px; height: 600px; border-radius: 34px; overflow: hidden;
+    background: radial-gradient(120% 90% at 30% 10%, #1e3a5f 0%, #0f1b2c 45%, #090b10 100%);
+    border: 2px solid rgba(255,255,255,.1); box-shadow: 0 60px 160px -40px rgba(0,0,0,.95); }
+  .screen .taskbar { left: 0; right: 0; bottom: 0; height: 54px; background: rgba(10,12,16,.88); border-top: 1px solid rgba(255,255,255,.06); }
+  .pill { left: 50%; top: 0; height: 64px; padding: 0 26px 0 16px; transform: translateX(-50%); border-radius: 0 0 30px 30px;
+    background: #090a0e; border: 1px solid rgba(255,255,255,.12); border-top: none; display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+  .pill .led { width: 12px; height: 12px; border-radius: 50%; background: #34d399; }
+  .pill .t { font-size: 24px; font-weight: 600; color: #d4d8de; }
+  .pill .clock { font-family: "Cascadia Mono", Consolas, monospace; font-size: 24px; color: #aab1ba; margin-left: 8px; }
+
+  .bubble { left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 24px; padding: 26px 40px;
+    border-radius: 999px; background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.12); white-space: nowrap; }
+  .bubble b { font-size: 50px; font-weight: 700; }
+  .meter { display: inline-flex; gap: 8px; align-items: center; height: 56px; }
+  .meter i { display: block; width: 9px; border-radius: 5px; background: #a3e635; }
+
+  .card { border-radius: 30px; background: #12151a; border: 2px solid rgba(255,255,255,.09); box-shadow: 0 40px 120px -30px rgba(0,0,0,.9); }
+  .spot { left: 140px; width: 800px; top: 880px; height: 200px; display: flex; align-items: center; gap: 30px; padding: 0 34px; }
+  .cover { width: 136px; height: 136px; border-radius: 18px; background: linear-gradient(135deg, #3b82f6, #1e1b4b 70%); flex: none; }
+  .spot b { display: block; font-size: 46px; font-weight: 750; }
+  .spot span { display: block; font-size: 32px; color: #9aa3ad; margin-top: 6px; }
+  .eq { display: flex; gap: 7px; align-items: flex-end; height: 60px; margin-left: auto; }
+  .eq i { width: 10px; border-radius: 4px; background: #1ed760; display: block; }
+
+  .shot { width: 900px; left: 90px; border-radius: 26px; overflow: hidden; border: 2px solid rgba(255,255,255,.1);
+    box-shadow: 0 50px 140px -30px rgba(0,0,0,.95); background: #0c0d10; }
+  .shot img { display: block; width: 100%; }
+  .tag { display: inline-flex; align-items: center; gap: 14px; padding: 16px 30px; border-radius: 999px; background: #a3e635; color: #0b0d0f; font-size: 36px; font-weight: 800; }
+  .rec { display: inline-flex; align-items: center; gap: 14px; padding: 14px 26px; border-radius: 999px; background: rgba(239,68,68,.16); color: #f87171; font-size: 34px; font-weight: 800; font-family: "Cascadia Mono", Consolas, monospace; }
+  .rec i { width: 18px; height: 18px; border-radius: 50%; background: #ef4444; display: block; }
+
+  .tiles { left: 90px; right: 90px; top: 430px; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .tile { height: 300px; border-radius: 30px; background: #12151a; border: 2px solid rgba(255,255,255,.09); display: flex; flex-direction: column; justify-content: flex-end; padding: 32px; position: relative; overflow: hidden; }
+  .tile b { font-size: 44px; font-weight: 780; }
+  .tile span { font-size: 28px; color: #9aa3ad; margin-top: 4px; }
+  .tile .ico { position: absolute; top: 30px; left: 32px; font-size: 76px; }
+  .fps { font-family: "Cascadia Mono", Consolas, monospace; font-size: 96px; font-weight: 800; color: #4ade80; position: absolute; top: 34px; left: 32px; }
+
+  .cursor { width: 86px; height: 86px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
+  .note { font-size: 64px; color: #a3e635; }
+  .zz { font-size: 70px; font-weight: 800; color: #93c5fd; }
+
+  .species { left: 60px; right: 60px; top: 470px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 0; justify-items: center; }
+  .sp { display: flex; flex-direction: column; align-items: center; }
+  .sp b { font-size: 36px; font-weight: 750; margin-top: -24px; color: #dfe4ea; }
+
+  .chips { display: flex; flex-direction: column; gap: 26px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 18px; padding: 24px 38px; border-radius: 24px; background: #12151a; border: 2px solid rgba(255,255,255,.1); font-size: 40px; font-weight: 700; }
+  .chip i { font-style: normal; font-size: 46px; }
+
+  .logo { width: 200px; height: 200px; border-radius: 46px; box-shadow: 0 30px 90px -20px rgba(163,230,53,.35); }
+  .cta { display: inline-flex; align-items: center; gap: 18px; padding: 30px 54px; border-radius: 999px; background: #a3e635; color: #0b0d0f; font-size: 54px; font-weight: 850; }
+  .url { font-family: "Cascadia Mono", Consolas, monospace; font-size: 34px; color: #c9d1da; padding: 18px 30px; border-radius: 18px; border: 2px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); }
+</style>
+</head>
+<body>
+  <div class="abs bg"></div>
+  <div class="abs grid"></div>
+  <div class="abs progress"><i id="bar"></i></div>
+
+  <!-- 1. Hook -->
+  <section class="abs scene" id="s-hook">
+    <div class="abs center" style="left:60px;right:60px;top:330px">
+      <h1 id="hook1">E se o seu PC tivesse<br>um assistente…</h1>
+      <h1 id="hook2" class="lime" style="margin-top:26px">com personalidade?</h1>
+    </div>
+  </section>
+
+  <!-- 2. Intro: the notch on a desktop -->
+  <section class="abs scene" id="s-intro">
+    <div class="abs center" style="left:60px;right:60px;top:200px">
+      <div class="muted" style="font-size:36px;font-weight:700;letter-spacing:8px">CONHEÇA O</div>
+      <h1 style="font-size:150px;letter-spacing:-5px;margin-top:6px">Jarvis</h1>
+    </div>
+    <div class="abs screen" id="screen">
+      <div class="abs pill" id="pill"><span id="pillBot"></span><i class="led"></i><span class="t">Out of Time · The Weeknd</span><span class="clock">19:42</span></div>
+      <div class="abs taskbar"></div>
+    </div>
+  </section>
+
+  <!-- 3. "Jarvis, toca Dawn FM" -->
+  <section class="abs scene" id="s-call">
+    <div class="abs bubble" id="bubble" style="top:330px"><span class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i></span><b id="said"></b></div>
+    <div class="abs card spot" id="spot"><div class="cover"></div><div><b>Out of Time</b><span>The Weeknd · Dawn FM</span></div><div class="eq" id="eq"><i></i><i></i><i></i><i></i></div></div>
+  </section>
+
+  <!-- 4. Day: agenda, e-mail, WhatsApp -->
+  <section class="abs scene" id="s-day">
+    <div class="abs shot" id="shotA" style="top:300px"><img src="/docs/images/panel-agenda.png"></div>
+    <div class="abs shot" id="shotB" style="top:420px"><img src="/docs/images/panel-mail.png"></div>
+    <div class="abs shot" id="shotC" style="top:540px"><img src="/docs/images/panel-whatsapp-chat.png"></div>
+  </section>
+
+  <!-- 5. Meetings → Trello -->
+  <section class="abs scene" id="s-meet">
+    <div class="abs center" style="left:0;right:0;top:250px"><span class="rec" id="rec"><i></i>REC 12:34</span></div>
+    <div class="abs shot" id="shotM" style="top:360px"><img src="/docs/images/panel-meetings.png"></div>
+    <div class="abs shot" id="shotT" style="top:700px;left:160px;width:760px"><img src="/docs/images/panel-trello.png"></div>
+    <div class="abs center" style="left:0;right:0;top:1150px"><span class="tag" id="tagT">✓ 3 tarefas no Trello</span></div>
+  </section>
+
+  <!-- 6. Home, Spotify, FPS -->
+  <section class="abs scene" id="s-home">
+    <div class="abs tiles">
+      <div class="tile" id="tileA"><span class="ico" id="bulb">💡</span><b>Casa</b><span>“liga a luz da sala”</span></div>
+      <div class="tile" id="tileB"><span class="ico">🎵</span><b>Spotify</b><span>a música exata</span></div>
+      <div class="tile" id="tileC" style="grid-column:1 / span 2"><span class="fps" id="fps">0 FPS</span><b>Modo jogo</b><span>FPS, CPU e GPU no notch</span></div>
+    </div>
+  </section>
+
+  <!-- 7. Alive: follows the mouse, dances, dozes off -->
+  <section class="abs scene" id="s-alive">
+    <svg class="abs cursor" id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 8.5-6.6 1.7L9.6 19z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>
+    <div class="abs note" id="note1">♪</div><div class="abs note" id="note2">♫</div>
+    <div class="abs zz" id="zz">z Z</div>
+  </section>
+
+  <!-- 8. Species -->
+  <section class="abs scene" id="s-species">
+    <div class="abs species" id="species"></div>
+  </section>
+
+  <!-- 9. Privacy -->
+  <section class="abs scene" id="s-privacy">
+    <div class="abs center" style="left:60px;right:60px;top:300px">
+      <div style="font-size:170px">🛡️</div>
+      <h2 style="margin-top:20px">Tudo no seu PC</h2>
+      <div class="chips" style="margin-top:60px">
+        <span class="chip" id="chip1"><i>🔐</i>Chaves no cofre do Windows</span>
+        <span class="chip" id="chip2"><i>🧠</i>Funciona até sem internet</span>
+        <span class="chip" id="chip3"><i>⌨️</i>Código aberto</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. Call to action -->
+  <section class="abs scene" id="s-cta">
+    <div class="abs center" style="left:60px;right:60px;top:150px">
+      <img class="logo" src="/src-tauri/icons/128x128@2x.png" style="width:150px;height:150px;border-radius:36px">
+      <h1 style="font-size:120px;margin-top:20px">Jarvis</h1>
+      <div class="muted" style="font-size:38px;font-weight:600;margin-top:4px">grátis · código aberto · Windows</div>
+    </div>
+    <div class="abs center" style="left:60px;right:60px;top:1010px">
+      <span class="cta" id="ctaBtn">Link na bio ↗</span>
+      <span class="url" style="margin-top:24px">github.com/daniellanunes/jarvis</span>
+    </div>
+  </section>
+
+  <!-- The mascots (drawn by the engine) and the captions, over everything -->
+  <canvas class="abs" id="hero" width="1200" height="1200" style="width:600px;height:600px;left:240px;top:600px"></canvas>
+  <div class="abs caps"><p id="caps"></p></div>
+
+<script type="module">
+// ── Virtual clock: the engine reads performance.now() and setTimeout ─────────
+let VT = 0;
+performance.now = () => VT * 1000;
+const timers = [];
+window.setTimeout = (fn, ms = 0) => { timers.push({ at: VT + ms / 1000, fn }); return timers.length; };
+window.clearTimeout = () => {};
+
+const { BotEngine, hexToRGB } = await import("/src/mochi/engine.ts");
+const T = await fetch("/marketing/out/voz/timeline.json").then((r) => r.json());
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (p) => 1 - Math.pow(1 - clamp(p), 3);
+const back = (p) => { p = clamp(p); const c = 1.7; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const lerp = (a, b, p) => a + (b - a) * p;
+
+// ── Timeline helpers ──────────────────────────────────────────────────────────
+const LINE = Object.fromEntries(T.lines.map((l) => [l.id, l]));
+const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+/** When `word` (n-th time) is said in line `id`. */
+function at(id, word, nth = 0) {
+  const ws = LINE[id].words.filter((w) => fold(w.w) === fold(word));
+  return (ws[nth] ?? ws[0] ?? { start: LINE[id].start }).start;
+}
+const ORDER = T.lines.map((l) => l.id);
+function span(id) {
+  const i = ORDER.indexOf(id);
+  const start = i === 0 ? 0 : LINE[id].start - 0.12;
+  const end = i === ORDER.length - 1 ? T.total + 1 : LINE[ORDER[i + 1]].start - 0.12;
+  return [start, end];
+}
+
+// ── Captions: chunks of up to 4 words, broken at punctuation ─────────────────
+const CHUNKS = [];
+for (const l of T.lines) {
+  let cur = [];
+  l.words.forEach((w, i) => {
+    cur.push(w);
+    const punct = /[.,:?!…]$/.test(l.text.split(/\s+/).find((x) => fold(x) === fold(w.w)) ?? "");
+    if (cur.length >= 4 || punct || i === l.words.length - 1) {
+      CHUNKS.push({ words: cur, start: cur[0].start - 0.05, end: i === l.words.length - 1 ? l.end + 0.1 : l.words[i + 1].start - 0.05 });
+      cur = [];
+    }
+  });
+}
+let shownChunk = -1;
+function captions(t) {
+  const k = CHUNKS.findIndex((c) => t >= c.start && t < c.end);
+  if (k !== shownChunk) {
+    shownChunk = k;
+    // Captions without trailing commas, periods or colons (the ? and ! stay).
+    const tidy = (w) => w.replace(/(\.{2,}|…|[.,:;])+$/u, "");
+    $("caps").innerHTML = k < 0 ? "" : CHUNKS[k].words.map((w) => `<span>${tidy(w.w)}</span>`).join("");
+  }
+  if (k < 0) return;
+  const spans = $("caps").children;
+  CHUNKS[k].words.forEach((w, i) => {
+    spans[i].className = t >= w.end ? "said" : t >= w.start ? "now" : "";
+  });
+}
+
+// ── Mascots ───────────────────────────────────────────────────────────────────
+function makeEngine(species = "mochi", color = "#f4f4f5", outfit = "none") {
+  const e = new BotEngine();
+  e.isMini = false;
+  e.species = species;
+  e.bodyColor = hexToRGB(color);
+  e.setOutfit(outfit, false);
+  e.setState("idle", true);
+  return e;
+}
+const hero = makeEngine();
+const heroCtx = $("hero").getContext("2d");
+heroCtx.setTransform(2, 0, 0, 2, 0, 0);
+
+// The small mascot in the notch.
+const pillCanvas = document.createElement("canvas");
+pillCanvas.width = 160; pillCanvas.height = 160;
+pillCanvas.style.cssText = "width:80px;height:80px;margin:-8px -14px";
+$("pillBot").append(pillCanvas);
+const pill = makeEngine();
+const pillCtx = pillCanvas.getContext("2d");
+pillCtx.setTransform(2, 0, 0, 2, 0, 0);
+
+// The six characters.
+const SPECIES = [["cat", "#9ca3af", "Gato"], ["fox", "#fb923c", "Raposa"], ["robot", "#94a3b8", "Robô"], ["ghost", "#f8fafc", "Fantasma"], ["slime", "#4ade80", "Slime"], ["owl", "#a47148", "Coruja"]];
+const OUTFITS = ["halo", "headphones", "sunglasses", "partyHat", "crown", "santaHat"];
+const crew = SPECIES.map(([sp, color, name], i) => {
+  const box = document.createElement("div");
+  box.className = "sp";
+  const c = document.createElement("canvas");
+  c.width = 640; c.height = 640;
+  c.style.cssText = "width:320px;height:320px";
+  const b = document.createElement("b");
+  b.textContent = name;
+  box.append(c, b);
+  $("species").append(box);
+  const ctx = c.getContext("2d");
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  return { e: makeEngine(sp, color, "none"), ctx, box, outfit: OUTFITS[i], word: name };
+});
+
+function draw(e, ctx, size) {
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  e.applyDance(ctx, size, size);
+  e.draw(ctx, size, size);
+  ctx.restore();
+}
+
+// ── Events fired once as time passes ─────────────────────────────────────────
+const fired = new Set();
+const once = (key, t, when, fn) => { if (t >= when && !fired.has(key)) { fired.add(key); fn(); } };
+
+// ── The frame ────────────────────────────────────────────────────────────────
+let last = 0;
+function scene(id, t, extra) {
+  const [a, b] = span(id);
+  const fadeIn = ease((t - a) / 0.28);
+  const fadeOut = 1 - ease((t - (b - 0.22)) / 0.22);
+  const o = t < a || t > b ? 0 : Math.min(fadeIn, fadeOut);
+  // A line may reuse the previous scene's screen (no section of its own).
+  const el = $(`s-${id}`);
+  if (el) el.style.opacity = String(o);
+  if (extra) extra(clamp((t - a) / (b - a)), t - a, o);
+  return o;
+}
+
+window.setT = (t) => {
+  const dt = Math.max(0, Math.min(0.1, t - last));
+  last = t;
+  VT = t;
+  for (let i = 0; i < timers.length; i++) if (timers[i] && timers[i].at <= t) { const f = timers[i].fn; timers[i] = null; f(); }
+  $("bar").style.width = `${clamp(t / T.total) * 100}%`;
+  captions(t);
+
+  // Hero placement per scene (big, centred; it moves between scenes).
+  let hx = 540, hy = 1000, hs = 1, show = 1;
+  hero.lookX = 0; hero.lookY = 0; hero.pulse = 0; hero.lean = 0;
+
+  // 1. Hook: pops in, wonders, then winks at "personalidade".
+  scene("hook", t, (p, lt) => {
+    $("hook1").style.transform = `translateY(${(1 - ease(lt / 0.5)) * 40}px)`;
+    $("hook1").style.opacity = String(ease(lt / 0.5));
+    const tp = at("hook", "personalidade") - LINE.hook.start + 0.1;
+    $("hook2").style.opacity = String(ease((lt - tp + 0.4) / 0.3));
+    $("hook2").style.transform = `scale(${0.85 + 0.15 * back((lt - tp + 0.4) / 0.4)})`;
+  });
+  once("pop", t, 0.05, () => { hero.squash(); hero.setState("question"); });
+  once("wink", t, at("hook", "personalidade"), () => { hero.setState("idle"); hero.triggerEmote("wink", 1.2); hero.emit("spark", 4); });
+  if (t < span("hook")[1]) { hx = 540; hy = 1000; hs = back(t / 0.6); }
+
+  // 2. Intro: the notch on a desktop, the hero goes up to it.
+  scene("intro", t, (p, lt) => {
+    $("screen").style.transform = `translateY(${(1 - ease(lt / 0.6)) * 80}px)`;
+    const drop = ease((lt - 0.7) / 0.45);
+    $("pill").style.transform = `translateX(-50%) translateY(${(drop - 1) * 70}px)`;
+  });
+  if (t >= span("intro")[0] && t < span("intro")[1]) {
+    const lt = t - span("intro")[0];
+    hx = 540; hy = lerp(1000, 1180, ease(lt / 0.6)); hs = lerp(1, 0.55, ease(lt / 0.6));
+    show = 1 - ease((lt - 0.4) / 0.4); // it "becomes" the small one in the notch
+    hero.lookY = 0.5;
+  }
+
+  // 3. "Jarvis, toca Dawn FM": listens (pulse with the voice), thinks, plays.
+  scene("call", t, (p, lt) => {
+    const words = LINE.call.words.filter((w) => w.start <= t);
+    const said = LINE.call.words.slice(LINE.call.words.findIndex((w) => fold(w.w) === "jarvis"));
+    $("said").textContent = said.filter((w) => w.start <= t).map((w) => w.w).join(" ") || "…";
+    const speaking = LINE.call.words.some((w) => t >= w.start && t <= w.end + 0.05);
+    [...$("meter").children].forEach((m, i) => {
+      const v = speaking ? 0.35 + 0.65 * Math.abs(Math.sin(t * (9 + i * 2.3) + i)) : 0.15;
+      m.style.height = `${12 + v * 44}px`;
+    });
+    $("bubble").style.opacity = String(ease(lt / 0.3));
+    $("bubble").style.transform = `translateX(-50%) scale(${0.9 + 0.1 * back(lt / 0.35)})`;
+    $("spot").style.opacity = "0";
+  });
+  scene("done", t);
+  const callStart = span("call")[0];
+  if (t >= callStart && t < span("done")[1]) {
+    hx = 540; hy = 760; hs = 0.9;
+    if (t < at("call", "jarvis")) {
+      hero.lookY = 0.2;
+    } else if (t < LINE.call.end) {
+      hero.eyeOverride = "wide"; hero.eyeOverrideUntil = t + 0.1;
+      hero.lean = 0.12;
+      const speaking = LINE.call.words.some((w) => t >= w.start && t <= w.end);
+      hero.pulse = speaking ? 0.05 + 0.06 * Math.abs(Math.sin(t * 13)) : 0;
+    }
+  }
+  once("think", t, at("done", "pensa"), () => hero.setState("thinking"));
+  once("did", t, at("done", "faz"), () => { hero.setState("idle"); hero.triggerEmote("happy", 1.5); hero.anim?.("oy", [[-0.3, 140, (x) => 1 - Math.pow(1 - x, 3)], [0, 340, (x) => x]]); hero.squash(); hero.emit("spark", 6); hero.setOutfit("headphones", true); hero.setDancing(true); });
+  if (t >= span("done")[0] && t < span("done")[1]) {
+    const lt = t - at("done", "faz") + 0.1;
+    // The Spotify card shows up with "faz".
+    $("s-call").style.opacity = "1";
+    $("spot").style.opacity = String(ease(lt / 0.35));
+    $("spot").style.transform = `translateY(${(1 - back(lt / 0.45)) * 80}px)`;
+    $("bubble").style.opacity = String(1 - ease((t - span("done")[0]) / 0.3));
+    [...$("eq").children].forEach((m, i) => (m.style.height = `${16 + 44 * Math.abs(Math.sin(t * (7 + i * 1.7) + i * 2))}px`));
+    if (t > span("done")[1] - 0.25) $("s-call").style.opacity = String(1 - ease((t - (span("done")[1] - 0.25)) / 0.25));
+  }
+  if (t < at("done", "faz")) $("spot").style.opacity = "0";
+
+  // 4. Day: three screens slide in, one per word.
+  scene("day", t, () => {
+    const keys = [["shotA", at("day", "agenda")], ["shotB", at("day", "e-mails")], ["shotC", at("day", "whatsapp")]];
+    keys.forEach(([id, w], i) => {
+      const p = ease((t - w + 0.25) / 0.4);
+      $(id).style.opacity = String(p);
+      $(id).style.transform = `translateX(${(1 - p) * 240}px) rotate(${(1 - p) * 4 + (i - 1) * 1.2}deg)`;
+    });
+  });
+  if (t >= span("day")[0] && t < span("day")[1]) { show = 0; }
+  once("dancestop", t, span("day")[0], () => { hero.setDancing(false); hero.setOutfit("none", false); });
+
+  // 5. Meetings: REC, the summary, then the cards fly to Trello.
+  scene("meet", t, (p, lt) => {
+    $("rec").style.opacity = String(0.55 + 0.45 * Math.abs(Math.sin(t * 3)));
+    const m = ease(lt / 0.4);
+    $("shotM").style.opacity = String(m);
+    $("shotM").style.transform = `scale(${0.92 + 0.08 * m})`;
+    const tr = ease((t - at("meet", "trello") + 0.35) / 0.4);
+    $("shotT").style.opacity = String(tr);
+    $("shotT").style.transform = `translateY(${(1 - tr) * 200}px)`;
+    $("tagT").style.opacity = String(ease((t - at("meet", "trello") - 0.1) / 0.3));
+    $("tagT").style.transform = `scale(${0.8 + 0.2 * back((t - at("meet", "trello") - 0.1) / 0.35)})`;
+  });
+  if (t >= span("meet")[0] && t < span("meet")[1]) { show = 0; }
+
+  // 6. Home: the bulb turns on, the FPS counter runs.
+  scene("home", t, () => {
+    const tiles = [["tileA", at("home", "casa")], ["tileB", at("home", "spotify")], ["tileC", at("home", "fps")]];
+    tiles.forEach(([id, w]) => {
+      const p = back((t - w + 0.3) / 0.4);
+      $(id).style.opacity = String(clamp((t - w + 0.3) / 0.25));
+      $(id).style.transform = `scale(${0.8 + 0.2 * p})`;
+    });
+    const on = t > at("home", "casa") + 0.25;
+    $("bulb").style.filter = on ? "drop-shadow(0 0 30px #fde047) brightness(1.2)" : "grayscale(1) brightness(.6)";
+    $("tileA").style.background = on ? "linear-gradient(160deg, rgba(253,224,71,.18), #12151a 60%)" : "#12151a";
+    const f = clamp((t - at("home", "fps")) / 1.1);
+    $("fps").textContent = `${Math.round(141 * ease(f))} FPS`;
+  });
+  if (t >= span("home")[0] && t < span("home")[1]) { show = 0; }
+
+  // 7. Alive: follows the cursor, dances, dozes off.
+  scene("alive", t, (p, lt) => {
+    const tDance = at("alive", "danca");
+    const tSleep = at("alive", "cochila");
+    // The cursor circles around the mascot (never behind it) until it dances.
+    const ang = lt * 1.8 - 0.6;
+    const cx = 540 + Math.cos(ang) * 400 - 20;
+    const cy = 960 + Math.sin(ang) * 420 - 20;
+    $("cursor").style.opacity = String(t < tDance ? 1 : 1 - ease((t - tDance) / 0.3));
+    $("cursor").style.transform = `translate(${cx}px, ${cy}px)`;
+    if (t < tDance) {
+      hero.lookX = Math.tanh((cx - 540) / 220);
+      hero.lookY = -Math.tanh((cy - 960) / 200);
+    }
+    const dancing = t >= tDance && t < tSleep;
+    for (const [id, ph] of [["note1", 0], ["note2", 1.6]]) {
+      const k = ((t - tDance) * 0.9 + ph / 3) % 1;
+      $(id).style.opacity = dancing ? String(Math.sin(k * Math.PI)) : "0";
+      $(id).style.transform = `translate(${id === "note1" ? 300 : 700}px, ${1000 - k * 280}px) rotate(${(k - 0.5) * 30}deg)`;
+    }
+    const z = t >= tSleep ? ((t - tSleep) * 0.7) % 1 : 0;
+    $("zz").style.opacity = t >= tSleep + 0.3 ? String(Math.sin(z * Math.PI)) : "0";
+    $("zz").style.transform = `translate(${700 + z * 60}px, ${760 - z * 160}px)`;
+  });
+  once("danceOn", t, at("alive", "danca"), () => { hero.triggerEmote("happy", 1); hero.setDancing(true); });
+  once("sleep", t, at("alive", "cochila"), () => { hero.setDancing(false); hero.triggerEmote("yawn", 1.2); });
+  once("sleep2", t, at("alive", "cochila") + 0.6, () => hero.setState("sleeping"));
+  once("wake", t, span("species")[0], () => hero.setState("idle", true));
+  if (t >= span("alive")[0] && t < span("alive")[1]) { hx = 540; hy = 960; hs = 1.15; }
+
+  // 8. Species: one per name, heads turning, then the outfits.
+  scene("species", t, () => {
+    crew.forEach((c, i) => {
+      const w = at("species", c.word === "Robô" ? "robo" : c.word);
+      const p = back((t - w + 0.15) / 0.4);
+      c.box.style.opacity = String(clamp((t - w + 0.15) / 0.2));
+      c.box.style.transform = `scale(${0.6 + 0.4 * p})`;
+      once(`hop${i}`, t, w, () => { c.e.squash(); c.e.triggerEmote("happy", 0.8); });
+      once(`dress${i}`, t, at("species", "escolhe") + i * 0.08, () => { c.e.setOutfit(c.outfit, true); c.e.squash(); c.e.emit("spark", 3); });
+      c.e.yaw = Math.sin(t * 1.6 + i) * 0.45;
+      c.e.tgYaw = c.e.yaw;
+    });
+  });
+  if (t >= span("species")[0] && t < span("species")[1]) { show = 0; }
+
+  // 9. Privacy: chips one after the other.
+  scene("privacy", t, (p, lt) => {
+    ["chip1", "chip2", "chip3"].forEach((id, i) => {
+      const q = back((lt - 0.4 - i * 0.55) / 0.4);
+      $(id).style.opacity = String(clamp((lt - 0.4 - i * 0.55) / 0.25));
+      $(id).style.transform = `translateX(${(1 - q) * -120}px)`;
+    });
+  });
+  if (t >= span("privacy")[0] && t < span("privacy")[1]) { show = 0; }
+
+  // 10. CTA: the mascot waves, confetti, the button pulses.
+  scene("cta", t, (p, lt) => {
+    $("ctaBtn").style.transform = `scale(${1 + 0.04 * Math.sin(lt * 5)})`;
+  });
+  once("ctaIn", t, span("cta")[0], () => { hero.setOutfit("none", false); hero.setState("idle", true); });
+  once("wave", t, span("cta")[0] + 0.35, () => { hero.greet(); hero.emitSeason?.("confetti", 26); });
+  if (t >= span("cta")[0]) { hx = 540; hy = 760; hs = 0.72; hero.lookY = 0.15; }
+
+  // Hero canvas: place, scale, show.
+  const c = $("hero");
+  c.style.opacity = String(show);
+  c.style.transform = `translate(${hx - 540}px, ${hy - 900}px) scale(${Math.max(0.01, hs)})`;
+
+  // Engines: one step, then draw.
+  hero.update(dt);
+  draw(hero, heroCtx, 600);
+  pill.lookX = t >= span("intro")[0] && t < span("intro")[1] ? 0.4 * Math.sin(t * 2) : 0;
+  pill.update(dt);
+  draw(pill, pillCtx, 80);
+  if (t >= span("species")[0] - 0.3 && t < span("species")[1] + 0.3) {
+    for (const k of crew) { k.e.update(dt); draw(k.e, k.ctx, 320); }
+  }
+};
+
+// Live preview: ?play runs it in real time (with the voice); ?t=12 shows one moment.
+const q = new URLSearchParams(location.search);
+if (q.has("play")) {
+  const audio = new Audio("/marketing/out/voz/narracao.wav");
+  const t0 = performance.now.call ? 0 : 0;
+  let start = null;
+  const real = window.requestAnimationFrame.bind(window);
+  const tick = (ms) => { if (start === null) start = ms; setT((ms - start) / 1000); if ((ms - start) / 1000 < T.total) real(tick); };
+  document.body.addEventListener("click", () => { audio.play(); real(tick); }, { once: true });
+} else {
+  const target = Number(q.get("t") ?? 0);
+  for (let s = 0; s <= target; s += 1 / 30) setT(s);
+}
+window.ready = true;
+</script>
+</body>
+</html>

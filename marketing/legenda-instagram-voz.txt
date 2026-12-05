@@ -1,0 +1,24 @@
+E se o seu PC tivesse um assistente… com personalidade? 👀
+
+Esse é o Jarvis, um projeto que eu desenvolvi: uma IA que mora no topo da tela do Windows. É só falar "Jarvis" e pedir 👇
+
+🎵 "toca Dawn FM" — e ele toca a música exata no Spotify
+📅 agenda, e-mails e WhatsApp
+🎙️ grava reuniões, resume e manda as tarefas pro Trello
+🏠 casa inteligente, Microsoft 365 e o FPS dos seus jogos
+
+E ele é vivo: segue o seu mouse com os olhos, dança com a música e cochila quando você some 😴
+Escolha quem mora no seu notch: gato, raposa, robô, fantasma, slime ou coruja 🐱🦊🤖👻🟢🦉
+
+🔐 Tudo roda no seu PC, com as suas chaves no cofre do Windows
+💚 Grátis e de código aberto
+
+👉 Link na bio · github.com/daniellanunes/jarvis
+
+Qual mascote você escolheria? Comenta aí 👇
+
+#inteligenciaartificial #windows #produtividade #opensource #programacao
+
+
+— Hashtags extras (se quiser usar mais) —
+#ia #assistentevirtual #codigoaberto #dev #desenvolvedor #tecnologia #setup #desksetup #rust #typescript #jarvis
