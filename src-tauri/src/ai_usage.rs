@@ -228,6 +228,9 @@ pub fn next_pacific_midnight(now_ms: i64) -> i64 {
 pub fn out_of_quota(provider: &str, status: u16, message: &str, headers: Option<&HeaderMap>, now: i64) -> Option<(i64, String)> {
     let m = message.to_lowercase();
     match status {
+        403 if m.contains("has not been used in project") || m.contains("it is disabled") || m.contains("service_disabled") => {
+            Some((now + 15 * 60_000, "A API do Gemini está desligada no seu projeto do Google Cloud".into()))
+        }
         401 | 403 => Some((now + 15 * 60_000, "Chave recusada ou sem permissão".into())),
         402 => Some((now + 60 * 60_000, "Sem créditos na conta".into())),
         429 => {
@@ -376,6 +379,8 @@ mod tests {
         assert_eq!(out_of_quota("groq", 429, "Rate limit reached", Some(&h), now).unwrap().0, now + 12_000);
         assert_eq!(out_of_quota("openai", 401, "bad key", None, now).unwrap().1, "Chave recusada ou sem permissão");
         assert!(out_of_quota("groq", 500, "boom", None, now).is_none());
+        let off = "Gemini API has not been used in project 522837867471 before or it is disabled. Enable it by visiting https://console.developers.google.com/...";
+        assert_eq!(out_of_quota("gemini", 403, off, None, now).unwrap().1, "A API do Gemini está desligada no seu projeto do Google Cloud");
     }
 
     #[test]

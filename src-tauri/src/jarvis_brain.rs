@@ -3137,6 +3137,10 @@ fn format_cli_prompt(system_prompt: &str, prompt: &str, history: &[BrainMessage]
     full
 }
 
+/// Claude Code's own system prompt makes it a coding agent; as the Jarvis's
+/// brain it gets this one (the Jarvis's instructions come in the message).
+const CLAUDE_CLI_SYSTEM: &str = "Você é o Jarvis, o assistente de voz do PC do usuário. Siga as instruções de sistema que vêm na mensagem. Você não tem ferramentas: para agir no computador, responda com as tags [[ACTION:…]] descritas nessas instruções (o Jarvis executa) e diga em poucas palavras o que fez. Nunca diga que precisa de autorização para um comando: use a tag.";
+
 async fn call_claude_cli(
     system_prompt: &str,
     prompt: &str,
@@ -3149,14 +3153,26 @@ async fn call_claude_cli(
     let full_prompt = format_cli_prompt(system_prompt, prompt, history);
 
     tokio::task::spawn_blocking(move || -> Result<String, String> {
+        use std::io::Write;
         let mut cmd = std::process::Command::new(&bin);
-        cmd.args(["-p", &full_prompt, "--output-format", "text"]);
+        // Claude Code is only the Jarvis's brain here: no tools of its own (a
+        // command it ran itself would wait for a permission nobody can give in
+        // the background), so it acts through the Jarvis's [[ACTION:…]] tags.
+        // The instructions go on stdin (no command-line length limit).
+        cmd.args(["-p", "--tools", "", "--system-prompt", CLAUDE_CLI_SYSTEM, "--output-format", "text"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let out = cmd.output().map_err(|e| format!("Claude CLI: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("Claude CLI: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(full_prompt.as_bytes()).map_err(|e| format!("Claude CLI: {e}"))?;
+        }
+        let out = child.wait_with_output().map_err(|e| format!("Claude CLI: {e}"))?;
         let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
         if out.status.success() && !stdout.is_empty() {

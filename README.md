@@ -227,7 +227,7 @@ Ajustes → **IA & Voz** → **Conexão com IAs** → **API Keys**. Basta uma; q
 
 | IA | Onde pegar a chave | Observação |
 |---|---|---|
-| **Google Gemini** (recomendado) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Grátis, rápido e lê imagens (tela). Pode cadastrar várias chaves. |
+| **Google Gemini** (recomendado) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) — ou login com a sua conta Google (precisa da **Gemini API** ativada no projeto do [passo 4.1](#4-google-agenda-e-gmail)) | Grátis, rápido e lê imagens (tela). Pode cadastrar várias chaves. |
 | **Groq** | [console.groq.com/keys](https://console.groq.com/keys) | Grátis e muito rápido; também transcreve sua voz. |
 | **OpenAI** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | Pago por uso; lê imagens. |
 | **Claude** | Sua conta Claude (Pro/Max) pelo **Claude Code** — veja abaixo — ou uma chave em [console.anthropic.com](https://console.anthropic.com/settings/keys) | Com a conta, usa o seu plano; a chave é paga por uso. |
@@ -358,9 +358,12 @@ A Agenda e o Gmail usam **o mesmo login Google**. Como o Jarvis é um app pessoa
 
 1. Abra [console.cloud.google.com](https://console.cloud.google.com) com a sua conta Google.
 2. No topo, **Selecionar projeto → Novo projeto** → dê um nome (ex.: `jarvis`) → **Criar**.
-3. Ative as duas APIs (botão **Ativar** em cada):
+3. Ative as APIs (botão **Ativar** em cada):
    - [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
    - [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
+   - [Gemini API](https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com) (*Generative Language API*) — necessária para usar o **Gemini com a sua conta Google** (Ajustes → IA & Voz → Contas → Gemini → login). Sem ela, a conta aparece com **“A API do Gemini está desligada no seu projeto do Google Cloud”**. Quem usa só chave do AI Studio pode pular.
+
+   > Confira que o projeto selecionado no topo é o mesmo do cliente que você vai criar no passo 4.3. Depois de ativar, espere alguns minutos e clique **Verificar** na conta, em Ajustes.
 
 **4.2 — Tela de consentimento**
 
@@ -819,6 +822,7 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 | Notion: “não achei” uma página que existe | Ela não foi compartilhada com a integração: na página, **••• → Conexões → Jarvis** ([passo 13](#13-notion--páginas-anotações-e-tarefas-opcional)). A busca usa só o **título**. |
 | Notion: “token inválido” | Copie de novo o **Token de integração interna** em notion.so/profile/integrations (se ele foi renovado lá, o antigo para de funcionar). |
 | Smart Life/Tuya parou de responder | O período de teste do **IoT Core** venceu: renove de graça em iot.tuya.com → **Cloud → Cloud Services**. |
+| Gemini com a conta Google: “A API do Gemini está desligada no seu projeto do Google Cloud” | Ative a [Gemini API](https://console.cloud.google.com/apis/library/generativelanguage.googleapis.com) no **mesmo projeto** do cliente Google ([passo 4.1](#4-google-agenda-e-gmail)), espere alguns minutos e clique **Verificar** na conta. Ou clique **Usar** numa chave do AI Studio. |
 | E-mail: “Gmail API não está ativada” | Ative a [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) no mesmo projeto. |
 | E-mail: “sem permissão para o Gmail” | Agenda → clique no seu e-mail → **Reconectar conta** e marque o Gmail. |
 | Spotify não toca a música certa | Conecte o Client ID (passo 5) e tenha Premium. |
