@@ -266,7 +266,9 @@ fn load_detector(threshold: f32) -> Result<Rustpotter, String> {
 /// Local detection is on when there is an enrollment and the setting allows it.
 fn wanted() -> bool {
     let s = crate::settings::load();
-    s.jarvis_wake_word_enabled && s.jarvis_wake_engine != "cloud" && model_path().exists()
+    // A model recorded with another name stays off until a new enrollment:
+    // meanwhile the cloud listener hears the new name.
+    s.jarvis_wake_word_enabled && s.jarvis_wake_engine != "cloud" && model_path().exists() && !model_outdated()
 }
 
 // ── Microphone ───────────────────────────────────────────────────────────────
@@ -386,10 +388,9 @@ const WAKE_VARIANTS: &[&str] = &[
     "arvis", "avis", "jaris",
 ];
 
-/// Did the transcription of the triggering audio say "Jarvis"?
-pub fn says_jarvis(text: &str) -> bool {
-    let folded: String = text
-        .to_lowercase()
+/// Lowercase, no accents, punctuation turned into spaces.
+fn fold(text: &str) -> String {
+    text.to_lowercase()
         .chars()
         .map(|c| match c {
             'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
@@ -398,14 +399,46 @@ pub fn says_jarvis(text: &str) -> bool {
             'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
             'ú' | 'ù' | 'û' | 'ü' => 'u',
             'ç' => 'c',
+            'ñ' => 'n',
             c if c.is_alphanumeric() => c,
             _ => ' ',
         })
-        .collect();
+        .collect()
+}
+
+/// The name as it is compared: "Sexta-Feira" and "sexta feira" are the same.
+fn name_key(name: &str) -> String {
+    fold(name).split_whitespace().collect()
+}
+
+/// Did the transcription of the triggering audio say the assistant's name?
+/// "Jarvis" always counts; a name of the user's own counts as written, with
+/// its words together or apart ("Sexta-feira", "sexta feira", "sextafeira").
+pub fn says_name(text: &str, name: &str) -> bool {
+    let folded = fold(text);
     let words: Vec<&str> = folded.split_whitespace().collect();
     let hit = |w: &str| WAKE_VARIANTS.contains(&w) || w.starts_with("jarv") || w.starts_with("jerv");
     // "Já vis", "Jar vis": the name split in two.
-    words.iter().any(|w| hit(w)) || words.windows(2).any(|p| hit(&format!("{}{}", p[0], p[1])))
+    if words.iter().any(|w| hit(w)) || words.windows(2).any(|p| hit(&format!("{}{}", p[0], p[1]))) {
+        return true;
+    }
+    let key = name_key(name);
+    if key.is_empty() || key == "jarvis" {
+        return false;
+    }
+    // Any run of up to 4 words that joins into the name.
+    (0..words.len()).any(|i| (1..=4).any(|n| i + n <= words.len() && words[i..i + n].concat() == key))
+}
+
+/// The name the voice model was recorded with ("Jarvis" for models made
+/// before the name could change).
+fn model_name() -> String {
+    std::fs::read_to_string(dir().join("name.txt")).map(|s| s.trim().to_string()).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "Jarvis".into())
+}
+
+/// The model was recorded saying another name: it needs a new enrollment.
+fn model_outdated() -> bool {
+    model_path().exists() && name_key(&model_name()) != name_key(&crate::jarvis_store::assistant_name())
 }
 
 /// Second opinion on a local detection: the audio that triggered is
@@ -417,11 +450,12 @@ fn verify_wake(audio: Vec<f32>) -> oneshot::Receiver<bool> {
     tauri::async_runtime::spawn(async move {
         let ok = match crate::jarvis_brain::jarvis_transcribe(base64(&wav_bytes(&audio)), "audio/wav".into()).await {
             Ok(text) => {
-                let ok = says_jarvis(&text);
+                let name = crate::jarvis_store::assistant_name();
+                let ok = says_name(&text, &name);
                 crate::log::line(format!(
                     "voice: conferência do chamado: \"{}\" → {}",
                     text.trim(),
-                    if ok { "confirmado" } else { "não era \"Jarvis\", ignorado" }
+                    if ok { "confirmado".to_string() } else { format!("não era \"{name}\", ignorado") }
                 ));
                 ok
             }
@@ -698,6 +732,10 @@ pub struct WakeStatus {
     pub samples: usize,
     pub samples_wanted: usize,
     pub error: String,
+    /// The name the user calls the assistant by (what the enrollment asks for).
+    pub name: String,
+    /// The model was recorded saying another name: enroll again.
+    pub outdated: bool,
 }
 
 #[tauri::command]
@@ -708,6 +746,8 @@ pub fn wakeword_status() -> WakeStatus {
         samples: sample_files().len(),
         samples_wanted: SAMPLES_WANTED,
         error: LAST_ERROR.lock().map(|e| e.clone()).unwrap_or_default(),
+        name: crate::jarvis_store::assistant_name(),
+        outdated: model_outdated(),
     }
 }
 
@@ -738,6 +778,7 @@ pub fn wakeword_build() -> Result<WakeStatus, String> {
     }
     let wake = WakewordRef::new_from_sample_buffers("jarvis".into(), None, None, buffers, 16).map_err(|e| format!("Não consegui criar o modelo: {e}"))?;
     wake.save_to_file(&model_path().to_string_lossy())?;
+    let _ = std::fs::write(dir().join("name.txt"), crate::jarvis_store::assistant_name());
     crate::log::line(format!("wakeword: modelo criado com {} amostras", files.len()));
     restart();
     std::thread::sleep(Duration::from_millis(400));
@@ -837,11 +878,23 @@ mod tests {
     #[test]
     fn the_second_opinion_wants_the_name() {
         for yes in ["Jarvis.", "Javis", "Ei, Jarvis!", "Já vis", "JARVIS abre o Spotify", "Jervis", "Avis."] {
-            assert!(says_jarvis(yes), "{yes}");
+            assert!(says_name(yes, "Jarvis"), "{yes}");
         }
         for no in ["", "Música", "Obrigado.", "e aí, tudo bem?", "já vi isso", "Jair", "Javascript"] {
-            assert!(!says_jarvis(no), "{no}");
+            assert!(!says_name(no, "Jarvis"), "{no}");
         }
+    }
+
+    #[test]
+    fn a_name_of_the_users_own_is_heard_too() {
+        for yes in ["Sexta-feira.", "Ei, sexta feira!", "SEXTAFEIRA abre o Spotify", "Jarvis"] {
+            assert!(says_name(yes, "Sexta-Feira"), "{yes}");
+        }
+        for no in ["sexta", "na sexta eu vou", "feira livre", ""] {
+            assert!(!says_name(no, "Sexta-Feira"), "{no}");
+        }
+        assert!(says_name("Ô Lúcia, abre o YouTube", "Lucia"));
+        assert!(!says_name("Lucas", "Lucia"));
     }
 
     #[test]

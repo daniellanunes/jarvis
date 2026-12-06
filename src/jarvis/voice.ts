@@ -115,7 +115,7 @@ export class JarvisVoice {
         return;
       }
       const raw = text.trim();
-      const m = matchWakeWord(raw, State.settings.jarvisWakeWord);
+      const m = matchWakeWord(raw, wakeName());
       const command = commandAfterWake(raw, m);
       if (!command || isNoise(command)) {
         vlog(`nada entendido depois de "Jarvis"${raw ? `: "${forLog(raw.slice(0, 80))}"` : ""}`);
@@ -451,7 +451,7 @@ export class JarvisVoice {
     const following = this.state === "listening" && performance.now() < this.listenUntil;
     // Waiting for the command: the whole sentence. Otherwise its first seconds.
     let raw = (await this.transcribeWav(following ? utt.full : utt.head)) ?? "";
-    if (!following && raw && utt.head !== utt.full && matchWakeWord(raw, State.settings.jarvisWakeWord)) {
+    if (!following && raw && utt.head !== utt.full && matchWakeWord(raw, wakeName())) {
       raw = (await this.transcribeWav(utt.full)) ?? raw;
     }
     if (!raw || isNoise(raw)) {
@@ -459,7 +459,7 @@ export class JarvisVoice {
       return false;
     }
 
-    const match = matchWakeWord(raw, State.settings.jarvisWakeWord);
+    const match = matchWakeWord(raw, wakeName());
     if (!match && !following) {
       vlog(`sem "Jarvis": "${forLog(raw.slice(0, 80))}"`);
       return false;
@@ -498,7 +498,7 @@ export class JarvisVoice {
     this.setState("transcribing", "Transcrevendo…");
     const raw = (await this.transcribeWav(wav)) ?? "";
     this.setState("idle");
-    const m = matchWakeWord(raw, State.settings.jarvisWakeWord);
+    const m = matchWakeWord(raw, wakeName());
     const command = commandAfterWake(raw, m);
     if (!command || isNoise(command)) {
       vlog(`nada entendido depois de "Jarvis"${raw ? `: "${forLog(raw.slice(0, 80))}"` : ""}`);
@@ -812,7 +812,7 @@ export function commandAfterWake(raw: string, match: { endIndex: number } | null
   const clean = (s: string) => s.replace(/^[,.\s:!?-]+/, "").trim();
   let rest = clean(match ? raw.slice(match.endIndex) : raw);
   for (let i = 0; i < 2; i++) {
-    const again = matchWakeWord(rest, State.settings.jarvisWakeWord);
+    const again = matchWakeWord(rest, wakeName());
     // Only when the name opens what is left ("Jarvis. Me faça…").
     if (!again || rest.slice(0, again.endIndex).trim().split(/\s+/).length > 2) break;
     rest = clean(rest.slice(again.endIndex));
@@ -835,6 +835,16 @@ export function isNoise(text: string): boolean {
     "inscreva se no canal", "thank you", "thanks for watching", "you",
   ];
   return junk.includes(t) || /^(legendas?|subtitles?) /.test(t) || /amara org/.test(t);
+}
+
+/** What the user calls the assistant (Ajustes → Personalizar → Nome do
+ *  Assistente). "Jarvis" always works too. */
+let assistantName = "Jarvis";
+export function setAssistantName(name: string | undefined) {
+  assistantName = (name || "").trim() || "Jarvis";
+}
+function wakeName(): string | undefined {
+  return /^jarvis$/i.test(assistantName) ? State.settings.jarvisWakeWord : assistantName;
 }
 
 const WAKE_VARIANTS = [

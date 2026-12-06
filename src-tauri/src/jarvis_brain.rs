@@ -80,8 +80,9 @@ const STT_VOCAB: &str = "Jarvis, Spotify, YouTube, WhatsApp, OpenBot, Obsidian, 
 /// (Ajustes → Microfone → Palavras que o Jarvis deve conhecer).
 pub fn stt_vocabulary() -> String {
     let own = crate::settings::load().jarvis_voice_vocab;
+    let name = crate::jarvis_store::assistant_name();
     let mut words: Vec<String> = Vec::new();
-    for w in own.split([',', ';', '\n']).chain(STT_VOCAB.split(',')) {
+    for w in std::iter::once(name.as_str()).chain(own.split([',', ';', '\n'])).chain(STT_VOCAB.split(',')) {
         let w = w.trim();
         if !w.is_empty() && !words.iter().any(|x| x.eq_ignore_ascii_case(w)) {
             words.push(w.to_string());
@@ -113,7 +114,7 @@ fn drop_prompt_echo(text: &str) -> String {
 
 /// Whisper's prompt: a sentence in the style of the commands, then the words.
 fn whisper_prompt() -> String {
-    format!("Comandos de voz para o assistente Jarvis, em português do Brasil. {}.", stt_vocabulary())
+    format!("Comandos de voz para o assistente {}, em português do Brasil. {}.", crate::jarvis_store::assistant_name(), stt_vocabulary())
 }
 const GEMINI_MODEL: &str = "gemini-3.8-flash";
 const GEMINI_MODELS: &[&str] = &[GEMINI_MODEL, "gemini-3.5-flash-lite"];
@@ -205,6 +206,19 @@ Regras de ouro de comportamento e precisão:
 7. Agenda (Google Agenda): "me lembra / me avisa / notifica / alarme / despertador" vira evento com `remind_minutes` (o Google notifica no celular e o Jarvis avisa no PC). "Daqui a X minutos" é o HORÁRIO do evento (Agora + X) com `remind_minutes` 0 — não é "X minutos antes". Alarme/despertador: `alarm` true (no PC toca como despertador). Não crie timer junto, a não ser que ele peça timer. Use `calendar_list`, `calendar_create`, `calendar_update`, `calendar_delete`. Datas/horas sempre no horário LOCAL no formato AAAA-MM-DDTHH:MM, calculadas a partir de "Agora" abaixo ("amanhã às 15h", "sexta que vem"). Sem duração dita, use 1 hora. Para mudar ou apagar, chame `calendar_list` antes para pegar o id. Só apague se o usuário pediu claramente para apagar/cancelar aquele evento.
 8. Trello: "minhas pendências / o que tenho pra fazer / meus cards" → `trello_pending`. "anota no trello / cria um card / adiciona tarefa" → `trello_create` (com `due` AAAA-MM-DDTHH:MM só se ele disser prazo). "conclui / terminei / marca como feito o card X" → `trello_done`. Pendência com prazo é diferente de lembrete da Agenda: só use a Agenda quando ele pedir lembrete/alarme com hora; "tarefa/card/pendência" vai pro Trello.
 9. Reuniões: "grava essa reunião" → `meeting_start`; "para de gravar a reunião" → `meeting_stop`; "o que ficou decidido / quais as tarefas da reunião" → `meeting_recall`. "Começa a gravar" sem "reunião" é o OBS."#;
+
+/// The instructions with the name the user gave the assistant: it answers by
+/// that name; "Jarvis" stays the app's name (its tabs, its browser…).
+fn system_prompt_named(name: &str) -> String {
+    let name = crate::jarvis_store::clean_assistant_name(name);
+    if name.eq_ignore_ascii_case("jarvis") {
+        return JARVIS_SYSTEM_PROMPT.to_string();
+    }
+    let body = JARVIS_SYSTEM_PROMPT.replacen("Você é o Jarvis,", &format!("Você é {name},"), 1);
+    format!(
+        "{body}\nSEU NOME é {name}: é assim que o usuário te chama e é como você se apresenta. \"Jarvis\" é o nome do app em que você roda (abas, navegador e ajustes do Jarvis); não se chame de Jarvis.\n"
+    )
+}
 
 const JARVIS_SYSTEM_PROMPT_TAGS: &str = r#"
 
@@ -706,7 +720,7 @@ pub async fn jarvis_ask(
         return Err("Mensagem vazia".into());
     }
 
-    emit_status(&app, "thinking", "Jarvis está pensando…", "");
+    emit_status(&app, "thinking", &format!("{} está pensando…", crate::jarvis_store::assistant_name()), "");
     let res = jarvis_ask_inner(
         &app,
         &shared,
@@ -799,7 +813,8 @@ async fn jarvis_ask_inner(
 
     let data = jarvis_store::load_data();
     let mut system_prompt = format!(
-        "{JARVIS_SYSTEM_PROMPT}{}\n{}\nNome do usuário: {}.\nAgora: {}.",
+        "{}{}\n{}\nNome do usuário: {}.\nAgora: {}.",
+        system_prompt_named(&data.assistant_name),
         crate::jarvis_tools::PROMPT_RULES,
         crate::pc_guard::UNTRUSTED_RULE,
         data.user_name,
@@ -2788,7 +2803,7 @@ async fn call_gemini_agentic(
                     // Most often the thinking ate the turn: ask again, plainly.
                     retried_empty = true;
                     lean = true;
-                    emit_status(app, "thinking", "Jarvis está pensando…", "");
+                    emit_status(app, "thinking", &format!("{} está pensando…", crate::jarvis_store::assistant_name()), "");
                     continue;
                 }
                 return Err(format!("Gemini não respondeu ({reason})."));
@@ -2835,7 +2850,7 @@ async fn call_gemini_agentic(
             "role": "user",
             "parts": response_parts,
         }));
-        emit_status(app, "thinking", "Jarvis está analisando o resultado…", "");
+        emit_status(app, "thinking", &format!("{} está analisando o resultado…", crate::jarvis_store::assistant_name()), "");
     }
 
     if !executed_actions.is_empty() {
@@ -3139,7 +3154,7 @@ fn format_cli_prompt(system_prompt: &str, prompt: &str, history: &[BrainMessage]
 
 /// Claude Code's own system prompt makes it a coding agent; as the Jarvis's
 /// brain it gets this one (the Jarvis's instructions come in the message).
-const CLAUDE_CLI_SYSTEM: &str = "Você é o Jarvis, o assistente de voz do PC do usuário. Siga as instruções de sistema que vêm na mensagem. Você não tem ferramentas: para agir no computador, responda com as tags [[ACTION:…]] descritas nessas instruções (o Jarvis executa) e diga em poucas palavras o que fez. Nunca diga que precisa de autorização para um comando: use a tag.";
+const CLAUDE_CLI_SYSTEM: &str = "Você é o assistente de voz do PC do usuário (o seu nome está nas instruções). Siga as instruções de sistema que vêm na mensagem. Você não tem ferramentas: para agir no computador, responda com as tags [[ACTION:…]] descritas nessas instruções (o Jarvis executa) e diga em poucas palavras o que fez. Nunca diga que precisa de autorização para um comando: use a tag.";
 
 async fn call_claude_cli(
     system_prompt: &str,
@@ -3666,6 +3681,14 @@ pub async fn send_to_openbot_webhook(
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_ai_answers_by_the_users_name_for_it() {
+        assert_eq!(system_prompt_named("Jarvis"), JARVIS_SYSTEM_PROMPT);
+        assert_eq!(system_prompt_named("  "), JARVIS_SYSTEM_PROMPT);
+        let p = system_prompt_named("Sexta-Feira");
+        assert!(p.starts_with("Você é Sexta-Feira, o assistente"), "{}", &p[..60]);
+        assert!(p.contains("SEU NOME é Sexta-Feira"));
+    }
 
     #[test]
     fn failover_tries_other_keys_then_other_ais() {

@@ -155,7 +155,7 @@ const mascots: { meta: any; files: Record<string, string> }[] = params.has("masc
       files: { idle: b64(demoLottie([0.36, 0.67, 1], 1)), thinking: b64(demoLottie([0.66, 0.33, 0.97], 2.5)) } }]
   : [];
 const data = {
-  userName: "Ana", assistantName: "Jarvis", accentColor: "#84cc16", mochiColor: params.get("color") ? `#${params.get("color")}` : "#f4f4f5", mochiOutfit: params.get("outfit") ?? "none",
+  userName: "Ana", assistantName: params.get("assistant") ?? "Jarvis", accentColor: "#84cc16", mochiColor: params.get("color") ? `#${params.get("color")}` : "#f4f4f5", mochiOutfit: params.get("outfit") ?? "none",
   mochiSpecies: params.get("species") ?? "mochi", mochiPixel: params.has("pixel"), mochiCustom: params.has("mascot") ? "m0" : "",
   memories: [
     { id: "mem_root", label: "Ana", category: "user", createdAt: now },
@@ -464,7 +464,7 @@ const answers: Record<string, (args: any) => unknown> = {
   secret_present: () => true,
   jarvis_briefing: () => "Bom dia! Agora faz 31 graus, parcialmente nublado, com máxima de 31. Você tem 2 compromissos hoje: o primeiro é Daily às 09:30.",
   media_now: () => null,
-  wakeword_status: () => ({ active: params.has("enrolled"), enrolled: params.has("enrolled"), samples: 0, samplesWanted: 6, error: "" }),
+  wakeword_status: () => ({ active: params.has("enrolled"), enrolled: params.has("enrolled"), samples: 0, samplesWanted: 6, error: "", name: data.assistantName, outdated: params.has("enrolled") && params.has("assistant") }),
   wakeword_restart: () => null,
   weather_now: (a: any) => ({ place: a?.city ? `${a.city}, Pernambuco` : "Recife, Pernambuco", temp: 30.9, feels: 35.5, max: 31.3, min: 25.8, rainChance: 40, code: 2, isDay: true, kind: params.get("wkind") ?? "partly", label: "Parcialmente nublado" }),
   boot: () => ({ settings: { jarvisSpotifyClientId: "x", jarvisScheme: params.get("scheme") ?? "dark", jarvisAccent: params.get("accent") ?? "lime", jarvisBackground: params.get("bg") ?? "none", jarvisNotchShape: params.get("shape") ?? "notch", jarvisNotchEdge: params.get("edge") ?? "top", jarvisSeason: params.get("season") ?? "off", ...(params.get("notion") === "on" && !params.has("notion-blank") ? { jarvisNotionNotes: "page:pg-ideias", jarvisNotionTasks: "ds-tarefas", jarvisNotionMeetings: "page:pg-reunioes" } : {}), ...(params.has("widgets") ? { jarvisNotchWeather: true, jarvisWeatherCity: "Recife", jarvisNotchPc: true, jarvisNotchFps: true, jarvisNotchNet: true, jarvisGameMode: params.has("game") } : {}) }, screen: { x: 0, y: 0, width: 1920, height: 1080, scale: 1 }, version: "dev", hookPath: "", cursorPoll: true }),

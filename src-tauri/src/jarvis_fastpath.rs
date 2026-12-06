@@ -123,14 +123,30 @@ const POLITE: &[&str] = &[
 
 /// Drops greetings and politeness from the front; returns the char offset kept.
 fn skip_polite(key: &str) -> usize {
+    let own = own_name_prefix();
     let mut offset = 0;
     loop {
         let rest = &key[byte_at(key, offset)..];
+        if let Some(own) = own.as_deref().filter(|o| rest.starts_with(o)) {
+            offset += own.chars().count();
+            continue;
+        }
         match POLITE.iter().find(|p| rest.starts_with(*p)) {
             Some(p) => offset += p.chars().count(),
             None => return offset,
         }
     }
+}
+
+/// The name the user gave the assistant ("sexta-feira "), when not "Jarvis":
+/// "Sexta-feira, abre o Steam" is the same as "Jarvis, abre o Steam".
+fn own_name_prefix() -> Option<String> {
+    #[cfg(test)]
+    let name = String::from("Jarvis");
+    #[cfg(not(test))]
+    let name = crate::jarvis_store::assistant_name();
+    let key: String = name.to_lowercase().chars().map(strip_accent).collect();
+    (key != "jarvis").then(|| format!("{key} "))
 }
 
 fn byte_at(s: &str, char_idx: usize) -> usize {

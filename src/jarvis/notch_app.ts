@@ -36,7 +36,7 @@ import type { MascotMeta, WaReadPlan } from "../core/bridge";
 import type { Outfit } from "../mochi/wardrobe";
 import { CATEGORY_META, renderMemoryGraph } from "../dashboard/memory_graph";
 import { clear, h } from "../views/dom";
-import { Voice, asksBack, listenCue } from "./voice";
+import { Voice, asksBack, listenCue, setAssistantName } from "./voice";
 import { createMusicPanel } from "./music_panel";
 import { createAgendaPanel, eventSpan } from "./agenda_panel";
 import { createTrelloPanel } from "./trello_panel";
@@ -668,6 +668,7 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   const loaded = await Bridge.jarvisDataLoad();
   if (loaded) data = { ...data, ...loaded };
+  setAssistantName(data.assistantName);
   // Imported mascots: known before the first frame, so the right one shows.
   try {
     customMascots = (await Bridge.mascotList()) ?? [];
@@ -1606,12 +1607,12 @@ export async function startJarvisNotch(root: HTMLElement) {
         h(
           "div",
           { class: "list-row activity" },
-          h("span", { class: `who ${m.role}`, text: m.role === "user" ? "Você" : "Jarvis" }),
+          h("span", { class: `who ${m.role}`, text: m.role === "user" ? "Você" : data.assistantName || "Jarvis" }),
           h("span", { class: "list-text", text: m.content }),
         ),
       );
     }
-    if (!recent.length) activity.append(emptyMascot("Nenhuma conversa ainda. Diga “Jarvis” ou escreva no campo acima.", "idle", "happy"));
+    if (!recent.length) activity.append(emptyMascot(`Nenhuma conversa ainda. Diga “${data.assistantName || "Jarvis"}” ou escreva no campo acima.`, "idle", "happy"));
 
     const projects = data.memories.filter((m) => m.category === "project").slice(0, 4);
     const projList = h("div", { class: "list" });
@@ -2936,6 +2937,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     const st = wakeStatus;
     const wanted = st?.samplesWanted ?? 6;
     const local = (State.settings.jarvisWakeEngine ?? "local") === "local";
+    const name = data.assistantName || "Jarvis";
 
     const startEnroll = async () => {
       // A fresh enrollment: the old model goes, samples are recorded one by one.
@@ -2955,7 +2957,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           wakeStatus = await Bridge.wakewordBuild();
           enroll = null;
           Voice.setLocalWake(wakeStatus.active);
-          showToast("Pronto! Agora o Jarvis reconhece o seu “Jarvis” no próprio PC.", 7000);
+          showToast(`Pronto! Agora o seu “${name}” é reconhecido no próprio PC.`, 7000);
           refreshWakeSoon();
         } catch (e) {
           if (enroll) enroll = { ...enroll, busy: false, note: String(e).replace(/^Error:\s*/, ""), err: true };
@@ -2988,7 +2990,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         ...Array.from({ length: wanted }, (_, i) => h("span", { class: i < enroll!.index ? "done" : i === enroll!.index ? "now" : "" })),
       );
       card.append(
-        h("div", { class: "enroll-say", text: enroll.index >= wanted ? "Quase lá…" : enroll.busy ? "Diga “Jarvis”" : "Prepare-se…" }),
+        h("div", { class: "enroll-say", text: enroll.index >= wanted ? "Quase lá…" : enroll.busy ? `Diga “${name}”` : "Prepare-se…" }),
         h("div", { class: "tt-hint", style: "text-align:center;margin:4px 0 12px", text: enroll.index >= wanted ? "" : `Amostra ${enroll.index + 1} de ${wanted} — do jeito que você chama normalmente, a uma distância normal do microfone.` }),
         dots,
         enroll.note ? h("div", { class: `tt-note ${enroll.err ? "err" : ""}`, style: "text-align:center", text: enroll.note }) : "",
@@ -2998,14 +3000,26 @@ export async function startJarvisNotch(root: HTMLElement) {
     }
 
     const enrolled = Boolean(st?.enrolled);
+    const outdated = enrolled && Boolean(st?.outdated);
     card.append(
-      h("div", { class: "tt-card-title", text: enrolled ? (st?.active ? "Ativo — reconhecido no seu PC" : "Cadastrado (desligado)") : "Sem cadastro — usando a nuvem" }),
+      h("div", {
+        class: "tt-card-title",
+        text: outdated
+          ? "Cadastro com o nome antigo — usando a nuvem"
+          : enrolled
+            ? st?.active
+              ? "Ativo — reconhecido no seu PC"
+              : "Cadastrado (desligado)"
+            : "Sem cadastro — usando a nuvem",
+      }),
       h("div", {
         class: "tt-hint",
         style: "margin:0 0 10px",
-        text: enrolled
-          ? "O Jarvis compara o que o microfone ouve com o seu “Jarvis”, no próprio PC: responde na hora, sem internet, e a conversa do ambiente não é enviada para lugar nenhum."
-          : "Diga “Jarvis” 6 vezes e o Jarvis passa a reconhecer o seu chamado no próprio PC — mais rápido, sem gastar cota e muito melhor com barulho.",
+        text: outdated
+          ? `Você mudou o nome do assistente para “${name}”. Refaça o cadastro dizendo “${name}” para ele voltar a reconhecer o chamado no próprio PC; até lá, o nome novo é ouvido pela nuvem.`
+          : enrolled
+            ? `O microfone é comparado com o seu “${name}” no próprio PC: responde na hora, sem internet, e a conversa do ambiente não é enviada para lugar nenhum.`
+            : `Diga “${name}” 6 vezes e o seu chamado passa a ser reconhecido no próprio PC — mais rápido, sem gastar cota e muito melhor com barulho.`,
       }),
       st?.error ? h("div", { class: "tt-note err", style: "padding:4px 0 10px", text: `Microfone: ${st.error}` }) : "",
       h(
@@ -4433,12 +4447,28 @@ export async function startJarvisNotch(root: HTMLElement) {
                   class: "btn btn-sm",
                   text: "Salvar",
                   onclick: async () => {
-                    data.assistantName = assistIn.value.trim() || "Jarvis";
+                    const before = data.assistantName || "Jarvis";
+                    data.assistantName = assistIn.value.trim().replace(/\s+/g, " ").slice(0, 40) || "Jarvis";
                     await saveData();
+                    setAssistantName(data.assistantName);
+                    // The local voice model knows only the name it was recorded with.
+                    refreshWakeSoon();
+                    if (data.assistantName.toLowerCase() !== before.toLowerCase()) {
+                      showToast(
+                        wakeStatus?.enrolled
+                          ? `Pronto! Agora é só chamar “${data.assistantName}”. Para ele reconhecer o nome novo no próprio PC, refaça o cadastro em IA & Voz → Reconhecimento da sua voz.`
+                          : `Pronto! Agora é só chamar “${data.assistantName}”.`,
+                        8000,
+                      );
+                    }
                     render();
                   },
                 }),
               ),
+              h("div", {
+                style: "font-size:10.5px;color:var(--muted);margin-top:5px;max-width:240px;line-height:1.35",
+                text: "É como você chama por voz (“Ei, …”) e como ele se apresenta. “Jarvis” continua funcionando.",
+              }),
             ),
           ),
         ),

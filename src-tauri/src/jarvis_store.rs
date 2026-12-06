@@ -360,6 +360,17 @@ pub fn load_data() -> JarvisData {
     load_unlocked()
 }
 
+/// What the user calls the assistant (Ajustes → Personalizar → Nome do
+/// Assistente): the wake word, and the name the AI answers by. "Jarvis" by default.
+pub fn assistant_name() -> String {
+    clean_assistant_name(&load_data().assistant_name)
+}
+
+pub fn clean_assistant_name(name: &str) -> String {
+    let n = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if n.is_empty() { "Jarvis".into() } else { n.chars().take(40).collect() }
+}
+
 pub fn save_data(data: &JarvisData) -> Result<(), String> {
     let _g = lock_store();
     save_unlocked(data)

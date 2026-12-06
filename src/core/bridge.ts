@@ -554,6 +554,10 @@ export interface WakeStatus {
   samples: number;
   samplesWanted: number;
   error: string;
+  /** What the user calls the assistant (Ajustes → Personalizar). */
+  name?: string;
+  /** The voice model was recorded saying another name. */
+  outdated?: boolean;
 }
 
 export interface MailItem {
