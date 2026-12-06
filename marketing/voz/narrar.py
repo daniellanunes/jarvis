@@ -2,6 +2,8 @@
 de cada palavra e junta tudo numa faixa só.
 
     python marketing/voz/narrar.py
+    python marketing/voz/narrar.py roteiro-agenda-email.json voz-agenda-email
+        (outro roteiro desta pasta → marketing/out/voz-agenda-email/)
 
 A voz vem do roteiro.json:
   "provider": "elevenlabs" — a voz clonada no ElevenLabs ("voice_id"); a chave
@@ -132,7 +134,11 @@ def to_pcm(mp3: Path) -> bytes:
 
 
 async def main() -> None:
-    script = json.loads((HERE / "roteiro.json").read_text(encoding="utf-8"))
+    global OUT
+    args = sys.argv[1:]
+    script = json.loads((HERE / (args[0] if args else "roteiro.json")).read_text(encoding="utf-8"))
+    if len(args) > 1:
+        OUT = HERE.parent / "out" / args[1]
     OUT.mkdir(parents=True, exist_ok=True)
     silence = lambda secs: b"\x00\x00" * int(secs * RATE)
     pcm = bytearray(silence(LEAD))
@@ -142,10 +148,19 @@ async def main() -> None:
     texts = [l["text"] for l in script["lines"]]
     for i, line in enumerate(script["lines"]):
         mp3 = OUT / f"{line['id']}.mp3"
-        if provider == "elevenlabs":
-            words = eleven(line["text"], script, mp3, " ".join(texts[max(0, i - 2) : i]), " ".join(texts[i + 1 : i + 3]))
+        # A line already said with the same text and voice is kept (no new
+        # ElevenLabs credits): change its text, or delete its .json, to redo it.
+        cache = OUT / f"{line['id']}.json"
+        voice_key = [provider, script.get("voice_id"), script.get("model"), script.get("speed"), script.get("stability"), script.get("similarity"), script.get("style"), script.get("voice"), script.get("rate"), script.get("pitch")]
+        saved = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
+        if mp3.exists() and saved.get("text") == line["text"] and saved.get("voice") == voice_key:
+            words = saved["words"]
         else:
-            words = await speak(line["text"], script["voice"], script["rate"], script["pitch"], mp3)
+            if provider == "elevenlabs":
+                words = eleven(line["text"], script, mp3, " ".join(texts[max(0, i - 2) : i]), " ".join(texts[i + 1 : i + 3]))
+            else:
+                words = await speak(line["text"], script["voice"], script["rate"], script["pitch"], mp3)
+            cache.write_text(json.dumps({"text": line["text"], "voice": voice_key, "words": words}, ensure_ascii=False), encoding="utf-8")
         audio = to_pcm(mp3)
         # The voice comes with silence before and after: keep from just before
         # the first word to just after the last one (a brisker pace).

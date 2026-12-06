@@ -4,6 +4,8 @@
 //   node marketing/render.mjs                     → out/jarvis-reels.mp4 (Instagram, 1080×1920)
 //   node marketing/render.mjs linkedin            → out/jarvis-linkedin.mp4 (LinkedIn, 1080×1350)
 //   node marketing/render.mjs linkedin --preview  → a few frames only, to check the look
+//   node marketing/render.mjs agenda-email  → out/jarvis-agenda-email.mp4 (Reels: conectar a
+//        conta Google, agenda e e-mail por voz; narração com narrar.py roteiro-agenda-email.json)
 //   node marketing/render.mjs voz                 → out/jarvis-reels-voz.mp4 (Reels with the
 //        narration: run `python marketing/voz/narrar.py` first, and `npx vite` —
 //        the page imports the real mascot engine)
@@ -19,11 +21,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
 const VOZ = join(HERE, "out", "voz");
+const total = (dir, fallback) => (existsSync(join(OUT, dir, "timeline.json")) ? JSON.parse(readFileSync(join(OUT, dir, "timeline.json"), "utf8")).total : fallback);
 const vozTotal = existsSync(join(VOZ, "timeline.json")) ? JSON.parse(readFileSync(join(VOZ, "timeline.json"), "utf8")).total : 40;
 const VIDEOS = {
   voz: { url: "http://localhost:1420/marketing/reels-voz.html", w: 1080, h: 1920, duration: vozTotal, out: "jarvis-reels-voz.mp4",
     audio: join(VOZ, "narracao.wav"),
     picks: [1.2, 3.4, 6.0, 9.5, 12.6, 15.0, 18.0, 21.5, 25.0, 27.4, 31.5, 35.5, 39.5, 41.8] },
+  "agenda-email": { url: "http://localhost:1420/marketing/reels-agenda-email.html", w: 1080, h: 1920, duration: total("voz-agenda-email", 60),
+    out: "jarvis-agenda-email.mp4", audio: join(OUT, "voz-agenda-email", "narracao.wav"),
+    picks: [2.8, 8.0, 12.0, 14.2, 17.8, 21.8, 24.6, 28.8, 30.8, 33.8, 36.2, 39.4, 42.4, 46.6, 49.8, 52.6, 57.0] },
   instagram: { page: "instagram.html", w: 1080, h: 1920, duration: 28.5, out: "jarvis-reels.mp4",
     picks: [0.9, 2.4, 5.2, 8.4, 10.4, 13.2, 16.2, 18.6, 21.4, 24.2, 27.4] },
   linkedin: { page: "linkedin.html", w: 1080, h: 1350, duration: 50.4, out: "jarvis-linkedin.mp4",

@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Jarvis — Reels: agenda e e-mail</title>
+<!--
+  Instagram Reels (1080×1920): how to connect Google (Agenda + Gmail) and use
+  them by voice. Narration: python marketing/voz/narrar.py roteiro-agenda-email.json voz-agenda-email
+  Screens: node marketing/capturas-agenda-email.mjs (then the c-*.png crops).
+  Served by vite (imports the mascot engine); drawn frame by frame by
+  marketing/render.mjs agenda-email. Preview: /marketing/reels-agenda-email.html?play or ?t=12
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #07080a; }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #f4f6f8; -webkit-font-smoothing: antialiased; position: relative; }
+  .abs { position: absolute; }
+  .bg { inset: 0; background:
+      radial-gradient(70% 38% at 50% 22%, rgba(163,230,53,.10), transparent 70%),
+      radial-gradient(60% 34% at 85% 85%, rgba(56,189,248,.09), transparent 70%),
+      #07080a; }
+  .grid { inset: 0; background-image:
+      linear-gradient(to right, rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 60px 60px; mask-image: radial-gradient(75% 55% at 50% 42%, #000 30%, transparent 85%); }
+  .progress { left: 70px; right: 70px; top: 64px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: #a3e635; }
+  .scene { inset: 0; opacity: 0; }
+  h1 { font-size: 100px; font-weight: 800; letter-spacing: -3.5px; line-height: 1.02; }
+  h2 { font-size: 76px; font-weight: 780; letter-spacing: -2.4px; line-height: 1.06; }
+  .lime { color: #a3e635; }
+  .muted { color: #8b939d; }
+  .kicker { font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #a3e635; }
+  .center { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  canvas { display: block; }
+
+  .caps { left: 70px; right: 70px; top: 1320px; height: 210px; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .caps p { font-size: 70px; font-weight: 800; line-height: 1.1; letter-spacing: -1.5px; text-shadow: 0 6px 30px rgba(0,0,0,.75); }
+  .caps span { display: inline-block; margin: 0 .14em; color: rgba(255,255,255,.32); }
+  .caps span.said { color: #f4f6f8; }
+  .caps span.now { color: #a3e635; transform: scale(1.08); }
+
+  .shot { width: 900px; left: 90px; border-radius: 26px; overflow: hidden; border: 2px solid rgba(255,255,255,.1);
+    box-shadow: 0 50px 140px -30px rgba(0,0,0,.95); background: #0e1014; }
+  .shot img { display: block; width: 100%; }
+  .card { border-radius: 30px; background: #12151a; border: 2px solid rgba(255,255,255,.1); box-shadow: 0 40px 120px -30px rgba(0,0,0,.9); }
+  .tag { display: inline-flex; align-items: center; gap: 14px; padding: 16px 30px; border-radius: 999px; background: #a3e635; color: #0b0d0f; font-size: 36px; font-weight: 800; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 18px; padding: 22px 36px; border-radius: 24px; background: #12151a; border: 2px solid rgba(255,255,255,.1); font-size: 40px; font-weight: 700; white-space: nowrap; }
+  .chip i { font-style: normal; font-size: 44px; }
+  .row { display: flex; gap: 22px; justify-content: center; }
+
+  .bubble { left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 24px; padding: 26px 40px;
+    border-radius: 48px; background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.12); max-width: 940px; width: max-content; }
+  .bubble b { font-size: 46px; font-weight: 700; line-height: 1.2; }
+  .meter { flex: none; }
+  .meter { display: inline-flex; gap: 8px; align-items: center; height: 56px; }
+  .meter i { display: block; width: 9px; border-radius: 5px; background: #a3e635; }
+
+  .cursor { left: 0; top: 0; width: 86px; height: 86px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); opacity: 0; z-index: 5; }
+  .ring { width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 6px solid #a3e635; opacity: 0; z-index: 4; }
+
+  /* Google permission card */
+  .perm { left: 140px; width: 800px; top: 1000px; padding: 30px 40px; }
+  .perm .h { font-size: 32px; color: #9aa3ad; font-weight: 650; }
+  .perm .it { display: flex; align-items: center; gap: 22px; font-size: 42px; font-weight: 700; margin-top: 18px; }
+  .box { width: 52px; height: 52px; border-radius: 12px; border: 4px solid #3a4049; display: grid; place-items: center; font-size: 36px; font-weight: 900; color: #0b0d0f; }
+  .box.on { background: #a3e635; border-color: #a3e635; }
+
+  /* Agenda answer / new event */
+  .ans { left: 110px; width: 860px; top: 300px; padding: 34px 40px; }
+  .ans .h { font-size: 32px; color: #9aa3ad; font-weight: 650; display: flex; gap: 14px; align-items: center; }
+  .ev { display: flex; align-items: center; gap: 24px; margin-top: 22px; padding: 18px 22px; border-radius: 20px; background: rgba(255,255,255,.04); }
+  .ev .bar { width: 8px; align-self: stretch; border-radius: 4px; }
+  .ev b { display: block; font-size: 42px; font-weight: 750; }
+  .ev span { display: block; font-size: 30px; color: #9aa3ad; margin-top: 4px; }
+  .ev .ico { font-size: 52px; }
+  .newev { left: 140px; width: 800px; top: 560px; padding: 30px 36px; border-color: rgba(163,230,53,.5); }
+
+  .hl { border: 5px solid #a3e635; border-radius: 18px; box-shadow: 0 0 40px rgba(163,230,53,.45); opacity: 0; }
+
+  /* Desktop with the notch alert */
+  .screen { left: 70px; width: 940px; top: 420px; height: 560px; border-radius: 34px; overflow: hidden;
+    background: radial-gradient(120% 90% at 30% 10%, #1e3a5f 0%, #0f1b2c 45%, #090b10 100%);
+    border: 2px solid rgba(255,255,255,.1); box-shadow: 0 60px 160px -40px rgba(0,0,0,.95); }
+  .screen .taskbar { left: 0; right: 0; bottom: 0; height: 54px; background: rgba(10,12,16,.88); border-top: 1px solid rgba(255,255,255,.06); }
+  .pill { left: 50%; top: 0; height: 76px; padding: 0 30px 0 16px; transform: translateX(-50%); border-radius: 0 0 34px 34px;
+    background: #090a0e; border: 1px solid rgba(255,255,255,.14); border-top: none; display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+  .pill .led { width: 12px; height: 12px; border-radius: 50%; background: #34d399; }
+  .pill .t { font-size: 27px; font-weight: 650; color: #e7eaee; }
+  .wave { left: 50%; top: 40px; width: 200px; height: 200px; margin-left: -100px; border-radius: 50%; border: 4px solid rgba(163,230,53,.6); opacity: 0; }
+
+  .frame { left: 90px; width: 900px; top: 300px; height: 538px; border-radius: 26px; overflow: hidden; border: 2px solid rgba(255,255,255,.1); box-shadow: 0 50px 140px -30px rgba(0,0,0,.95); background: #0e1014; }
+  .frame img { position: absolute; left: 0; top: 0; width: 100%; }
+
+  .note { left: 110px; width: 860px; padding: 28px 36px; }
+  .note .h { font-size: 30px; font-weight: 800; letter-spacing: 2px; color: #a3e635; }
+  .note p { font-size: 38px; line-height: 1.3; margin-top: 10px; color: #e7eaee; }
+
+  .confirm { left: 110px; width: 860px; top: 360px; padding: 36px 40px; }
+  .confirm .h { font-size: 34px; color: #9aa3ad; font-weight: 700; }
+  .confirm .to { font-size: 44px; font-weight: 780; margin-top: 10px; }
+  .confirm .body { font-size: 36px; line-height: 1.35; color: #d9dde2; margin-top: 22px; padding: 22px 26px; border-radius: 18px; background: rgba(255,255,255,.04); }
+  .confirm .btns { display: flex; justify-content: flex-end; gap: 20px; margin-top: 28px; }
+  .btn { font-size: 38px; font-weight: 800; padding: 18px 40px; border-radius: 18px; }
+  .btn.cancel { background: rgba(255,255,255,.07); color: #c9d1da; }
+  .btn.allow { background: #a3e635; color: #0b0d0f; }
+
+  .logo { border-radius: 36px; box-shadow: 0 30px 90px -20px rgba(163,230,53,.35); }
+  .cta { display: inline-flex; align-items: center; gap: 18px; padding: 30px 54px; border-radius: 999px; background: #a3e635; color: #0b0d0f; font-size: 54px; font-weight: 850; }
+  .url { font-family: "Cascadia Mono", Consolas, monospace; font-size: 34px; color: #c9d1da; padding: 18px 30px; border-radius: 18px; border: 2px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); }
+</style>
+</head>
+<body>
+  <div class="abs bg"></div>
+  <div class="abs grid"></div>
+  <div class="abs progress"><i id="bar"></i></div>
+
+  <!-- 1. Hook -->
+  <section class="abs scene" id="s-hook">
+    <div class="abs center" style="left:60px;right:60px;top:300px">
+      <div class="row" id="hookIcons" style="font-size:110px;gap:40px"><span>📅</span><span>✉️</span></div>
+      <h1 id="hook1" style="margin-top:30px">Sua agenda e<br>seus e-mails</h1>
+      <h1 id="hook2" class="lime" style="margin-top:18px;font-size:84px">obedecem à sua voz</h1>
+    </div>
+  </section>
+
+  <!-- 2. Connect Google once -->
+  <section class="abs scene" id="s-connect">
+    <div class="abs center" style="left:60px;right:60px;top:280px">
+      <div class="kicker">PASSO 1</div>
+      <h2 style="margin-top:20px">Conecte sua<br>conta <span class="lime">Google</span></h2>
+      <div class="center" style="gap:24px;margin-top:56px">
+        <span class="chip" id="chipOnce"><i>⏱️</i>Uma vez só</span>
+        <span class="chip" id="chipGit"><i>📖</i>Passo a passo no GitHub</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Agenda tab → Conectar → Agenda + Gmail -->
+  <section class="abs scene" id="s-steps">
+    <div class="abs center" style="left:0;right:0;top:170px"><span class="tag" id="tabTag">📅 Aba Agenda</span></div>
+    <div class="abs shot" id="shotConn" style="top:270px"><img src="/marketing/out/agenda-email/c-agenda-conectar.png"></div>
+    <div class="abs card perm" id="perm">
+      <div class="h">O Jarvis quer acessar:</div>
+      <div class="it"><span class="box" id="boxA"></span>Google Agenda</div>
+      <div class="it"><span class="box" id="boxG"></span>Gmail</div>
+    </div>
+  </section>
+
+  <!-- 4. Microsoft too -->
+  <section class="abs scene" id="s-ms">
+    <div class="abs center" style="left:60px;right:60px;top:220px"><h2>Usa <span style="color:#60a5fa">Outlook</span>?</h2></div>
+    <div class="abs shot" id="shotMs" style="top:420px"><img src="/marketing/out/agenda-email/c-microsoft.png"></div>
+    <div class="abs center" style="left:0;right:0;top:880px"><span class="tag" id="msTag">E-mail · Calendário · To Do · OneDrive</span></div>
+  </section>
+
+  <!-- 5/6. "o que eu tenho amanhã?" → the answer -->
+  <section class="abs scene" id="s-ask">
+    <div class="abs bubble" id="bubbleAsk" style="top:330px"><span class="meter" id="meterAsk"><i></i><i></i><i></i><i></i><i></i></span><b id="saidAsk"></b></div>
+  </section>
+  <section class="abs scene" id="s-answer">
+    <div class="abs card ans" id="ans">
+      <div class="h">🤖 Jarvis · Amanhã, domingo, 6 de dez</div>
+      <div class="ev" id="ev1"><span class="bar" style="background:#f87171"></span><span class="ico">🎂</span><div><b>Aniversário da Ana</b><span>Dia todo</span></div></div>
+      <div class="ev" id="ev2"><span class="bar" style="background:#3b82f6"></span><span class="ico">🚀</span><div><b>Deploy do notifica</b><span>14:00 – 15:00 · Trabalho</span></div></div>
+    </div>
+  </section>
+
+  <!-- 7. "marca dentista terça às dez…" -->
+  <section class="abs scene" id="s-create">
+    <div class="abs bubble" id="bubbleNew" style="top:330px"><span class="meter" id="meterNew"><i></i><i></i><i></i><i></i><i></i></span><b id="saidNew"></b></div>
+    <div class="abs card newev" id="newev">
+      <div class="ev" style="margin:0;background:none;padding:0"><span class="bar" style="background:#33b679"></span><span class="ico">🦷</span><div><b>Dentista</b><span>terça, 8 de dez · 10:00 – 11:00</span><span style="color:#a3e635;font-weight:700">🔔 Aviso 1 hora antes</span></div></div>
+    </div>
+  </section>
+
+  <!-- 8. On the agenda + the alert in the notch -->
+  <section class="abs scene" id="s-alert">
+    <div class="abs shot" id="shotWeek" style="top:300px"><img src="/marketing/out/agenda-email/c-agenda-semana.png"></div>
+    <div class="abs hl" id="hlDent" style="left:104px;top:776px;width:872px;height:60px"></div>
+    <div class="abs screen" id="screen">
+      <div class="abs wave" id="wave1"></div><div class="abs wave" id="wave2"></div>
+      <div class="abs pill" id="pill"><span id="pillBot"></span><i class="led"></i><span class="t">Jarvis: <span id="bell" style="display:inline-block">🔔</span> Dentista — em 1 hora · 10:00</span></div>
+      <div class="abs taskbar"></div>
+    </div>
+    <div class="abs center" style="left:0;right:0;top:1040px"><span class="tag" id="soundTag">🔊 Com som</span></div>
+  </section>
+
+  <!-- 9. Week, month, year -->
+  <section class="abs scene" id="s-views">
+    <div class="abs frame" id="frame">
+      <img id="vWeek" src="/marketing/out/agenda-email/c-agenda-semana.png">
+      <img id="vMonth" src="/marketing/out/agenda-email/c-agenda-mes.png">
+      <img id="vYear" src="/marketing/out/agenda-email/c-agenda-ano.png">
+    </div>
+    <div class="abs row" style="left:0;right:0;top:900px">
+      <span class="chip" id="cNew"><i>＋</i>Cria</span>
+      <span class="chip" id="cMove"><i>↔️</i>Move</span>
+      <span class="chip" id="cDel"><i>🗑️</i>Apaga</span>
+    </div>
+  </section>
+
+  <!-- 10. "chegou e-mail novo?" -->
+  <section class="abs scene" id="s-mail">
+    <div class="abs bubble" id="bubbleMail" style="top:250px"><span class="meter" id="meterMail"><i></i><i></i><i></i><i></i><i></i></span><b id="saidMail"></b></div>
+    <div class="abs shot" id="shotInbox" style="top:470px"><img src="/marketing/out/agenda-email/c-email-caixa.png"></div>
+  </section>
+
+  <!-- 11. Reads, summarizes, drafts -->
+  <section class="abs scene" id="s-read">
+    <div class="abs shot" id="shotOpen" style="top:220px;left:140px;width:800px"><img src="/marketing/out/agenda-email/c-email-aberto.png"></div>
+    <div class="abs card note" id="sum" style="top:710px"><div class="h">✨ RESUMO</div><p>A Ana mandou a versão final da proposta, com os ajustes que vocês combinaram.</p></div>
+    <div class="abs card note" id="draft" style="top:960px;border-color:rgba(163,230,53,.45)"><div class="h">✍️ RASCUNHO DA RESPOSTA</div><p>Oi, Ana! Recebi, obrigado. Vou revisar e te respondo hoje.</p></div>
+  </section>
+
+  <!-- 12. Nothing leaves without "Permitir" -->
+  <section class="abs scene" id="s-permit">
+    <div class="abs card confirm" id="confirm">
+      <div class="h">✉️ Enviar e-mail?</div>
+      <div class="to">Para: Ana Souza</div>
+      <div class="body">Oi, Ana! Recebi, obrigado. Vou revisar e te respondo hoje.</div>
+      <div class="btns"><span class="btn cancel">Cancelar</span><span class="btn allow" id="allow">Permitir</span></div>
+    </div>
+    <div class="abs center" style="left:0;right:0;top:1000px"><span class="tag" id="sent">✓ Enviado</span></div>
+  </section>
+
+  <!-- 13. Privacy -->
+  <section class="abs scene" id="s-privacy">
+    <div class="abs center" style="left:60px;right:60px;top:250px">
+      <div style="font-size:160px">🛡️</div>
+      <h2 style="margin-top:14px">Do seu jeito</h2>
+      <div class="center" style="gap:24px;margin-top:54px">
+        <span class="chip" id="p1"><i>👀</i>Só lê quando você pede</span>
+        <span class="chip" id="p2"><i>✋</i>Nada sai sem Permitir</span>
+        <span class="chip" id="p3"><i>🔐</i>Acesso no cofre do Windows</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14. Call to action -->
+  <section class="abs scene" id="s-cta">
+    <div class="abs center" style="left:60px;right:60px;top:150px">
+      <img class="logo" src="/src-tauri/icons/128x128@2x.png" style="width:150px;height:150px">
+      <h1 style="font-size:120px;margin-top:20px">Jarvis</h1>
+      <div class="muted" style="font-size:38px;font-weight:600;margin-top:4px">grátis · código aberto · Windows</div>
+    </div>
+    <div class="abs center" style="left:60px;right:60px;top:1010px">
+      <span class="cta" id="ctaBtn">Link na bio ↗</span>
+      <span class="url" style="margin-top:24px">github.com/daniellanunes/jarvis</span>
+    </div>
+  </section>
+
+  <svg class="abs cursor" id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 8.5-6.6 1.7L9.6 19z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>
+  <div class="abs ring" id="ring"></div>
+  <canvas class="abs" id="hero" width="1200" height="1200" style="width:600px;height:600px;left:240px;top:600px"></canvas>
+  <div class="abs caps"><p id="caps"></p></div>
+
+<script type="module">
+// ── Virtual clock: the engine reads performance.now() and setTimeout ─────────
+let VT = 0;
+performance.now = () => VT * 1000;
+const timers = [];
+window.setTimeout = (fn, ms = 0) => { timers.push({ at: VT + ms / 1000, fn }); return timers.length; };
+window.clearTimeout = () => {};
+
+const { BotEngine, hexToRGB } = await import("/src/mochi/engine.ts");
+const VOZ = "/marketing/out/voz-agenda-email";
+const T = await fetch(`${VOZ}/timeline.json`).then((r) => r.json());
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (p) => 1 - Math.pow(1 - clamp(p), 3);
+const back = (p) => { p = clamp(p); const c = 1.7; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const lerp = (a, b, p) => a + (b - a) * p;
+
+// ── Timeline helpers ──────────────────────────────────────────────────────────
+const LINE = Object.fromEntries(T.lines.map((l) => [l.id, l]));
+const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+function at(id, word, nth = 0) {
+  const ws = LINE[id].words.filter((w) => fold(w.w) === fold(word));
+  return (ws[nth] ?? ws[0] ?? { start: LINE[id].start }).start;
+}
+const ORDER = T.lines.map((l) => l.id);
+function span(id) {
+  const i = ORDER.indexOf(id);
+  const start = i === 0 ? 0 : LINE[id].start - 0.12;
+  const end = i === ORDER.length - 1 ? T.total + 1 : LINE[ORDER[i + 1]].start - 0.12;
+  return [start, end];
+}
+const inSpan = (id, t) => t >= span(id)[0] && t < span(id)[1];
+
+// ── Captions ─────────────────────────────────────────────────────────────────
+const CHUNKS = [];
+for (const l of T.lines) {
+  let cur = [];
+  l.words.forEach((w, i) => {
+    cur.push(w);
+    const punct = /[.,:?!…]$/.test(w.w);
+    if (cur.length >= 4 || punct || i === l.words.length - 1) {
+      CHUNKS.push({ words: cur, start: cur[0].start - 0.05, end: i === l.words.length - 1 ? l.end + 0.1 : l.words[i + 1].start - 0.05 });
+      cur = [];
+    }
+  });
+}
+let shownChunk = -1;
+function captions(t) {
+  const k = CHUNKS.findIndex((c) => t >= c.start && t < c.end);
+  if (k !== shownChunk) {
+    shownChunk = k;
+    const tidy = (w) => w.replace(/(\.{2,}|…|[.,:;])+$/u, "");
+    $("caps").innerHTML = k < 0 ? "" : CHUNKS[k].words.map((w) => `<span>${tidy(w.w)}</span>`).join("");
+  }
+  if (k < 0) return;
+  const spans = $("caps").children;
+  CHUNKS[k].words.forEach((w, i) => { spans[i].className = t >= w.end ? "said" : t >= w.start ? "now" : ""; });
+}
+
+// ── Mascots ───────────────────────────────────────────────────────────────────
+function makeEngine(species = "mochi", color = "#f4f4f5") {
+  const e = new BotEngine();
+  e.isMini = false;
+  e.species = species;
+  e.bodyColor = hexToRGB(color);
+  e.setOutfit("none", false);
+  e.setState("idle", true);
+  return e;
+}
+const hero = makeEngine();
+const heroCtx = $("hero").getContext("2d");
+heroCtx.setTransform(2, 0, 0, 2, 0, 0);
+const pillCanvas = document.createElement("canvas");
+pillCanvas.width = 160; pillCanvas.height = 160;
+pillCanvas.style.cssText = "width:80px;height:80px;margin:-8px -14px";
+$("pillBot").append(pillCanvas);
+const pill = makeEngine();
+const pillCtx = pillCanvas.getContext("2d");
+pillCtx.setTransform(2, 0, 0, 2, 0, 0);
+function draw(e, ctx, size) {
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  e.applyDance(ctx, size, size);
+  e.draw(ctx, size, size);
+  ctx.restore();
+}
+
+const fired = new Set();
+const once = (key, t, when, fn) => { if (t >= when && !fired.has(key)) { fired.add(key); fn(); } };
+
+function scene(id, t, extra) {
+  const [a, b] = span(id);
+  const o = t < a || t > b ? 0 : Math.min(ease((t - a) / 0.28), 1 - ease((t - (b - 0.22)) / 0.22));
+  $(`s-${id}`).style.opacity = String(o);
+  if (o > 0 && extra) extra(t - a, o);
+  return o;
+}
+/** Pop in at time w: opacity + a springy scale/slide. */
+function pop(id, t, w, { dy = 0, dx = 0, s = 0.85 } = {}) {
+  const p = back((t - w) / 0.4);
+  $(id).style.opacity = String(clamp((t - w) / 0.22));
+  const base = $(id).dataset.base ?? "";
+  $(id).style.transform = `${base} translate(${(1 - p) * dx}px, ${(1 - p) * dy}px) scale(${s + (1 - s) * p})`;
+}
+function meter(id, line, t) {
+  const speaking = LINE[line].words.some((w) => t >= w.start && t <= w.end + 0.05);
+  [...$(id).children].forEach((m, i) => {
+    const v = speaking ? 0.35 + 0.65 * Math.abs(Math.sin(t * (9 + i * 2.3) + i)) : 0.15;
+    m.style.height = `${12 + v * 44}px`;
+  });
+  return speaking;
+}
+/** The words of a request, from "Jarvis" on, as they are said. */
+function said(id, line, t) {
+  const ws = LINE[line].words;
+  const from = ws.findIndex((w) => fold(w.w) === "jarvis");
+  $(id).textContent = ws.slice(Math.max(0, from)).filter((w) => w.start <= t).map((w) => w.w).join(" ") || "…";
+}
+/** Cursor from (x0,y0) to (x1,y1) arriving at `arrive`, clicking there. */
+function cursor(t, x0, y0, x1, y1, arrive, travel = 0.7) {
+  const p = ease((t - (arrive - travel)) / travel);
+  const press = t >= arrive && t < arrive + 0.18 ? 0.86 : 1;
+  $("cursor").style.opacity = "1";
+  $("cursor").style.transform = `translate(${lerp(x0, x1, p) - 10}px, ${lerp(y0, y1, p) - 6}px) scale(${press})`;
+  const r = clamp((t - arrive) / 0.5);
+  $("ring").style.opacity = t >= arrive ? String(1 - r) : "0";
+  $("ring").style.transform = `translate(${x1}px, ${y1}px) scale(${0.4 + r})`;
+}
+
+window.setT = (t) => {
+  const dt = Math.max(0, Math.min(0.1, t - last));
+  last = t;
+  VT = t;
+  for (let i = 0; i < timers.length; i++) if (timers[i] && timers[i].at <= t) { const f = timers[i].fn; timers[i] = null; f(); }
+  $("bar").style.width = `${clamp(t / T.total) * 100}%`;
+  captions(t);
+  $("cursor").style.opacity = "0";
+  $("ring").style.opacity = "0";
+
+  let hx = 540, hy = 1000, hs = 1, show = 0;
+  hero.lookX = 0; hero.lookY = 0; hero.pulse = 0; hero.lean = 0;
+
+  // 1. Hook
+  scene("hook", t, (lt) => {
+    $("hookIcons").style.transform = `scale(${back(lt / 0.5)})`;
+    $("hook1").style.opacity = String(ease((lt - 0.15) / 0.4));
+    $("hook1").style.transform = `translateY(${(1 - ease((lt - 0.15) / 0.5)) * 40}px)`;
+    const w = at("hook", "obedecem") - span("hook")[0];
+    $("hook2").style.opacity = String(ease((lt - w + 0.2) / 0.3));
+    $("hook2").style.transform = `scale(${0.85 + 0.15 * back((lt - w + 0.2) / 0.4)})`;
+  });
+  once("pop", t, 0.05, () => { hero.squash(); hero.setState("question"); });
+  once("wink", t, at("hook", "voz"), () => { hero.setState("idle"); hero.triggerEmote("wink", 1.2); hero.emit("spark", 5); });
+  if (inSpan("hook", t)) { show = 1; hx = 540; hy = 1010; hs = 0.85 * back(t / 0.6); }
+
+  // 2. Connect
+  scene("connect", t, () => {
+    pop("chipOnce", t, at("connect", "vez") - 0.15, { dx: -120 });
+    pop("chipGit", t, at("connect", "github") - 0.3, { dx: 120 });
+  });
+  if (inSpan("connect", t)) { show = 1; hx = 540; hy = 1080; hs = 0.62; hero.lookY = 0.4; }
+
+  // 3. Agenda → Conectar → Agenda + Gmail
+  scene("steps", t, (lt) => {
+    pop("tabTag", t, span("steps")[0] + 0.1, { dy: -30 });
+    const m = ease(lt / 0.45);
+    $("shotConn").style.opacity = String(m);
+    $("shotConn").style.transform = `translateY(${(1 - m) * 60}px)`;
+    const click = at("steps", "conectar");
+    // The "Conectar Google Agenda" button: (90 + 182, 270 + 660) on the page.
+    cursor(t, 820, 1150, 272, 932, click);
+    if (t > at("steps", "marque") - 0.4) $("cursor").style.opacity = String(1 - ease((t - at("steps", "marque") + 0.4) / 0.3));
+    pop("perm", t, at("steps", "marque") - 0.25, { dy: 60 });
+    $("boxA").className = t >= at("steps", "agenda", 1) ? "box on" : "box";
+    $("boxA").textContent = t >= at("steps", "agenda", 1) ? "✓" : "";
+    $("boxG").className = t >= at("steps", "gmail") ? "box on" : "box";
+    $("boxG").textContent = t >= at("steps", "gmail") ? "✓" : "";
+  });
+
+  // 4. Microsoft
+  scene("ms", t, () => {
+    pop("shotMs", t, at("ms", "conectar") - 0.3, { dy: 120, s: 0.95 });
+    pop("msTag", t, at("ms", "microsoft") - 0.1, { s: 0.7 });
+  });
+
+  // 5. Ask
+  scene("ask", t, (lt) => {
+    said("saidAsk", "ask", t);
+    meter("meterAsk", "ask", t);
+    $("bubbleAsk").style.opacity = String(ease((t - at("ask", "jarvis") + 0.3) / 0.3));
+    $("bubbleAsk").style.transform = `translateX(-50%) scale(${0.9 + 0.1 * back((t - at("ask", "jarvis") + 0.3) / 0.35)})`;
+  });
+  if (inSpan("ask", t)) {
+    show = 1; hx = 540; hy = 820; hs = 0.85;
+    if (t >= at("ask", "jarvis")) {
+      hero.eyeOverride = "wide"; hero.eyeOverrideUntil = t + 0.1; hero.lean = 0.12;
+      const speaking = LINE.ask.words.some((w) => t >= w.start && t <= w.end);
+      hero.pulse = speaking ? 0.05 + 0.06 * Math.abs(Math.sin(t * 13)) : 0;
+    }
+  }
+
+  // 6. Answer
+  once("think", t, span("answer")[0], () => hero.setState("thinking"));
+  once("answered", t, at("answer", "responde"), () => { hero.setState("idle"); hero.triggerEmote("happy", 1.4); hero.squash(); hero.emit("spark", 5); });
+  scene("answer", t, () => {
+    pop("ans", t, at("answer", "confere") - 0.1, { dy: 60, s: 0.92 });
+    pop("ev1", t, at("answer", "responde") - 0.15, { dx: 80, s: 1 });
+    pop("ev2", t, at("answer", "responde") + 0.15, { dx: 80, s: 1 });
+  });
+  if (inSpan("answer", t)) { show = 1; hx = 540; hy = 1020; hs = 0.72; hero.lookY = 0.5; }
+
+  // 7. Create
+  scene("create", t, () => {
+    said("saidNew", "create", t);
+    meter("meterNew", "create", t);
+    $("bubbleNew").style.opacity = String(ease((t - span("create")[0]) / 0.3));
+    pop("newev", t, LINE.create.end - 0.1, { dy: 80 });
+  });
+  if (inSpan("create", t)) {
+    show = 1; hx = 540; hy = 1030; hs = 0.66;
+    const speaking = LINE.create.words.some((w) => t >= w.start && t <= w.end);
+    hero.pulse = speaking ? 0.05 + 0.06 * Math.abs(Math.sin(t * 13)) : 0;
+    hero.lookY = 0.5;
+  }
+  once("created", t, LINE.create.end - 0.1, () => { hero.triggerEmote("happy", 1.2); hero.squash(); hero.emit("spark", 6); });
+
+  // 8. On the agenda → the alert in the notch
+  scene("alert", t, (lt) => {
+    const swap = at("alert", "hora") - 0.25;
+    const w = ease(lt / 0.4) * (1 - ease((t - swap) / 0.3));
+    $("shotWeek").style.opacity = String(w);
+    $("shotWeek").style.transform = `translateY(${(1 - ease(lt / 0.4)) * 60}px)`;
+    // The Dentista row of the week: lights up after "agenda".
+    $("hlDent").style.opacity = String(Math.min(w, ease((t - at("alert", "agenda") + 0.1) / 0.3)) * (0.75 + 0.25 * Math.sin(t * 6)));
+    const s = ease((t - swap) / 0.4);
+    $("screen").style.opacity = String(s);
+    $("screen").style.transform = `translateY(${(1 - s) * 80}px)`;
+    const drop = ease((t - at("alert", "aviso") + 0.1) / 0.4);
+    $("pill").style.transform = `translateX(-50%) translateY(${(drop - 1) * 90}px)`;
+    const ring = t - at("alert", "som");
+    $("bell").style.transform = `rotate(${t > at("alert", "aviso") ? Math.sin(t * 22) * 18 * Math.max(0.3, 1 - Math.max(0, ring) / 2) : 0}deg)`;
+    pop("soundTag", t, at("alert", "som") - 0.15, { s: 0.6 });
+    for (const [id, ph] of [["wave1", 0], ["wave2", 0.5]]) {
+      const k = ring > 0 ? ((ring + ph) % 1) : 0;
+      $(id).style.opacity = ring > 0 ? String(0.9 * (1 - k)) : "0";
+      $(id).style.transform = `scale(${0.4 + k * 2.2})`;
+    }
+  });
+
+  // 9. Week / month / year
+  scene("views", t, (lt) => {
+    const m = ease(lt / 0.4);
+    $("frame").style.opacity = String(m);
+    $("frame").style.transform = `scale(${0.94 + 0.06 * m})`;
+    const tm = at("views", "mes") - 0.15, ty = at("views", "ano") - 0.15;
+    $("vWeek").style.opacity = "1";
+    $("vMonth").style.opacity = String(ease((t - tm) / 0.2));
+    $("vYear").style.opacity = String(ease((t - ty) / 0.2));
+    pop("cNew", t, at("views", "cria") - 0.1, { dy: 60, s: 0.7 });
+    pop("cMove", t, at("views", "move") - 0.1, { dy: 60, s: 0.7 });
+    pop("cDel", t, at("views", "apaga") - 0.1, { dy: 60, s: 0.7 });
+  });
+
+  // 10. "chegou e-mail novo?"
+  scene("mail", t, () => {
+    said("saidMail", "mail", t);
+    meter("meterMail", "mail", t);
+    $("bubbleMail").style.opacity = String(ease((t - at("mail", "jarvis") + 0.3) / 0.3));
+    pop("shotInbox", t, LINE.mail.end - 0.15, { dy: 140, s: 0.95 });
+  });
+
+  // 11. Read, summarize, draft
+  scene("read", t, (lt) => {
+    pop("shotOpen", t, span("read")[0], { dy: 40, s: 0.95 });
+    pop("sum", t, at("read", "resume") - 0.15, { dx: -140, s: 1 });
+    pop("draft", t, at("read", "resposta") - 0.25, { dx: 140, s: 1 });
+  });
+
+  // 12. Permitir
+  scene("permit", t, () => {
+    pop("confirm", t, span("permit")[0] + 0.05, { dy: 60, s: 0.92 });
+    // "Permitir" sits at the card's bottom right.
+    const click = at("permit", "permitir") + 0.1;
+    cursor(t, 300, 1150, 815, 748, click, 0.9);
+    const on = t >= click;
+    $("allow").style.transform = on && t < click + 0.2 ? "scale(.94)" : "scale(1)";
+    $("allow").style.boxShadow = on ? "0 0 0 6px rgba(163,230,53,.3)" : "none";
+    pop("sent", t, click + 0.15, { s: 0.6 });
+  });
+
+  // 13. Privacy
+  scene("privacy", t, (lt) => {
+    ["p1", "p2", "p3"].forEach((id, i) => pop(id, t, span("privacy")[0] + 0.3 + i * 0.5, { dx: -120, s: 1 }));
+  });
+
+  // 14. CTA
+  scene("cta", t, (lt) => { $("ctaBtn").style.transform = `scale(${1 + 0.04 * Math.sin(lt * 5)})`; });
+  once("ctaIn", t, span("cta")[0], () => hero.setState("idle", true));
+  once("wave", t, span("cta")[0] + 0.35, () => { hero.greet(); hero.emitSeason?.("confetti", 26); });
+  if (t >= span("cta")[0]) { show = 1; hx = 540; hy = 760; hs = 0.72; hero.lookY = 0.15; }
+
+  // Hero: fade between scenes it shows up in.
+  heroShow = lerp(heroShow, show, Math.min(1, dt * 9));
+  const c = $("hero");
+  c.style.opacity = String(heroShow);
+  heroX = lerp(heroX, hx, Math.min(1, dt * 8)); heroY = lerp(heroY, hy, Math.min(1, dt * 8)); heroS = lerp(heroS, hs, Math.min(1, dt * 8));
+  if (t < 0.7) { heroX = hx; heroY = hy; heroS = hs; }
+  c.style.transform = `translate(${heroX - 540}px, ${heroY - 900}px) scale(${Math.max(0.01, heroS)})`;
+
+  hero.update(dt);
+  draw(hero, heroCtx, 600);
+  if (inSpan("alert", t)) { pill.update(dt); draw(pill, pillCtx, 80); }
+};
+let last = 0, heroShow = 0, heroX = 540, heroY = 1000, heroS = 1;
+// Elements that pop keep their own base transform.
+for (const id of ["shotMs", "shotInbox", "shotOpen"]) $(id).dataset.base = "";
+
+const q = new URLSearchParams(location.search);
+if (q.has("play")) {
+  const audio = new Audio(`${VOZ}/narracao.wav`);
+  let start = null;
+  const real = window.requestAnimationFrame.bind(window);
+  const tick = (ms) => { if (start === null) start = ms; setT((ms - start) / 1000); if ((ms - start) / 1000 < T.total) real(tick); };
+  document.body.addEventListener("click", () => { audio.play(); real(tick); }, { once: true });
+} else {
+  const target = Number(q.get("t") ?? 0);
+  for (let s = 0; s <= target; s += 1 / 30) setT(s);
+}
+window.ready = true;
+</script>
+</body>
+</html>

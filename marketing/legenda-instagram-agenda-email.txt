@@ -1,0 +1,26 @@
+Sua agenda e seus e-mails agora obedecem à sua voz 🗣️📅
+
+Mostrando com mais detalhe uma parte do Jarvis, o assistente que mora no topo da tela do Windows 👇
+
+1️⃣ Conecte a sua conta Google uma vez só (o passo a passo tá no GitHub)
+2️⃣ Na aba Agenda: Conectar → marca Agenda e Gmail
+Usa Outlook? A conta Microsoft também funciona 💙
+
+📅 "Jarvis, o que eu tenho amanhã?" — ele confere e responde na hora
+🦷 "Marca dentista terça às dez e me avisa uma hora antes" — e o aviso aparece no notch, com som
+🗓️ Semana, mês e ano na tela: cria, move e apaga eventos
+
+✉️ "Jarvis, chegou e-mail novo?" — ele lê, resume e escreve a resposta
+✋ Nada é enviado sem você tocar em Permitir
+👀 E ele só abre seus e-mails quando você pede
+
+💚 Grátis e de código aberto
+👉 Link na bio · github.com/daniellanunes/jarvis
+
+Qual parte do Jarvis você quer ver no próximo vídeo? Comenta aí 👇
+
+#inteligenciaartificial #produtividade #windows #opensource #googleagenda
+
+
+— Hashtags extras (se quiser usar mais) —
+#ia #assistentevirtual #gmail #outlook #organizacao #codigoaberto #dev #programacao #tecnologia #jarvis

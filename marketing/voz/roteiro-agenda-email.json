@@ -1,0 +1,29 @@
+{
+  "provider": "elevenlabs",
+  "voice_id": "1OSLpN4fVnJwNlAsKB9n",
+  "model": "eleven_multilingual_v2",
+  "speed": 1.05,
+  "stability": 0.42,
+  "similarity": 0.88,
+  "style": 0.32,
+  "voice": "pt-BR-AntonioNeural",
+  "rate": "+14%",
+  "pitch": "+0Hz",
+  "gap": 0.22,
+  "lines": [
+    { "id": "hook", "text": "Sua agenda e seus e-mails agora obedecem à sua voz.", "gap": 0.3 },
+    { "id": "connect", "text": "Primeiro, conecte a sua conta Google. É uma vez só, e o passo a passo tá no GitHub." },
+    { "id": "steps", "text": "Na aba Agenda, clique em Conectar e marque a Agenda e o Gmail." },
+    { "id": "ms", "text": "Usa Outlook? Dá pra conectar a conta da Microsoft também.", "gap": 0.32 },
+    { "id": "ask", "text": "Agora é só pedir: Jarvis, o que eu tenho amanhã?" },
+    { "id": "answer", "text": "Ele confere a agenda e te responde na hora.", "gap": 0.3 },
+    { "id": "create", "text": "Jarvis, marca dentista terça às dez e me avisa uma hora antes." },
+    { "id": "alert", "text": "Pronto, tá na agenda. E na hora certa, o aviso aparece no notch, com som." },
+    { "id": "views", "text": "Na aba, você vê a semana, o mês e o ano, e cria, move ou apaga eventos.", "gap": 0.32 },
+    { "id": "mail", "text": "E os e-mails? Jarvis, chegou e-mail novo?" },
+    { "id": "read", "text": "Ele lê, resume e escreve a resposta pra você." },
+    { "id": "permit", "text": "Mas nada sai sem você tocar em Permitir." },
+    { "id": "privacy", "text": "E ele só abre seus e-mails quando você pede.", "gap": 0.35 },
+    { "id": "cta", "text": "Jarvis: grátis e de código aberto. O link tá na bio!" }
+  ]
+}
