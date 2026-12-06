@@ -167,6 +167,7 @@ Clique no notch para abrir o painel.
 ### A IA
 
 - **Conversa natural em português**, por voz (palavra de ativação “Jarvis”) ou texto.
+- **Chame pelo nome que quiser**: em Ajustes → Mascote → **Nome do Assistente** (por exemplo “Sexta-feira”). Ele atende por esse nome, se apresenta com ele, e “Jarvis” continua funcionando. Se você já cadastrou a sua voz, refaça o cadastro dizendo o nome novo.
 - **Cadastro da sua voz**: o “Jarvis” é reconhecido no próprio PC — na hora, sem internet e mesmo com barulho em volta.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
 - **Mascote vivo**: ele se inclina e pulsa com a sua voz quando ouve, olha para cima quando pensa, "fala" junto com a voz do Jarvis, comemora quando faz algo e balança a cabeça quando dá erro. Parado, segue o mouse com os olhos (em qualquer lugar da tela), faz pequenos gestos, balança com a música, cochila depois de um tempo e acorda num susto quando você chama. Gravando reunião, põe o fone. Dois cliques: cambalhota. Com *reduzir movimento* do Windows ligado, ele fica parado e só muda a expressão.
