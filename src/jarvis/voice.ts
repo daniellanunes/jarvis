@@ -41,6 +41,9 @@ export class JarvisVoice {
   private vadInterval: number | null = null;
   private audioCtx: AudioContext | null = null;
   private currentAudio: HTMLAudioElement | null = null;
+  /** Bumped by every new reply (and by the user starting to talk): a reply
+   *  that was cut off must stop there, not go on in the Windows voice. */
+  private speakGen = 0;
 
   // Continuous wake-word VAD state (PCM ring buffer + adaptive noise floor)
   private wakeStream: MediaStream | null = null;
@@ -543,6 +546,8 @@ export class JarvisVoice {
   async startRecording() {
     this.endListening();
     this.stopWakeVad();
+    // The user speaks: a reply still being synthesized is not played afterwards.
+    this.speakGen++;
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio = null;
@@ -692,6 +697,7 @@ export class JarvisVoice {
     const clean = speakable(text);
     if (!clean) return;
 
+    const gen = ++this.speakGen;
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio = null;
@@ -700,9 +706,20 @@ export class JarvisVoice {
       window.speechSynthesis.cancel();
     }
 
+    // The chosen (neural) voice. The Windows voice below is only for when it
+    // cannot be had at all — never for a reply that was merely cut off, which
+    // used to switch to the robotic voice in the middle of a conversation.
+    let why = "";
+    let b64: string | null = null;
     try {
-      const b64 = await Bridge.jarvisTts(clean);
-      if (b64) {
+      b64 = await Bridge.jarvisTts(clean);
+    } catch (e) {
+      why = String(e).replace(/^Error:\s*/, "");
+    }
+    if (gen !== this.speakGen) return; // a newer reply, or the user started talking
+    if (why === "windows-voice") why = ""; // chosen in Ajustes: no note in the log
+    else if (b64) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         const audio = new Audio(`data:audio/mp3;base64,${b64}`);
         this.currentAudio = audio;
         const done = new Promise<void>((resolve) => {
@@ -711,13 +728,20 @@ export class JarvisVoice {
           audio.addEventListener("pause", () => resolve(), { once: true });
           audio.addEventListener("error", () => resolve(), { once: true });
         });
-        await audio.play();
-        await done;
-        return;
+        try {
+          await audio.play();
+          await done;
+          return;
+        } catch (e) {
+          if (gen !== this.speakGen || (e instanceof DOMException && e.name === "AbortError")) return;
+          why = `não tocou o áudio (${e instanceof DOMException ? e.name : String(e)})`;
+        }
       }
-    } catch {
-      // Fallback to browser SpeechSynthesis below
+    } else if (!why) {
+      why = "áudio vazio";
     }
+    if (gen !== this.speakGen) return;
+    if (why) vlog(`fala na voz do Windows: ${why}`);
 
     if (!("speechSynthesis" in window)) return;
     try {

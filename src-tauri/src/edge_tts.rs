@@ -417,11 +417,17 @@ pub async fn synthesize(text: &str, voice: &str, rate_pct: i32) -> Result<Vec<u8
     let voice = if VOICES.iter().any(|(id, _)| *id == voice) { voice } else { DEFAULT_VOICE };
     let mut out = Vec::new();
     for part in chunks(text, 3000) {
-        // One retry: the first refusal may have just corrected the clock.
-        let audio = match synth_once(&part, voice, rate_pct).await {
-            Ok(a) => a,
-            Err(_) => synth_once(&part, voice, rate_pct).await?,
-        };
+        // Retries: the first refusal may have just corrected the clock, and the
+        // service sometimes drops a connection — a short pause usually fixes it.
+        let mut audio = synth_once(&part, voice, rate_pct).await;
+        for wait_ms in [0u64, 600] {
+            if audio.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+            audio = synth_once(&part, voice, rate_pct).await;
+        }
+        let audio = audio?;
         out.extend(audio);
     }
     Ok(out)
