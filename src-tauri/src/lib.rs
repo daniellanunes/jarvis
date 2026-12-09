@@ -66,6 +66,7 @@ mod tray;
 mod trello;
 mod tuya;
 mod notion;
+mod stt_learn;
 mod wakeword;
 mod whatsapp;
 mod weather;
@@ -960,6 +961,10 @@ pub fn run() {
             app_update::update_check,
             app_update::update_install,
             wakeword::wakeword_status,
+            stt_learn::stt_observe,
+            stt_learn::stt_info,
+            stt_learn::stt_forget,
+            stt_learn::stt_refresh_vocab,
             wakeword::wakeword_record_sample,
             wakeword::wakeword_build,
             wakeword::wakeword_reset,
@@ -1078,6 +1083,7 @@ pub fn run() {
             log::purge_old_content();
             dnd::spawn(handle.clone());
             wakeword::spawn(handle.clone());
+            stt_learn::start();
             whatsapp::init(&handle);
             app_update::spawn(handle.clone());
             pc_monitor::configure(loaded_pc, loaded_fps, loaded_net);

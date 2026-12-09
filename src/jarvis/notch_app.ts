@@ -614,6 +614,9 @@ export async function startJarvisNotch(root: HTMLElement) {
   };
   /** Local wake word status (wakeword.rs), and a way to reload it. */
   let wakeStatus: import("../core/bridge").WakeStatus | null = null;
+  /** What the transcription learned (Ajustes → Microfone); loaded when shown. */
+  let sttInfo: import("../core/bridge").SttInfo | null = null;
+  let sttShowAll = false;
   let refreshWakeSoon: () => void = () => {};
   /** Enrollment in progress: which sample, and what to tell the user. */
   let enroll: { index: number; note: string; err: boolean; busy: boolean } | null = null;
@@ -1370,6 +1373,18 @@ export async function startJarvisNotch(root: HTMLElement) {
     return answer;
   }
 
+  /** Every command the user gives passes here first (stt_learn.rs): a command
+   *  said again or typed right after a voice one, or "não é X, é Y", teaches the
+   *  words that were misheard — and "não é X, é Y" runs the fixed command. */
+  async function observeCommand(text: string, voice: boolean): Promise<string> {
+    const o = await Bridge.sttObserve(text, voice).catch(() => null);
+    if (o?.learned?.length) {
+      const pairs = o.learned.map((l) => `“${l.heard}” → “${l.meant}”`).join(", ");
+      showToast(`Aprendi: ${pairs}. Dá para desfazer em IA & Voz → Microfone.`, 6000);
+    }
+    return o?.command?.trim() || text;
+  }
+
   function buildPromptBar(placeholder: string, onScreenClick?: () => void) {
     const input = h("input", { placeholder }) as HTMLInputElement;
     const isRec = Voice.state === "recording";
@@ -1383,7 +1398,8 @@ export async function startJarvisNotch(root: HTMLElement) {
           const val = input.value.trim();
           if (!val) return;
           input.value = "";
-          void askJarvis(val);
+          // Typed right after a voice command: what changed was misheard.
+          void observeCommand(val, false).then((text) => askJarvis(text));
         },
       },
       svgIcon(ICONS.send, 13),
@@ -3261,7 +3277,98 @@ export async function startJarvisNotch(root: HTMLElement) {
         style: "margin:6px 0 0",
         text: "Nomes de pessoas, jogos e apps que ele costuma entender errado, separados por vírgula. Apps comuns (Spotify, WhatsApp, Claude…) já estão incluídos.",
       }),
+      renderLearnedWords(),
     );
+  }
+
+  /** What the transcription learned (stt_learn.rs): the user's own things, and
+   *  the words they corrected — each one can be forgotten. */
+  function renderLearnedWords(): HTMLElement {
+    const box = h("div", {});
+    if (!sttInfo) {
+      void Bridge.sttInfo().then((i) => {
+        if (i) {
+          sttInfo = i;
+          render();
+        }
+      });
+      return box;
+    }
+    const info = sttInfo;
+    const shown = info.learned.slice(0, sttShowAll ? 300 : 8);
+    const from = info.sources.filter(([, n]) => n > 0).map(([s, n]) => `${s} (${n})`).join(", ");
+    box.append(
+      h("div", { class: "tt-card-title", style: "margin-top:14px", text: "Palavras que ele aprendeu" }),
+      h("div", {
+        class: "tt-hint",
+        style: "margin:0 0 8px",
+        text: info.learned.length
+          ? "Quando ele entende errado e você repete, digita certo ou diz “não é X, é Y”, ele guarda a correção aqui e acerta da próxima vez. Fica só no seu PC."
+          : "Nada ainda. Quando ele entender errado, repita o pedido, digite certo logo em seguida ou diga “não é X, é Y” — ele aprende e acerta da próxima vez. Fica só no seu PC.",
+      }),
+      ...shown.map((l) =>
+        h(
+          "div",
+          { class: "row", style: "gap:8px;align-items:center;padding:3px 0;font-size:12px" },
+          h("span", { style: "color:var(--muted);text-decoration:line-through", text: l.heard }),
+          h("span", { style: "color:var(--muted)", text: "→" }),
+          h("span", { style: "font-weight:600", text: l.meant }),
+          h("span", { style: "flex:1" }),
+          h("button", {
+            class: "btn btn-sm btn-ghost",
+            title: "Esquecer",
+            text: "×",
+            onclick: async () => {
+              sttInfo = (await Bridge.sttForget(l.heard)) ?? sttInfo;
+              render();
+            },
+          }),
+        ),
+      ),
+      info.learned.length > shown.length
+        ? h("button", { class: "btn btn-sm btn-ghost", text: `Ver todas (${info.learned.length})`, onclick: () => ((sttShowAll = true), render()) })
+        : "",
+      h("div", {
+        class: "tt-hint",
+        style: "margin:10px 0 6px",
+        text: info.vocabCount
+          ? `Também conhece ${info.vocabCount} nomes das suas coisas${from ? `: ${from}` : ""}. Uma palavra ouvida quase igual a um deles é corrigida.`
+          : "Os nomes das suas coisas (contatos, playlists, quadros do Trello, eventos, projetos) entram aqui sozinhos, alguns minutos depois de abrir o Jarvis.",
+      }),
+      h(
+        "div",
+        { class: "tt-actions" },
+        h("button", {
+          class: "btn btn-sm",
+          text: "Atualizar nomes",
+          onclick: async (e: Event) => {
+            const b = e.currentTarget as HTMLButtonElement;
+            b.disabled = true;
+            b.textContent = "Atualizando…";
+            sttInfo = (await Bridge.sttRefreshVocab()) ?? sttInfo;
+            render();
+          },
+        }),
+        info.learned.length
+          ? h("button", {
+              class: "btn btn-sm btn-ghost",
+              text: "Esquecer tudo",
+              onclick: async (e: Event) => {
+                // Two clicks: the first only asks.
+                const b = e.currentTarget as HTMLButtonElement;
+                if (b.dataset.sure !== "1") {
+                  b.dataset.sure = "1";
+                  b.textContent = "Clique de novo para esquecer tudo";
+                  return;
+                }
+                sttInfo = (await Bridge.sttForget()) ?? sttInfo;
+                render();
+              },
+            })
+          : "",
+      ),
+    );
+    return box;
   }
 
   /** The OpenBot webhook secret: written to the Windows vault, never shown back. */
@@ -5678,16 +5785,19 @@ export async function startJarvisNotch(root: HTMLElement) {
     }
   });
 
-  Voice.onCommand = (text) => {
-    // "o que tem na minha tela", "olha minha tela", "lê isso na tela"…
-    const screen = /\b(minha|na|da|nessa|esta|essa) tela\b|\bprint\b/i.test(text);
-    if (sending) {
-      // Still answering the previous one: run this one right after, not never.
-      queuedVoice = { text, screen };
-      void Bridge.jarvisLog(`voice: na fila (Jarvis ocupado): "${forLog(text.slice(0, 80))}"`);
-      return;
-    }
-    void askJarvis(text, screen, !expanded, true);
+  Voice.onCommand = (heard) => {
+    void (async () => {
+      const text = await observeCommand(heard, true);
+      // "o que tem na minha tela", "olha minha tela", "lê isso na tela"…
+      const screen = /\b(minha|na|da|nessa|esta|essa) tela\b|\bprint\b/i.test(text);
+      if (sending) {
+        // Still answering the previous one: run this one right after, not never.
+        queuedVoice = { text, screen };
+        void Bridge.jarvisLog(`voice: na fila (Jarvis ocupado): "${forLog(text.slice(0, 80))}"`);
+        return;
+      }
+      void askJarvis(text, screen, !expanded, true);
+    })();
   };
 
   // Media of any app (YouTube, VLC…): the pill shows it when Spotify is quiet.

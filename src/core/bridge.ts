@@ -398,6 +398,13 @@ export const Bridge = {
   netSpeedTest: () => callOrThrow<number>("net_speed_test"),
   // ── Local wake word (the user's enrolled "Jarvis") ─────────────────────────
   wakewordStatus: () => call<WakeStatus>("wakeword_status"),
+  // ── Words the transcription learned (stt_learn.rs) ──────────────────────────
+  /** Every command before it runs: a correction teaches, and may rewrite it. */
+  sttObserve: (text: string, voice: boolean) => call<{ command: string; learned: SttLearned[] }>("stt_observe", { text, voice }),
+  sttInfo: () => call<SttInfo>("stt_info"),
+  /** One learned pair (by what was heard), or all of them. */
+  sttForget: (heard?: string) => call<SttInfo>("stt_forget", { heard: heard ?? null }),
+  sttRefreshVocab: () => call<SttInfo>("stt_refresh_vocab"),
   // ── WhatsApp inside Jarvis (whatsapp.rs) ─────────────────────────────────
   whatsappState: () => callOrThrow<WaState>("whatsapp_state"),
   /** The first `limit` chats (WhatsApp's list is scrolled to reach them). */
@@ -546,6 +553,20 @@ export interface UpdateInfo {
   version: string | null;
   notes: string;
   date: string;
+}
+
+export interface SttLearned {
+  heard: string;
+  meant: string;
+  count: number;
+  last: number;
+}
+
+export interface SttInfo {
+  learned: SttLearned[];
+  vocabCount: number;
+  /** [source, terms] — "Contatos", "Spotify", "Trello", "Agenda", "Projetos". */
+  sources: [string, number][];
 }
 
 export interface WakeStatus {

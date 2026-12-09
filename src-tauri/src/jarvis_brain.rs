@@ -82,7 +82,14 @@ pub fn stt_vocabulary() -> String {
     let own = crate::settings::load().jarvis_voice_vocab;
     let name = crate::jarvis_store::assistant_name();
     let mut words: Vec<String> = Vec::new();
-    for w in std::iter::once(name.as_str()).chain(own.split([',', ';', '\n'])).chain(STT_VOCAB.split(',')) {
+    // The name, the user's words, the built-in ones, then what was learned and
+    // the user's things (contacts, playlists…) while there is room.
+    let learned = crate::stt_learn::hint_words();
+    for w in std::iter::once(name.as_str())
+        .chain(own.split([',', ';', '\n']))
+        .chain(STT_VOCAB.split(','))
+        .chain(learned.iter().map(String::as_str))
+    {
         let w = w.trim();
         if !w.is_empty() && !words.iter().any(|x| x.eq_ignore_ascii_case(w)) {
             words.push(w.to_string());
@@ -1315,6 +1322,12 @@ async fn groq_transcribe(key: &str, bytes: Vec<u8>, mime: &str) -> Result<String
 /// 5 min on Gemini) so the others take over instead of failing every time.
 #[tauri::command]
 pub async fn jarvis_transcribe(audio_base64: String, mime_type: String) -> Result<String, String> {
+    // The words the user corrected before, and their own names, fixed (stt_learn.rs).
+    transcribe_raw(audio_base64, mime_type).await.map(|t| crate::stt_learn::correct(&t))
+}
+
+/// The transcription as the service gave it.
+pub async fn transcribe_raw(audio_base64: String, mime_type: String) -> Result<String, String> {
     let trimmed_b64 = audio_base64.trim();
     let bytes = decode_base64(trimmed_b64).map_err(|e| format!("Áudio base64 inválido: {e}"))?;
     if bytes.is_empty() {

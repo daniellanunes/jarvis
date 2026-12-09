@@ -448,7 +448,7 @@ fn model_outdated() -> bool {
 fn verify_wake(audio: Vec<f32>) -> oneshot::Receiver<bool> {
     let (tx, rx) = oneshot::channel();
     tauri::async_runtime::spawn(async move {
-        let ok = match crate::jarvis_brain::jarvis_transcribe(base64(&wav_bytes(&audio)), "audio/wav".into()).await {
+        let ok = match crate::jarvis_brain::transcribe_raw(base64(&wav_bytes(&audio)), "audio/wav".into()).await {
             Ok(text) => {
                 let name = crate::jarvis_store::assistant_name();
                 let ok = says_name(&text, &name);

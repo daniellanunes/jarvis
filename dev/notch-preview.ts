@@ -154,6 +154,18 @@ const mascots: { meta: any; files: Record<string, string> }[] = params.has("masc
   ? [{ meta: { id: "m0", name: "Bolinha", kind: "lottie", states: ["idle", "thinking"], stateMachine: "" },
       files: { idle: b64(demoLottie([0.36, 0.67, 1], 1)), thinking: b64(demoLottie([0.66, 0.33, 0.97], 2.5)) } }]
   : [];
+let sttLearned = params.has("learned")
+  ? [
+      { heard: "trelo", meant: "Trello", count: 3, last: 3 },
+      { heard: "Ana sousa", meant: "Ana Souza", count: 2, last: 2 },
+      { heard: "projeto aluja", meant: "Projeto Aluga", count: 1, last: 1 },
+    ]
+  : [];
+const sttDemo = () => ({
+  learned: sttLearned,
+  vocabCount: params.has("learned") ? 86 : 0,
+  sources: params.has("learned") ? [["Contatos", 41], ["Spotify", 18], ["Trello", 6], ["Agenda", 9], ["Projetos", 12]] : [],
+});
 const data = {
   userName: "Ana", assistantName: params.get("assistant") ?? "Jarvis", accentColor: "#84cc16", mochiColor: params.get("color") ? `#${params.get("color")}` : "#f4f4f5", mochiOutfit: params.get("outfit") ?? "none",
   mochiSpecies: params.get("species") ?? "mochi", mochiPixel: params.has("pixel"), mochiCustom: params.has("mascot") ? "m0" : "",
@@ -464,6 +476,13 @@ const answers: Record<string, (args: any) => unknown> = {
   secret_present: () => true,
   jarvis_briefing: () => "Bom dia! Agora faz 31 graus, parcialmente nublado, com máxima de 31. Você tem 2 compromissos hoje: o primeiro é Daily às 09:30.",
   media_now: () => null,
+  stt_info: () => sttDemo(),
+  stt_forget: (a: any) => {
+    sttLearned = a?.heard ? sttLearned.filter((l) => l.heard !== a.heard) : [];
+    return sttDemo();
+  },
+  stt_refresh_vocab: () => sttDemo(),
+  stt_observe: (a: any) => ({ command: a?.text ?? "", learned: [] }),
   wakeword_status: () => ({ active: params.has("enrolled"), enrolled: params.has("enrolled"), samples: 0, samplesWanted: 6, error: "", name: data.assistantName, outdated: params.has("enrolled") && params.has("assistant") }),
   wakeword_restart: () => null,
   weather_now: (a: any) => ({ place: a?.city ? `${a.city}, Pernambuco` : "Recife, Pernambuco", temp: 30.9, feels: 35.5, max: 31.3, min: 25.8, rainChance: 40, code: 2, isDay: true, kind: params.get("wkind") ?? "partly", label: "Parcialmente nublado" }),
