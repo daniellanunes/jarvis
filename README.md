@@ -169,6 +169,7 @@ Clique no notch para abrir o painel.
 - **Conversa natural em português**, por voz (palavra de ativação “Jarvis”) ou texto.
 - **Chame pelo nome que quiser**: em Ajustes → Mascote → **Nome do Assistente** (por exemplo “Sexta-feira”). Ele atende por esse nome, se apresenta com ele, e “Jarvis” continua funcionando. Se você já cadastrou a sua voz, refaça o cadastro dizendo o nome novo.
 - **Cadastro da sua voz**: o “Jarvis” é reconhecido no próprio PC — na hora, sem internet e mesmo com barulho em volta.
+- **Aprende as suas palavras**: conhece sozinho os nomes das suas coisas (contatos, conversas do WhatsApp, playlists do Spotify, quadros do Trello, eventos da agenda, pastas de projetos) e corrige o que ouviu quase igual (“trelo” → “Trello”). Quando ele entende errado e você repete o pedido, digita certo logo depois ou diz *“não é X, é Y”*, ele guarda a correção e acerta da próxima vez. Tudo fica só no seu PC; a lista está em Ajustes → IA & Voz → Microfone → *Palavras que ele aprendeu*.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
 - **Mascote vivo**: ele se inclina e pulsa com a sua voz quando ouve, olha para cima quando pensa, "fala" junto com a voz do Jarvis, comemora quando faz algo e balança a cabeça quando dá erro. Parado, segue o mouse com os olhos (em qualquer lugar da tela), faz pequenos gestos, balança com a música, cochila depois de um tempo e acorda num susto quando você chama. Gravando reunião, põe o fone. Dois cliques: cambalhota. Com *reduzir movimento* do Windows ligado, ele fica parado e só muda a expressão.
 - **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o painel ganha a cor, a faixa e o emblema da época, e o mascote veste a roupa dela — sozinho.
@@ -331,6 +332,7 @@ Em **Ajustes → IA & Voz → Voz do Jarvis**: a **voz** (Antonio, Francisca, Th
 | **Nível agora** | Barra ao vivo da sua voz (no modo sem cadastro): falando normal, ela deve ficar **verde e passar da linha**. |
 | **Usando o reconhecimento local / nuvem** | Para comparar. Sem cadastro, o Jarvis usa a nuvem (transcreve as frases e procura “Jarvis” nelas). |
 | **Palavras que o Jarvis deve conhecer** | Ele entende errado um nome, jogo ou app (ex.: “UFC 26” em vez de “FC 26”)? Escreva aqui, separado por vírgula. Apps comuns (Spotify, WhatsApp, Claude…) já estão incluídos. |
+| **Palavras que ele aprendeu** | O que ele aprendeu com as suas correções (*ouvi → era*) e quantos nomes das suas coisas ele conhece. Apague uma com **×**, todas com **Esquecer tudo**, ou busque os nomes de novo em **Atualizar nomes**. |
 
 Pode falar no seu ritmo: uma pausa para respirar (até ~2 s) não encerra o pedido. E quando o Jarvis termina a resposta com uma pergunta, ele já abre a escuta — é só responder.
 
@@ -832,7 +834,7 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 | Acorda sozinho | Sensibilidade do chamado → **Mais rigoroso**, ou **Refazer cadastro**. |
 | “Limite de transcrição atingido” | As chaves gratuitas (Groq/Gemini) chegaram ao limite por minuto/dia. Com o cadastro de voz isso quase não acontece; cadastre mais chaves em Ajustes → IA & Voz. |
 | FPS não aparece | Ligue *Medidor de FPS*, abra o Jarvis como administrador e deixe o jogo em primeiro plano. Em tela cheia exclusiva, ele aparece no **outro monitor**. |
-| Entende palavras erradas (nomes, jogos) | Ajustes → IA & Voz → **Microfone** → *Palavras que o Jarvis deve conhecer*: escreva-as separadas por vírgula. |
+| Entende palavras erradas (nomes, jogos) | Repita o pedido certo logo em seguida (ou diga *“não é X, é Y”*): ele aprende a correção. Para nomes que ele nunca viu, Ajustes → IA & Voz → **Microfone** → *Palavras que o Jarvis deve conhecer*: escreva-as separadas por vírgula. |
 | Corta o pedido quando você respira | Ele espera ~1,8 s de silêncio. Fale sem pausas longas no meio; para pedidos grandes, faça em duas partes. |
 | WhatsApp: o QR code não aparece | Espere alguns segundos com a aba aberta (ele carrega o WhatsApp Web escondido). Se demorar, feche e abra o Jarvis. |
 | WhatsApp pede o QR code de novo | Acontece ao reinstalar ou se o aparelho foi removido no celular. Escaneie de novo e apague os aparelhos antigos em *Aparelhos conectados*. |
