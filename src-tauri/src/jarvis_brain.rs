@@ -810,12 +810,12 @@ async fn jarvis_ask_inner(
         }
     }
 
-    let (mode, ollama_url, failover) = {
+    let (mode, ollama_url, failover, ai_order) = {
         let s = shared.settings.lock().unwrap();
         let m = mode_override
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| s.jarvis_brain_mode.clone());
-        (m, s.ollama_url.clone(), s.jarvis_ai_failover)
+        (m, s.ollama_url.clone(), s.jarvis_ai_failover, s.jarvis_ai_order.clone())
     };
 
     let data = jarvis_store::load_data();
@@ -917,9 +917,9 @@ async fn jarvis_ask_inner(
     };
     let image = image_base64.as_deref().filter(|s| !s.is_empty());
     let (claude_cli, gemini_cli) = (find_cli_binary("claude").is_some(), find_cli_binary("gemini").is_some());
-    let primary = plan_routes(&mode, &creds, image.is_some(), claude_cli, gemini_cli);
+    let primary = plan_routes(&mode, &creds, image.is_some(), claude_cli, gemini_cli, &ai_order);
     let planned: Result<Vec<(Route, Option<String>)>, String> = if failover {
-        let auto = plan_routes("auto", &creds, image.is_some(), claude_cli, gemini_cli).unwrap_or_default();
+        let auto = plan_routes("auto", &creds, image.is_some(), claude_cli, gemini_cli, &ai_order).unwrap_or_default();
         let plan = failover_plan(primary.as_deref().unwrap_or(&[]), &auto, &alternate_accounts(image.is_some()));
         if plan.is_empty() {
             Err(primary.err().unwrap_or_else(|| "Nenhuma IA conectada.".into()))
@@ -1104,6 +1104,20 @@ impl Route {
     }
 }
 
+/// The AIs "Automático" tries, in order: the user's, then the ones it left out
+/// in the default order (Gemini → Groq → OpenAI → Claude).
+pub fn ai_order(order: &[String]) -> Vec<&'static str> {
+    const ALL: [&str; 4] = ["gemini", "groq", "openai", "claude"];
+    let mut out: Vec<&'static str> = Vec::new();
+    for p in order.iter().filter_map(|p| ALL.iter().find(|a| a.eq_ignore_ascii_case(p.trim()))) {
+        if !out.contains(p) {
+            out.push(p);
+        }
+    }
+    out.extend(ALL.iter().filter(|a| !out.contains(a)).collect::<Vec<_>>());
+    out
+}
+
 /// The ordered routes for a brain mode. A specific mode gives its route(s) or an
 /// error saying what to connect; "auto" gives every connected provider, tried
 /// in order until one answers. With an image only vision-capable routes count.
@@ -1113,6 +1127,7 @@ fn plan_routes(
     has_image: bool,
     claude_cli: bool,
     gemini_cli: bool,
+    order: &[String],
 ) -> Result<Vec<Route>, String> {
     let gemini_routes = || {
         let mut v = Vec::new();
@@ -1170,18 +1185,20 @@ fn plan_routes(
         "gemini-cli" => Ok(vec![Route::GeminiCli]),
         "ollama" => Ok(vec![Route::Ollama(c.ollama_url.clone())]),
         _ => {
-            let mut v = gemini_routes();
-            if let Some(k) = &c.groq {
-                v.push(Route::Groq(k.clone()));
-            }
-            if let Some(k) = &c.openai {
-                v.push(Route::OpenAi(k.clone()));
-            }
-            if let Some(k) = &c.claude {
-                v.push(Route::Claude(k.clone()));
-            }
-            if claude_cli {
-                v.push(Route::ClaudeCli);
+            // In the user's order (Ajustes → IA & Voz), then the rest in the default one.
+            let mut v = Vec::new();
+            for p in ai_order(order) {
+                match p {
+                    "gemini" => v.extend(gemini_routes()),
+                    "groq" => v.extend(c.groq.clone().map(Route::Groq)),
+                    "openai" => v.extend(c.openai.clone().map(Route::OpenAi)),
+                    _ => {
+                        v.extend(c.claude.clone().map(Route::Claude));
+                        if claude_cli {
+                            v.push(Route::ClaudeCli);
+                        }
+                    }
+                }
             }
             if gemini_cli {
                 v.push(Route::GeminiCli);
@@ -3743,7 +3760,7 @@ mod tests {
             claude: Some("c".into()),
             ..creds()
         };
-        let routes = plan_routes("auto", &c, false, true, false).unwrap();
+        let routes = plan_routes("auto", &c, false, true, false, &[]).unwrap();
         assert_eq!(
             routes,
             vec![
@@ -3757,24 +3774,36 @@ mod tests {
     }
 
     #[test]
+    fn auto_mode_follows_the_users_order() {
+        let c = Creds { gemini_key: Some("g".into()), groq: Some("q".into()), openai: Some("o".into()), claude: Some("c".into()), ..creds() };
+        let order = vec!["claude".to_string(), "groq".to_string()];
+        assert_eq!(
+            plan_routes("auto", &c, false, false, false, &order).unwrap(),
+            vec![Route::Claude("c".into()), Route::Groq("q".into()), Route::GeminiKey("g".into()), Route::OpenAi("o".into())]
+        );
+        // Unknown names and repeats are ignored; the rest keep the default order.
+        assert_eq!(ai_order(&["OpenAI".into(), "x".into(), "openai".into()]), vec!["openai", "gemini", "groq", "claude"]);
+    }
+
+    #[test]
     fn auto_mode_without_any_account_says_what_to_do() {
-        let err = plan_routes("auto", &creds(), false, false, false).unwrap_err();
+        let err = plan_routes("auto", &creds(), false, false, false, &[]).unwrap_err();
         assert!(err.contains("Nenhuma conta conectada"));
     }
 
     #[test]
     fn a_specific_mode_never_falls_back_to_another_provider() {
         let c = Creds { groq: Some("q".into()), gemini_key: Some("g".into()), ..creds() };
-        assert_eq!(plan_routes("groq", &c, false, false, false).unwrap(), vec![Route::Groq("q".into())]);
-        assert!(plan_routes("openai", &c, false, false, false).is_err());
+        assert_eq!(plan_routes("groq", &c, false, false, false, &[]).unwrap(), vec![Route::Groq("q".into())]);
+        assert!(plan_routes("openai", &c, false, false, false, &[]).is_err());
     }
 
     #[test]
     fn images_only_go_to_vision_providers() {
         let c = Creds { groq: Some("q".into()), openai: Some("o".into()), ..creds() };
-        assert_eq!(plan_routes("auto", &c, true, true, true).unwrap(), vec![Route::OpenAi("o".into())]);
+        assert_eq!(plan_routes("auto", &c, true, true, true, &[]).unwrap(), vec![Route::OpenAi("o".into())]);
         let none = Creds { groq: Some("q".into()), ..creds() };
-        assert!(plan_routes("auto", &none, true, false, false).is_err());
+        assert!(plan_routes("auto", &none, true, false, false, &[]).is_err());
     }
 
     #[test]

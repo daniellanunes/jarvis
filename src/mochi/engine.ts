@@ -7,12 +7,13 @@
 import { Ease, lerp, type EaseFn } from "../core/anim";
 import { Sound } from "../core/sound";
 import type { BotEmoteName, BotStateName } from "../core/layout";
-import { PUMPKIN_BODY, drawOutfitBehind, drawOutfitFront, makeHead } from "./outfits";
+import { drawOutfitBehind, drawOutfitFront, makeHead } from "./outfits";
 import type { Outfit } from "./wardrobe";
 import {
-  ROBOT_BOX, bodyAlpha, drawBehind, drawFace, drawOverBody, eyeGlow, eyeScale, faceYaw, floatOffset, outlinePoint, pixelate,
+  ROBOT_BOX, bodyAlpha, drawBehind, eyeLift, drawFace, drawOverBody, eyeGlow, eyeScale, faceYaw, floatOffset, outlinePoint, pixelate,
   type Species, type SpeciesCtx,
 } from "./species";
+import { SPRITE_CELL, SPRITE_SPAN, drawSprite, spriteAnimates, spriteLookScale } from "./sprites";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -118,6 +119,9 @@ export const STATE_SOUND: Partial<Record<BotStateName, string>> = {
   sleeping: "sleep", dizzy: "dizzy",
 };
 
+/** Where the 3D body is put together each frame (one mascot draws at a time). */
+const SPRITE_LAYER: { c?: HTMLCanvasElement } = {};
+
 /** Shared layers for the accessories' finishing pass (one canvas at a time draws). */
 const FINISH: { layer?: HTMLCanvasElement; ink?: HTMLCanvasElement } = {};
 
@@ -145,6 +149,12 @@ const rgba = (c: RGB, a = 1) =>
 const mix3 = (a: RGB, b: RGB, t: number): RGB => [
   lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t),
 ];
+
+/** The colour pushed away from its own grey by `k` (1 = unchanged). */
+const saturate = (c: RGB, k: number): RGB => {
+  const l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  return [0, 1, 2].map((i) => Math.max(0, Math.min(1, l + (c[i] - l) * k))) as unknown as RGB;
+};
 
 /** Body finishes for a custom colour: flat, two-tone gradient, metal, neon glow. */
 export type BodyFinish = "solid" | "gradient" | "metallic" | "neon";
@@ -180,14 +190,34 @@ const BLACK: RGB = [0, 0, 0];
 export function shadeBody(x: CanvasRenderingContext2D, body: Path2D, color: RGB, R: number, rx: number, ry: number, outline = true) {
   x.save();
   x.clip(body);
-  // Light and shade: one radial ramp from the lit corner to the far side.
+  // Light and shade: one radial ramp from the lit corner to the far side. The
+  // shade keeps the colour's saturation (a red toy shades to deep red, not grey).
+  const deep = saturate(color, 1.35);
   const g = x.createRadialGradient(-rx * 0.38, -ry * 0.58, R * 0.05, -rx * 0.12, -ry * 0.12, R * 1.6);
   g.addColorStop(0, rgba(mix3(color, WHITE, 0.5), 0.75));
   g.addColorStop(0.42, rgba(color, 0));
-  g.addColorStop(0.78, rgba(mix3(color, BLACK, 0.32), 0.35));
-  g.addColorStop(1, rgba(mix3(color, BLACK, 0.5), 0.6));
+  g.addColorStop(0.78, rgba(mix3(deep, BLACK, 0.3), 0.38));
+  g.addColorStop(1, rgba(mix3(deep, BLACK, 0.5), 0.62));
   x.fillStyle = g;
   x.fillRect(-rx * 1.6, -ry * 1.7, rx * 3.2, ry * 3.4);
+  // Contact shade: the base, where it sits, gets less light.
+  const ao = x.createRadialGradient(0, ry * 1.2, 0, 0, ry * 1.2, R * 0.95);
+  ao.addColorStop(0, rgba(mix3(deep, BLACK, 0.6), 0.3));
+  ao.addColorStop(1, rgba(mix3(deep, BLACK, 0.6), 0));
+  x.fillStyle = ao;
+  x.fillRect(-rx * 1.6, 0, rx * 3.2, ry * 1.7);
+  // Rim light: a soft backlight along the lower right edge.
+  const rim = x.createLinearGradient(-rx * 0.1, -ry * 0.1, rx * 0.95, ry * 0.95);
+  rim.addColorStop(0, "rgba(255,255,255,0)");
+  rim.addColorStop(0.55, "rgba(255,255,255,0)");
+  rim.addColorStop(1, "rgba(255,255,255,0.4)");
+  x.strokeStyle = rim;
+  x.globalAlpha *= 0.45;
+  x.lineWidth = R * 0.2;
+  x.stroke(body);
+  x.globalAlpha /= 0.45;
+  x.lineWidth = R * 0.08;
+  x.stroke(body);
   // Bounce light: the bottom edge catches a little light from below.
   const b = x.createLinearGradient(0, ry * 0.45, 0, ry * 1.05);
   b.addColorStop(0, "rgba(255,255,255,0)");
@@ -403,6 +433,10 @@ export class BotEngine {
   private particles: Particle[] = [];
 
   lookX = 0;
+  /** Drawing the 3D body this frame (else the drawn one). */
+  private spriteOn = false;
+  /** The picker's light 3D body: the whole character at rest, smaller sheet. */
+  spriteLite = false;
   lookY = 0;
 
   lastTime = now();
@@ -720,9 +754,20 @@ export class BotEngine {
     }
   }
 
-  /** Wearing something visible: the body then turns as one piece when it rolls. */
+  /** Wearing something visible, or a 3D body: it then turns as one piece when it rolls. */
   private get rigidRoll(): boolean {
-    return !this.isMini && this.outfit !== "none" && this.outfitPresence > 0.05;
+    return !this.isMini && ((this.outfit !== "none" && this.outfitPresence > 0.05) || this.spriteOn);
+  }
+
+  /** How far the eyes look up or down over a 3D body (its face slides with them). */
+  private clampedLook(): number {
+    return Math.max(-0.6, Math.min(0.6, this.pitch * spriteLookScale(this.sp)));
+  }
+
+  /** The eyes' look up/down: with the 3D body's face, else the head's pitch (and roll). */
+  private eyeLook(): number {
+    if (this.spriteOn) return this.spriteLite ? 0 : this.clampedLook();
+    return this.pitch + (this.rigidRoll ? 0 : this.roll);
   }
 
   /** True while anything is still moving — lets the island stop its RAF loop. */
@@ -732,6 +777,7 @@ export class BotEngine {
       this.particles.length > 0 ||
       this.cfg.bounces || this.cfg.scans || this.cfg.breathes || this.cfg.zz || this.cfg.sweat ||
       this.isMini ||
+      (this.spriteOn && !this.spriteLite && !this.still && spriteAnimates(this.sp)) ||
       this.isDancing || this.dancingLevel > 0.001 ||
       Math.abs(this.tgYaw - this.yaw) > 0.002 ||
       Math.abs(this.tgPitch - this.pitch) > 0.002 ||
@@ -1030,7 +1076,7 @@ export class BotEngine {
       eyeFacing: (sd: number) => Math.cos(sd * EYE_SP + faceYaw(this.sp, this.yaw)),
       eyePos: (sd: number) => {
         const eyeYaw = sd * EYE_SP + faceYaw(this.sp, this.yaw);
-        let eyePitch = EYE_P + this.pitch + (this.rigidRoll ? 0 : this.roll);
+        let eyePitch = EYE_P + eyeLift(this.sp) + this.eyeLook();
         eyePitch = (((eyePitch + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
         return {
           x: Math.sin(eyeYaw) * Math.cos(eyePitch) * rx,
@@ -1065,10 +1111,18 @@ export class BotEngine {
 
     const dressed = !this.isMini && this.outfit !== "none";
     const head = dressed ? makeHead(R, this.yaw, this.pitch, this.physDx, this.physDy) : null;
-    const outfitState = { presence: this.outfitPresence, morph: this.morph };
+    const outfitState = {
+      presence: this.outfitPresence,
+      morph: this.morph,
+      faceYaw: faceYaw(this.sp, this.yaw),
+      // Glasses sit on the eyes: Mochi's are at EYE_P, a character's may be higher, and they look up and down.
+      eyeDy: -(Math.sin(EYE_P + eyeLift(this.sp) + this.eyeLook()) - Math.sin(EYE_P)) * 0.88,
+    };
     const sp = this.sp;
     const sctx = sp !== "mochi" ? this.speciesCtx(R, rx, ry) : null;
-    if (sctx) this.finished(x, R, (c) => drawBehind(c, sp, sctx));
+    // The 3D body (Blender renders) when there is one; else the drawn one.
+    const sprite = this.spriteBody();
+    if (sctx && !sprite) this.finished(x, R, (c) => drawBehind(c, sp, sctx));
     if (head) this.finished(x, R, (c) => drawOutfitBehind(c, this.outfit, head, outfitState));
 
     const body = this.bodyPath(rx, ry, R);
@@ -1077,9 +1131,14 @@ export class BotEngine {
       x.save();
       x.globalAlpha *= alpha;
     }
-    this.drawBody(x, body, R, rx, ry);
+    if (sprite) {
+      const half = (SPRITE_SPAN * R) / 2;
+      x.drawImage(sprite, -half, -half, half * 2, half * 2);
+    } else {
+      this.drawBody(x, body, R, rx, ry);
+    }
     if (alpha < 1) x.restore();
-    if (sctx) drawOverBody(x, body, sp, sctx);
+    if (sctx && !sprite) drawOverBody(x, body, sp, sctx);
 
     const blushVal = Math.max(this.blush, this.tint * 0.5) * (1 - this.morph);
     if (blushVal > 0.01) {
@@ -1097,7 +1156,7 @@ export class BotEngine {
 
     this.drawEyes(x, body, R, rx, ry, sctx);
     if (this.morph > 0.05) this.drawMouth(x, body, R);
-    if (sctx) drawFace(x, sp, sctx);
+    if (sctx && !sprite) drawFace(x, sp, sctx);
 
     if (head) this.finished(x, R, (c) => drawOutfitFront(c, this.outfit, head, outfitState), true);
 
@@ -1225,19 +1284,57 @@ export class BotEngine {
     return p;
   }
 
-  /** How much of the pumpkin's orange shows on the body (it comes and goes with the outfit). */
-  private get pumpkinAlpha(): number {
-    if (this.isMini || this.outfit !== "pumpkin") return 0;
-    return Math.min(1, this.outfitPresence * 2.5) * (1 - this.morph);
+  /**
+   * The body as rendered in 3D, at the head's angle (two angles blended), in
+   * the body's colour, with the state's glow over it. Null when the drawn body
+   * is needed instead: minis, the box it morphs into, the other finishes
+   * (gradient, metal, neon), or while the sheet loads.
+   */
+  private spriteBody(): HTMLCanvasElement | null {
+    this.spriteOn = false;
+    if (this.isMini || this.morph > 0.02 || this.bodyFinish !== "solid" || typeof document === "undefined") return null;
+    const color = this.bodyColor ?? BASE_TOP;
+    const L = (SPRITE_LAYER.c ??= document.createElement("canvas"));
+    const S = SPRITE_CELL;
+    if (L.width !== S) L.width = L.height = S;
+    const k = L.getContext("2d");
+    if (!k) return null;
+    k.globalCompositeOperation = "source-over";
+    k.globalAlpha = 1;
+    k.clearRect(0, 0, S, S);
+    const drawn = drawSprite(k, this.sp, color, {
+      yaw: this.yaw,
+      look: this.spriteLite ? 0 : this.clampedLook(),
+      eyeBase: EYE_P + eyeLift(this.sp),
+      t: now() - this.t0,
+      busy: this.state !== "idle" && this.state !== "sleeping" && this.state !== "finished",
+      still: this.still,
+      lite: this.spriteLite,
+    });
+    if (!drawn) return null;
+    this.spriteOn = true;
+    const t = this.tint * (1 - this.morph);
+    if (t > 0.01) {
+      // The state's colour rising from the base, only on the body.
+      const u = S / SPRITE_SPAN;
+      const g = k.createLinearGradient(0, S / 2 + u * 0.9, 0, S / 2 - u * 0.9);
+      // Softer than on the drawn body: it lies over the parts' own colours too.
+      g.addColorStop(0, rgba(this.col, 0.42 * t));
+      g.addColorStop(1, rgba(this.col, 0));
+      k.globalCompositeOperation = "source-atop";
+      k.fillStyle = g;
+      k.fillRect(0, 0, S, S);
+      k.globalCompositeOperation = "source-over";
+    }
+    return L;
   }
 
   private drawBody(x: CanvasRenderingContext2D, body: Path2D, R: number, rx: number, ry: number) {
-    const pumpkin = this.pumpkinAlpha;
     if (this.bodyColor) {
       // Mini bots: flat solid fill — no gradient, no reflection, no highlight.
       // The notch's Mochi may ask for a finish instead (gradient, metal, neon).
       paintBodyFinish(x, body, this.bodyColor, this.isMini ? "solid" : this.bodyFinish, R, rx, ry, !this.isMini);
-      if (pumpkin <= 0.001) return;
+      return;
     } else {
       const g = x.createLinearGradient(rx * 0.7, -ry * 0.85, -rx * 0.8, ry * 0.9);
       g.addColorStop(0, rgba(BASE_TOP));
@@ -1246,16 +1343,6 @@ export class BotEngine {
       x.fill(body);
     }
     x.save();
-    if (pumpkin > 0.001) {
-      const pg = x.createLinearGradient(rx * 0.7, -ry * 0.85, -rx * 0.8, ry * 0.9);
-      pg.addColorStop(0, PUMPKIN_BODY[0]);
-      pg.addColorStop(1, PUMPKIN_BODY[1]);
-      x.globalAlpha = pumpkin;
-      x.fillStyle = pg;
-      x.fill(body);
-      // A flat-coloured body only gets the shading while it is a pumpkin.
-      x.globalAlpha = this.bodyColor ? pumpkin : 1;
-    }
 
     const effectiveTint = this.tint * (1 - this.morph);
     if (effectiveTint > 0.01) {
@@ -1309,7 +1396,7 @@ export class BotEngine {
     for (const sd of [-1, 1]) {
       const eyeYaw = sd * EYE_SP + faceYaw(this.sp, this.yaw);
       // Rolling with an outfit on, the whole body turns: the eyes must not roll again.
-      let eyePitch = EYE_P + this.pitch + (this.rigidRoll ? 0 : this.roll);
+      let eyePitch = EYE_P + eyeLift(this.sp) + this.eyeLook();
       eyePitch = (((eyePitch + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
       const cp = Math.cos(eyePitch);
       if (Math.cos(eyeYaw) * cp <= 0.04) continue;
@@ -1333,6 +1420,25 @@ export class BotEngine {
 
   /** Dark, open eyes on the big mascot get a glint of light (not minis, not glowing eyes). */
   private glossyEyes = false;
+
+  /**
+   * Fills the eye path just traced. A glossy eye is a dark lens with depth:
+   * light gathering at the bottom (the iris catching the room) and a darker top.
+   */
+  private fillEye(x: CanvasRenderingContext2D, w: number, h: number) {
+    if (!this.glossyEyes) {
+      x.fill();
+      return;
+    }
+    const g = x.createRadialGradient(0, h * 0.32, 0, 0, h * 0.2, Math.max(w, h) * 0.62);
+    g.addColorStop(0, "rgb(92,74,96)");
+    g.addColorStop(0.55, "rgb(44,34,44)");
+    g.addColorStop(1, INK);
+    x.save();
+    x.fillStyle = g;
+    x.fill();
+    x.restore();
+  }
 
   /** Two glints in an eye of `w` × `h`: a big one up and to the left, a small one below. */
   private catchlights(x: CanvasRenderingContext2D, w: number, h: number) {
@@ -1361,14 +1467,14 @@ export class BotEngine {
       case "pill": {
         const hh = Math.max(h * this.open, w * 0.3);
         roundRectPath(x, -w / 2, -hh / 2, w, hh, Math.min(w / 2, hh / 2));
-        x.fill();
+        this.fillEye(x, w, hh);
         if (this.glossyEyes && hh > w * 0.7) this.catchlights(x, w, hh);
         break;
       }
       case "dot":
         x.beginPath();
         x.arc(0, 0, w * 0.45, 0, Math.PI * 2);
-        x.fill();
+        this.fillEye(x, w * 0.9, w * 0.9);
         if (this.glossyEyes) this.catchlights(x, w * 0.9, w * 0.9);
         break;
       case "line":

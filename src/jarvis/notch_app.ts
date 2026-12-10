@@ -31,8 +31,7 @@ import { BODY_FINISHES, BotEngine, hexToRGB, type BodyFinish, type EyeShape } fr
 import { MascotLife, voiceLevel } from "../mochi/life";
 import type { BotStateName } from "../core/layout";
 import { SPECIES, parseSpecies, speciesInfo, type Species } from "../mochi/species";
-import { createCustomMascot, forgetMascot, tickCustomMascots } from "../mochi/custom_mascot";
-import type { MascotMeta, WaReadPlan } from "../core/bridge";
+import type { WaReadPlan } from "../core/bridge";
 import type { Outfit } from "../mochi/wardrobe";
 import { CATEGORY_META, renderMemoryGraph } from "../dashboard/memory_graph";
 import { clear, h } from "../views/dom";
@@ -144,13 +143,8 @@ function createDressedMochi(
   state: "idle" | "working" | "thinking" = "idle",
   keepOutfit = false,
   look: MochiLook = {},
-  opts: { role?: string; pose?: BotStateName; eye?: EyeShape; onDouble?: () => void } = {},
+  opts: { role?: string; pose?: BotStateName; eye?: EyeShape; onDouble?: () => void; lite?: boolean } = {},
 ): HTMLElement {
-  // An imported mascot replaces the drawn one (not in previews of a character
-  // or of an outfit, which are about the drawn one).
-  if (mochiCustom && !keepOutfit && !look.species && !look.color && look.pixel === undefined) {
-    return createCustomMascot(bodySize, mochiCustom, state);
-  }
   const slot = document.createElement("span");
   slot.style.width = `${bodySize}px`;
   slot.style.height = `${bodySize}px`;
@@ -183,6 +177,8 @@ function createDressedMochi(
   engine.bodyFinish = mochiFinish;
   engine.species = look.species ?? mochiSpecies;
   engine.pixel = look.pixel ?? mochiPixel;
+  // Many at once (the picker): the light 3D body, at rest.
+  engine.spriteLite = opts.lite ?? false;
   engine.setState(state, true);
   engine.setOutfit(outfit, false);
 
@@ -264,7 +260,6 @@ function pruneDressedMochis() {
 }
 
 function tickDressedMochis(dt: number, colorHex: string, outfit: Outfit, state: "idle" | "working" | "thinking", lifeState: BotStateName = state) {
-  tickCustomMascots(state);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   for (const m of liveMochis.values()) {
     const ctx = m.canvas.getContext("2d");
@@ -335,16 +330,13 @@ const OUTFIT_GROUPS: { title: string; items: { id: Outfit; label: string }[] }[]
     title: "Chapéus",
     items: [
       { id: "baseballCap", label: "Boné" },
-      { id: "silkHat", label: "Cartola" },
-      { id: "cowboyHat", label: "Cowboy" },
-      { id: "pirateHat", label: "Pirata" },
-      { id: "chefHat", label: "Chef" },
-      { id: "gradCap", label: "Capelo" },
-      { id: "vikingHelmet", label: "Viking" },
-      { id: "santaHat", label: "Gorro Natal" },
       { id: "beanie", label: "Touca" },
-      { id: "partyHat", label: "Festa" },
+      { id: "beret", label: "Boina" },
+      { id: "sunHat", label: "Palha" },
+      { id: "silkHat", label: "Cartola" },
       { id: "witchHat", label: "Bruxa" },
+      { id: "santaHat", label: "Gorro Natal" },
+      { id: "partyHat", label: "Festa" },
       { id: "crown", label: "Coroa" },
     ],
   },
@@ -352,14 +344,10 @@ const OUTFIT_GROUPS: { title: string; items: { id: Outfit; label: string }[] }[]
     title: "Na cabeça",
     items: [
       { id: "headphones", label: "Fone" },
-      { id: "headset", label: "Headset gamer" },
       { id: "flowerCrown", label: "Flores" },
-      { id: "catEars", label: "Gato" },
       { id: "bunnyEars", label: "Coelho" },
-      { id: "halo", label: "Auréola" },
-      { id: "devilHorns", label: "Chifrinhos" },
-      { id: "ninjaBand", label: "Ninja" },
       { id: "bow", label: "Laço" },
+      { id: "halo", label: "Auréola" },
     ],
   },
   {
@@ -367,8 +355,8 @@ const OUTFIT_GROUPS: { title: string; items: { id: Outfit; label: string }[] }[]
     items: [
       { id: "sunglasses", label: "Óculos" },
       { id: "roundGlasses", label: "Redondos" },
-      { id: "mask", label: "Máscara" },
-      { id: "mustache", label: "Bigode" },
+      { id: "heartGlasses", label: "Coração" },
+      { id: "bowtie", label: "Gravata" },
       { id: "scarf", label: "Cachecol" },
       { id: "none", label: "Nada" },
     ],
@@ -393,9 +381,6 @@ const systemDark = typeof window !== "undefined" ? window.matchMedia?.("(prefers
 let bgImage = "";
 let bgImageFor = "";
 let bgMsg = "";
-/** Imported mascots, and the one in use (data.mochiCustom). */
-let customMascots: MascotMeta[] = [];
-let mochiCustom: MascotMeta | null = null;
 
 const ORGANIZE_TABS: Set<TabId> = new Set([
   "tasks",
@@ -604,6 +589,16 @@ export async function startJarvisNotch(root: HTMLElement) {
   let game: { app: string; start: number; fps: number[]; misses: number } | null = null;
   let soundBeforeGame: boolean | null = null;
   const gameModeOn = () => Boolean(game && State.settings.jarvisGameMode);
+  /**
+   * Suspended (jarvisSuspend, on by default): a program in full screen or a
+   * game in front. The mascot stops drawing, the polling stops, and the pill
+   * shows only the FPS (when the FPS meter is on), else nothing.
+   */
+  let suspended = false;
+  let suspendSeen = 0;
+  let suspendMisses = 0;
+  let lastFps: number | null = null;
+  const asleep = () => suspended && !expanded;
   let lastView = "";
   /** A newer version on GitHub (app_update.rs), and the download's progress. */
   let updateInfo: import("../core/bridge").UpdateInfo | null = null;
@@ -672,13 +667,6 @@ export async function startJarvisNotch(root: HTMLElement) {
   const loaded = await Bridge.jarvisDataLoad();
   if (loaded) data = { ...data, ...loaded };
   setAssistantName(data.assistantName);
-  // Imported mascots: known before the first frame, so the right one shows.
-  try {
-    customMascots = (await Bridge.mascotList()) ?? [];
-  } catch {
-    customMascots = [];
-  }
-  mochiCustom = (data.mochiCustom && customMascots.find((m) => m.id === data.mochiCustom)) || null;
   brainStatus = await Bridge.jarvisBrainStatus();
   accounts = brainStatus?.accounts ?? (await Bridge.jarvisListAccounts()) ?? [];
   void onEvent<AiAccount[]>("jarvis-accounts-updated", (updated) => {
@@ -3281,6 +3269,37 @@ export async function startJarvisNotch(root: HTMLElement) {
     );
   }
 
+  /** The order "Automático" tries the AIs in (jarvis_brain.rs ai_order): chips
+   *  with arrows to move each one earlier or later. */
+  function renderAiOrder(): HTMLElement {
+    const names: Record<string, string> = { gemini: "Gemini", groq: "Groq", openai: "OpenAI", claude: "Claude" };
+    const all = ["gemini", "groq", "openai", "claude"];
+    const saved = (State.settings.jarvisAiOrder ?? []).map((p) => p.toLowerCase()).filter((p, i, a) => all.includes(p) && a.indexOf(p) === i);
+    const order = [...saved, ...all.filter((p) => !saved.includes(p))];
+    const move = async (i: number, d: number) => {
+      const next = [...order];
+      [next[i], next[i + d]] = [next[i + d], next[i]];
+      await saveSettings({ ...State.settings, jarvisAiOrder: next });
+      render();
+    };
+    const arrow = (label: string, title: string, on: boolean, fn: () => void) =>
+      h("button", { class: "btn btn-sm btn-ghost", style: "padding:0 5px;min-width:0;height:20px", text: label, title, disabled: !on, onclick: fn });
+    return h(
+      "div",
+      { class: "row", style: "gap:4px;flex-wrap:wrap;margin-top:6px;align-items:center" },
+      ...order.flatMap((p, i) => [
+        i ? h("span", { style: "color:var(--muted);font-size:11px", text: "→" }) : "",
+        h(
+          "span",
+          { class: "filter-chip on", style: "display:inline-flex;align-items:center;gap:2px;padding:2px 4px 2px 8px;cursor:default" },
+          h("span", { style: "font-size:11.5px;font-weight:600;margin-right:2px", text: `${i + 1}. ${names[p]}` }),
+          arrow("‹", "Antes", i > 0, () => void move(i, -1)),
+          arrow("›", "Depois", i < order.length - 1, () => void move(i, 1)),
+        ),
+      ]),
+    );
+  }
+
   /** What the transcription learned (stt_learn.rs): the user's own things, and
    *  the words they corrected — each one can be forgotten. */
   function renderLearnedWords(): HTMLElement {
@@ -3930,9 +3949,9 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   /** Weather, PC usage rings and FPS: what the pill shows next to the clock. */
   function renderNotchInfoSettings(): HTMLElement {
-    type Flag = "jarvisNotchWeather" | "jarvisNotchPc" | "jarvisNotchFps" | "jarvisNotchNet" | "jarvisGameMode" | "jarvisMorningBriefing" | "jarvisGameOtherScreen" | "jarvisAutoDnd";
+    type Flag = "jarvisNotchWeather" | "jarvisNotchPc" | "jarvisNotchFps" | "jarvisNotchNet" | "jarvisGameMode" | "jarvisMorningBriefing" | "jarvisGameOtherScreen" | "jarvisAutoDnd" | "jarvisSuspend";
     const row = (key: Flag, title: string, desc: string, extra?: HTMLElement) => {
-      const on = key === "jarvisGameOtherScreen" || key === "jarvisAutoDnd" ? State.settings[key] !== false : Boolean(State.settings[key]);
+      const on = key === "jarvisGameOtherScreen" || key === "jarvisAutoDnd" || key === "jarvisSuspend" ? State.settings[key] !== false : Boolean(State.settings[key]);
       return h(
         "div",
         { class: `nw-setting ${on ? "on" : ""}` },
@@ -4028,6 +4047,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         "Jogos em tela cheia exclusiva cobrem tudo, até o notch. Com dois monitores, o notch (com o FPS) vai para o outro monitor durante o jogo e volta quando você sai. Dica: com “Janela sem bordas” no jogo, o notch fica por cima no mesmo monitor.",
       ),
       row("jarvisNotchNet", "Internet", "Ping ao lado do relógio; avisa em vermelho quando a conexão cai."),
+      row("jarvisSuspend", "Modo suspenso", "Em tela cheia ou com um jogo aberto, o Jarvis para o mascote, as animações e as consultas para gastar o mínimo. O notch mostra só o FPS (se o medidor estiver ligado) e volta sozinho quando você sai."),
       row("jarvisGameMode", "Modo jogo", "Com um jogo aberto, o notch mostra só o FPS e o Jarvis fica sem sons. No fim, um resumo da sessão (tempo, FPS médio e 1% low)."),
       row("jarvisAutoDnd", "Não perturbe automático", "Em tela cheia (jogo, vídeo) ou com o OBS gravando/ao vivo, o Jarvis guarda os avisos do WhatsApp e os lembretes e conta tudo quando acabar."),
       row("jarvisMorningBriefing", "Bom dia", "No primeiro início do dia, o Jarvis fala o clima, seus compromissos e tarefas. Também dá para pedir: “bom dia, Jarvis”."),
@@ -4144,7 +4164,6 @@ export async function startJarvisNotch(root: HTMLElement) {
       // A colour that was only the old character's default follows the new one.
       if (userColor === "#f4f4f5" || userColor === prev.color.toLowerCase()) data.mochiColor = speciesInfo(id).color;
       data.mochiSpecies = id;
-      data.mochiCustom = "";
       await saveData();
       render();
     };
@@ -4170,220 +4189,15 @@ export async function startJarvisNotch(root: HTMLElement) {
         "div",
         { class: "species-row" },
         ...SPECIES.map((sp) => {
-          const on = !mochiCustom && current === sp.id;
+          const on = current === sp.id;
           const color = on ? userColor : sp.color;
           return h(
             "button",
             { class: `species-card ${on ? "on" : ""}`, title: sp.desc, onclick: () => void pick(sp.id) },
-            h("div", { class: "species-pv" }, createDressedMochi(30, color, currentOutfit(), "idle", false, { species: sp.id, color })),
+            h("div", { class: "species-pv" }, createDressedMochi(30, color, currentOutfit(), "idle", false, { species: sp.id, color }, { lite: true })),
             h("div", { class: "species-name", text: sp.name }),
           );
         }),
-        ...customMascots.map((m) => {
-          const on = mochiCustom?.id === m.id;
-          const deleting = confirmDeleteMascot === m.id;
-          return h(
-            "div",
-            { class: `species-card custom ${on ? "on" : ""}`, title: `${m.name} (${m.kind === "rive" ? "Rive" : "Lottie"})`, onclick: () => void pickCustom(m) },
-            h("div", { class: "species-pv" }, createCustomMascot(30, m, "idle")),
-            h("div", { class: "species-name", text: m.name }),
-            h("button", {
-              class: `species-del ${deleting ? "confirm" : ""}`,
-              title: deleting ? "Clique de novo para apagar" : "Apagar mascote importado",
-              text: deleting ? "Apagar?" : "×",
-              onclick: (e: Event) => {
-                e.stopPropagation();
-                void deleteCustom(m);
-              },
-            }),
-          );
-        }),
-        h(
-          "button",
-          {
-            class: `species-card add ${importOpen ? "on" : ""}`,
-            title: "Importar um personagem do LottieFiles ou do Rive",
-            onclick: () => {
-              importOpen = !importOpen;
-              render();
-            },
-          },
-          h("div", { class: "species-pv plus", text: "+" }),
-          h("div", { class: "species-name", text: "Importar" }),
-        ),
-      ),
-      importOpen ? renderMascotImport() : "",
-    );
-  }
-
-  // ── Imported mascots ───────────────────────────────────────────────────────
-  let importOpen = false;
-  let importKind: "lottie" | "rive" = "lottie";
-  let importName = "";
-  let importSm = "";
-  let importFiles: Record<string, File> = {};
-  let importMsg = "";
-  let importBusy = false;
-  let confirmDeleteMascot = "";
-
-  async function pickCustom(m: MascotMeta) {
-    data.mochiCustom = m.id;
-    mochiCustom = m;
-    await saveData();
-    render();
-  }
-
-  async function deleteCustom(m: MascotMeta) {
-    if (confirmDeleteMascot !== m.id) {
-      confirmDeleteMascot = m.id;
-      render();
-      window.setTimeout(() => {
-        if (confirmDeleteMascot === m.id) {
-          confirmDeleteMascot = "";
-          render();
-        }
-      }, 3000);
-      return;
-    }
-    confirmDeleteMascot = "";
-    try {
-      await Bridge.mascotDelete(m.id);
-      forgetMascot(m.id);
-      customMascots = customMascots.filter((x) => x.id !== m.id);
-      if (data.mochiCustom === m.id) {
-        data.mochiCustom = "";
-        mochiCustom = null;
-        await saveData();
-      }
-    } catch (e) {
-      showToast(String(e).replace(/^Error:\s*/, ""));
-    }
-    render();
-  }
-
-  const fileB64 = (f: File) =>
-    new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
-      r.onerror = () => reject(new Error("Não consegui ler o arquivo."));
-      r.readAsDataURL(f);
-    });
-
-  function renderMascotImport(): HTMLElement {
-    const fileField = (key: string, label: string, accept: string, required = false) => {
-      const input = h("input", { type: "file", accept, style: "display:none" }) as HTMLInputElement;
-      input.addEventListener("change", () => {
-        const f = input.files?.[0];
-        if (f) {
-          importFiles[key] = f;
-          if (!importName.trim()) importName = f.name.replace(/\.(json|riv)$/i, "").replace(/[_-]+/g, " ").slice(0, 40);
-        }
-        render();
-      });
-      const chosen = importFiles[key];
-      return h(
-        "label",
-        { class: `mascot-file ${chosen ? "chosen" : ""}` },
-        input,
-        h("span", { class: "mascot-file-label", text: `${label}${required ? " *" : ""}` }),
-        h("span", { class: "mascot-file-name", text: chosen ? chosen.name : "Escolher arquivo…" }),
-      );
-    };
-    const nameIn = h("input", { class: "input", placeholder: "Nome do mascote", value: importName, style: "flex:1;height:32px;min-width:140px" }) as HTMLInputElement;
-    nameIn.addEventListener("input", () => {
-      importName = nameIn.value;
-    });
-    const smIn = h("input", { class: "input", placeholder: "Máquina de estados (opcional)", value: importSm, style: "height:auto;min-height:32px" }) as HTMLInputElement;
-    smIn.addEventListener("input", () => {
-      importSm = smIn.value;
-    });
-
-    const save = async () => {
-      if (importBusy) return;
-      importMsg = "";
-      const files: { state: string; base64: string }[] = [];
-      try {
-        importBusy = true;
-        render();
-        if (importKind === "rive") {
-          if (!importFiles.rive) throw new Error("Escolha o arquivo .riv.");
-          files.push({ state: "rive", base64: await fileB64(importFiles.rive) });
-        } else {
-          if (!importFiles.idle) throw new Error('Escolha pelo menos a animação de "Parado".');
-          for (const st of ["idle", "working", "thinking"]) {
-            if (importFiles[st]) files.push({ state: st, base64: await fileB64(importFiles[st]) });
-          }
-        }
-        const meta = await Bridge.mascotSave(importName.trim() || "Mascote", importKind, files, importSm);
-        customMascots = [...customMascots, meta].sort((a, b) => a.name.localeCompare(b.name));
-        importOpen = false;
-        importFiles = {};
-        importName = "";
-        importSm = "";
-        await pickCustom(meta);
-        showToast(`Mascote "${meta.name}" importado.`);
-      } catch (e) {
-        importMsg = String(e).replace(/^Error:\s*/, "");
-      } finally {
-        importBusy = false;
-        render();
-      }
-    };
-
-    const kindBtn = (k: "lottie" | "rive", label: string) =>
-      h("button", {
-        class: importKind === k ? "on" : "",
-        text: label,
-        onclick: () => {
-          importKind = k;
-          importFiles = {};
-          render();
-        },
-      });
-
-    return h(
-      "div",
-      { class: "mascot-import" },
-      h("div", { class: "row", style: "gap:6px;flex-wrap:wrap;align-items:center" }, h("div", { class: "ag-seg" }, kindBtn("lottie", "Lottie (.json)"), kindBtn("rive", "Rive (.riv)")), nameIn),
-      importKind === "lottie"
-        ? h(
-            "div",
-            { class: "mascot-files" },
-            fileField("idle", "Parado", ".json,application/json", true),
-            fileField("working", "Ouvindo / trabalhando", ".json,application/json"),
-            fileField("thinking", "Pensando", ".json,application/json"),
-          )
-        : h("div", { class: "mascot-files" }, fileField("rive", "Arquivo Rive", ".riv", true), smIn),
-      h("div", {
-        class: "tt-hint",
-        style: "margin:0",
-        text:
-          importKind === "lottie"
-            ? 'Baixe animações em JSON (Lottie). Só "Parado" é obrigatória; sem as outras, ele usa a de parado em todos os estados.'
-            : "O Jarvis liga as entradas da máquina de estados chamadas idle, listening/working/talking e thinking (booleanas ou gatilhos). Sem elas, toca a animação padrão do arquivo.",
-      }),
-      h("div", {
-        class: "tt-hint",
-        style: "margin:0",
-        text: "Use só personagens cuja licença permite (veja a licença de cada arquivo). Roupas, cores e temas da época não se aplicam a mascotes importados.",
-      }),
-      h(
-        "div",
-        { class: "row", style: "gap:6px;align-items:center;flex-wrap:wrap" },
-        h("button", { class: "btn", text: importBusy ? "Importando…" : "Importar mascote", onclick: () => void save() }),
-        h("button", {
-          class: "btn btn-ghost",
-          text: "LottieFiles",
-          title: "Abrir mascotes grátis no LottieFiles",
-          onclick: () => void Bridge.jarvisOpenTarget("https://lottiefiles.com/free-animations/mascots"),
-        }),
-        h("button", {
-          class: "btn btn-ghost",
-          text: "Rive Marketplace",
-          title: "Abrir personagens no Rive",
-          onclick: () => void Bridge.jarvisOpenTarget("https://rive.app/marketplace/"),
-        }),
-        importMsg ? h("span", { class: "tt-row-meta", style: "color:var(--red)", text: importMsg }) : "",
       ),
     );
   }
@@ -4880,7 +4694,8 @@ export async function startJarvisNotch(root: HTMLElement) {
           "div",
           {},
           h("div", { style: "font-weight:600;font-size:12.5px", text: mode === "auto" ? "Modo automático" : `Modo: ${mode}` }),
-          h("div", { style: "font-size:11px;color:var(--muted)", text: "Usa a primeira IA conectada e passa para a próxima se ela falhar (Gemini → Groq → OpenAI → Claude)." }),
+          h("div", { style: "font-size:11px;color:var(--muted)", text: "Usa a primeira IA conectada e passa para a próxima se ela falhar. Use as setas para escolher a ordem:" }),
+          renderAiOrder(),
         ),
       ),
       h(
@@ -5486,7 +5301,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       const pill = h(
         "div",
         {
-          class: `notch-pill ${gameModeOn() ? "game" : ""}`,
+          class: `notch-pill ${gameModeOn() || asleep() ? "game" : ""} ${asleep() && !(State.settings.jarvisNotchFps && lastFps != null) ? "asleep" : ""}`,
           style: "max-width:620px",
           onclick: () => setExpanded(true),
         },
@@ -5906,6 +5721,26 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   // Game mode: a game shows FPS for 3 s → quiet notch; when it ends, a summary.
   void Bridge.onPcMetrics((m: PcMetrics) => {
+    // Suspend: two readings in a row to go in, a few seconds without to come back.
+    const prevFps = lastFps;
+    lastFps = m.fps ?? null;
+    const busy = Boolean(m.fullscreen) || m.fps != null;
+    if (State.settings.jarvisSuspend !== false && busy) {
+      suspendMisses = 0;
+      if (!suspended && ++suspendSeen >= 2) {
+        suspended = true;
+        if (!expanded) render();
+      } else if (suspended && !expanded && (prevFps == null) !== (lastFps == null)) {
+        render();
+      }
+    } else {
+      suspendSeen = 0;
+      if (suspended && (State.settings.jarvisSuspend === false || ++suspendMisses >= 4)) {
+        suspended = false;
+        suspendMisses = 0;
+        if (!expanded) render();
+      }
+    }
     if (m.fps != null && m.fpsApp) {
       if (!game || game.app !== m.fpsApp) game = { app: m.fpsApp, start: Date.now(), fps: [], misses: 0 };
       game.fps.push(m.fps);
@@ -6033,7 +5868,7 @@ export async function startJarvisNotch(root: HTMLElement) {
   // every frame recomposed the whole (transparent, always-on-top) window.
   let lastFrame = performance.now();
   function animLoop(now: number) {
-    if (document.hidden || now - lastFrame < 32) {
+    if (document.hidden || asleep() || now - lastFrame < 32) {
       requestAnimationFrame(animLoop);
       return;
     }
@@ -6043,7 +5878,6 @@ export async function startJarvisNotch(root: HTMLElement) {
     mochiFinish = BODY_FINISHES.includes(fin) ? fin : "solid";
     mochiSpecies = parseSpecies(data.mochiSpecies);
     mochiPixel = Boolean(data.mochiPixel);
-    mochiCustom = (data.mochiCustom && customMascots.find((m) => m.id === data.mochiCustom)) || null;
     const lifeState = life.tick(
       [...liveMochis.values()].filter((m) => m.role && m.canvas.isConnected).map((m) => m.engine),
       lifeSignals(),
@@ -6084,6 +5918,7 @@ export async function startJarvisNotch(root: HTMLElement) {
   }, 1000);
 
   window.setInterval(async () => {
+    if (asleep()) return;
     void refreshMedia();
     const clip = (await Bridge.jarvisGetClipboard())?.trim() ?? "";
     if (clip && clip !== lastClip) {

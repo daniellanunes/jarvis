@@ -107,6 +107,9 @@ pub struct Settings {
     /// When the chosen AI fails (quota, invalid key, offline), try the other
     /// saved accounts and then the other AIs.
     pub jarvis_ai_failover: bool,
+    /// The order "Automático" tries the AIs in ("gemini", "groq", "openai",
+    /// "claude"); empty or missing ones keep the default order after these.
+    pub jarvis_ai_order: Vec<String>,
     /// Fullscreen game: the notch (with the FPS) goes to the other monitor.
     pub jarvis_game_other_screen: bool,
     /// The installer's first-run defaults (start with Windows on) were applied.
@@ -140,6 +143,9 @@ pub struct Settings {
     pub jarvis_listen_chime: String,
     /// Keep quiet (hold messages and reminders) in full screen or while OBS records.
     pub jarvis_auto_dnd: bool,
+    /// Suspended in full screen or with a game open: no mascot, no
+    /// animations, no polling; the notch shows only the FPS (if on).
+    pub jarvis_suspend: bool,
     /// Seasonal looks: "auto" (the calendar), "off", or a season by hand.
     pub jarvis_season: String,
     /// The user's birthday, "DD/MM" (its own look and greeting that day).
@@ -272,6 +278,7 @@ impl Default for Settings {
             jarvis_game_mode: false,
             jarvis_morning_briefing: false,
             jarvis_ai_failover: true,
+            jarvis_ai_order: Vec::new(),
             jarvis_game_other_screen: true,
             jarvis_install_defaults_applied: false,
             jarvis_mic_device: String::new(),
@@ -288,6 +295,7 @@ impl Default for Settings {
             jarvis_notch_edge: "top".into(),
             jarvis_listen_chime: "loud".into(),
             jarvis_auto_dnd: true,
+            jarvis_suspend: true,
             jarvis_season: "auto".into(),
             jarvis_birthday: String::new(),
             jarvis_trello_watch: Vec::new(),
@@ -615,6 +623,7 @@ mod tests {
   "jarvisGameMode": true,
   "jarvisMorningBriefing": true,
   "jarvisAiFailover": false,
+  "jarvisAiOrder": ["claude", "gemini"],
   "jarvisGameOtherScreen": false,
   "jarvisInstallDefaultsApplied": true,
   "jarvisMicDevice": "communications",
@@ -631,6 +640,7 @@ mod tests {
   "jarvisNotchEdge": "right",
   "jarvisListenChime": "soft",
   "jarvisAutoDnd": false,
+  "jarvisSuspend": false,
   "jarvisSeason": "natal",
   "jarvisBirthday": "07/08",
   "jarvisTrelloWatch": ["b1", "b2"],
@@ -1081,6 +1091,7 @@ mod tests {
                 "jarvisGameMode",
                 "jarvisMorningBriefing",
                 "jarvisAiFailover",
+                "jarvisAiOrder",
                 "jarvisGameOtherScreen",
                 "jarvisInstallDefaultsApplied",
                 "jarvisMicDevice",
@@ -1097,6 +1108,7 @@ mod tests {
                 "jarvisNotchEdge",
                 "jarvisListenChime",
                 "jarvisAutoDnd",
+                "jarvisSuspend",
                 "jarvisSeason",
                 "jarvisBirthday",
                 "jarvisTrelloWatch",

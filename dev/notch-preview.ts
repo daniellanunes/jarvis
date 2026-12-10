@@ -132,28 +132,6 @@ const tuyaDemo = [
 ];
 
 
-// A tiny Lottie (a ball that bounces) standing in for an imported mascot.
-function demoLottie(color: number[], speed: number) {
-  const pos = (t: number, y: number) => ({ t, s: [100, y, 0], i: { x: [0.5], y: [1] }, o: { x: [0.5], y: [0] } });
-  return {
-    v: "5.7.4", fr: 30, ip: 0, op: 60 / speed, w: 200, h: 200, nm: "demo", ddd: 0, assets: [],
-    layers: [{
-      ddd: 0, ind: 1, ty: 4, nm: "ball", sr: 1, ao: 0, ip: 0, op: 60 / speed, st: 0, bm: 0,
-      ks: { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
-        p: { a: 1, k: [pos(0, 125), pos(30 / speed, 75), { t: 60 / speed, s: [100, 125, 0] }] } },
-      shapes: [{ ty: "gr", nm: "g", it: [
-        { ty: "el", nm: "e", p: { a: 0, k: [0, 0] }, s: { a: 0, k: [110, 100] } },
-        { ty: "fl", nm: "f", c: { a: 0, k: [...color, 1] }, o: { a: 0, k: 100 }, r: 1 },
-        { ty: "tr", p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
-      ] }],
-    }],
-  };
-}
-const b64 = (o: unknown) => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
-const mascots: { meta: any; files: Record<string, string> }[] = params.has("mascot")
-  ? [{ meta: { id: "m0", name: "Bolinha", kind: "lottie", states: ["idle", "thinking"], stateMachine: "" },
-      files: { idle: b64(demoLottie([0.36, 0.67, 1], 1)), thinking: b64(demoLottie([0.66, 0.33, 0.97], 2.5)) } }]
-  : [];
 let sttLearned = params.has("learned")
   ? [
       { heard: "trelo", meant: "Trello", count: 3, last: 3 },
@@ -168,7 +146,7 @@ const sttDemo = () => ({
 });
 const data = {
   userName: "Ana", assistantName: params.get("assistant") ?? "Jarvis", accentColor: "#84cc16", mochiColor: params.get("color") ? `#${params.get("color")}` : "#f4f4f5", mochiOutfit: params.get("outfit") ?? "none",
-  mochiSpecies: params.get("species") ?? "mochi", mochiPixel: params.has("pixel"), mochiCustom: params.has("mascot") ? "m0" : "",
+  mochiSpecies: params.get("species") ?? "mochi", mochiPixel: params.has("pixel"),
   memories: [
     { id: "mem_root", label: "Ana", category: "user", createdAt: now },
     { id: "hub_projects", label: "Projetos", category: "pref", createdAt: now },
@@ -354,14 +332,6 @@ const answers: Record<string, (args: any) => unknown> = {
     return e;
   },
   trello_lists: () => [{ id: "l1", name: "A fazer" }, { id: "l2", name: "Fazendo" }, { id: "l3", name: "Feito" }],
-  mascot_list: () => mascots.map((m) => m.meta),
-  mascot_save: (a: any) => {
-    const meta = { id: `m${mascots.length + 1}`, name: a.name, kind: a.kind, states: a.files.map((f: any) => f.state).filter((x: string) => x !== "rive"), stateMachine: a.stateMachine ?? "" };
-    mascots.push({ meta, files: Object.fromEntries(a.files.map((f: any) => [f.state, f.base64])) });
-    return meta;
-  },
-  mascot_file: (a: any) => mascots.find((m) => m.meta.id === a.id)?.files[a.state] ?? "",
-  mascot_delete: (a: any) => { const i = mascots.findIndex((m) => m.meta.id === a.id); if (i >= 0) mascots.splice(i, 1); },
   trello_status: () => ({ configured: true, connected: params.get("trello") !== "setup", user: "bia.souza" }),
   trello_boards: () => [
     { id: "b1", name: "Projeto Aluga", watched: true },

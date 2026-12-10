@@ -2,7 +2,7 @@
 // angles (and a look up / down), to check the parts follow the head.
 //   /dev/species-preview.html                     → all species, their colours
 //   ?only=cat,fox  &size=120  &light  &outfit=halo  &eye=wide
-//   &pitch=0.3  (looking up) / -0.3 (down)
+//   &pitch=0.3  (looking up) / -0.3 (down)   &pixel (8-bit)
 
 import { BotEngine, hexToRGB, type EyeShape } from "../src/mochi/engine";
 import { SPECIES, type Species } from "../src/mochi/species";
@@ -42,6 +42,7 @@ for (const sp of list) {
     e.setOutfit((params.get("outfit") as Outfit) ?? "none", false);
     e.setState((params.get("state") as never) ?? "idle", true);
     e.still = true;
+    e.pixel = params.has("pixel");
     if (params.get("eye")) {
       e.permanentEye = params.get("eye") as EyeShape;
       e.eyeOverride = e.permanentEye;

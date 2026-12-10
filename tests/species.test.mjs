@@ -6,14 +6,17 @@ import assert from "node:assert/strict";
 import { SPECIES, outlinePoint, parseSpecies, pixelate } from "../src/mochi/species.ts";
 
 test("every character is known, Mochi is the fallback", () => {
-  assert.deepEqual(SPECIES.map((s) => s.id), ["mochi", "cat", "fox", "robot", "ghost", "slime", "owl"]);
+  assert.equal(SPECIES.length, 20);
+  assert.equal(new Set(SPECIES.map((s) => s.id)).size, 20);
+  assert.deepEqual(SPECIES.slice(0, 7).map((s) => s.id), ["mochi", "cat", "fox", "robot", "ghost", "slime", "owl"]);
   assert.equal(parseSpecies("fox"), "fox");
-  assert.equal(parseSpecies("dragon"), "mochi");
+  assert.equal(parseSpecies("dragon"), "dragon");
+  assert.equal(parseSpecies("unknown"), "mochi");
   assert.equal(parseSpecies(undefined), "mochi");
 });
 
 test("outlines stay around the body and finite", () => {
-  for (const sp of ["cat", "fox", "ghost", "slime", "owl"]) {
+  for (const sp of SPECIES.map((s) => s.id).filter((s) => s !== "mochi" && s !== "robot")) {
     for (let i = 0; i < 72; i++) {
       const a = (i / 72) * Math.PI * 2;
       const p = outlinePoint(sp, Math.cos(a), Math.sin(a), 34, 26, 30, 1.3);

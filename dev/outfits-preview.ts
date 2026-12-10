@@ -29,6 +29,9 @@ for (const outfit of outfits) {
   canvas.style.height = `${Hh}px`;
   const ctx = canvas.getContext("2d")!;
   ctx.scale(dpr, dpr);
+  // Drawn again once the 3D accessories' sheets have loaded.
+  const draw = () => {
+  ctx.clearRect(0, 0, W, Hh);
   yaws.forEach((yaw, i) => {
     const H = makeHead(R, yaw, 0);
     ctx.save();
@@ -50,6 +53,9 @@ for (const outfit of outfits) {
     drawOutfitFront(ctx, outfit, H, { presence: 1, morph: 0 });
     ctx.restore();
   });
+  };
+  draw();
+  for (const ms of [400, 1000, 2000, 4000]) setTimeout(draw, ms);
   const label = document.createElement("div");
   label.textContent = `${outfit} — ${OUTFIT_KEYS[outfit]}`;
   cell.append(canvas, label);

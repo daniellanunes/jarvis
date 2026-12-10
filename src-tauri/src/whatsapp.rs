@@ -2055,12 +2055,6 @@ pub async fn whatsapp_chats(limit: Option<usize>, filter: Option<String>) -> Res
 }
 
 /// The chat list as last read: instant, for the tab to show while it refreshes.
-/// The names in the chat list as last read (no browser work): words the
-/// transcription should know.
-pub fn cached_chat_titles() -> Vec<String> {
-    LAST_CHATS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|p| p.chats.iter().map(|c| c.title.clone()).collect()).unwrap_or_default()
-}
-
 #[tauri::command]
 pub fn whatsapp_chats_cached() -> Option<WaChatPage> {
     LAST_CHATS.lock().unwrap_or_else(|e| e.into_inner()).clone()

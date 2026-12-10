@@ -96,7 +96,7 @@ O notch pode ficar **em cima** (no meio da borda) ou na **lateral esquerda ou di
 
 ### O mascote
 
-Em Ajustes → **Mascote** → **Personagem**, escolha quem mora no notch:
+Em Ajustes → **Mascote** → **Personagem**, escolha quem mora no notch — são **20 personagens**:
 
 <img src="docs/images/settings-mascots.png" width="820" alt="Escolha do personagem do mascote">
 
@@ -109,15 +109,23 @@ Em Ajustes → **Mascote** → **Personagem**, escolha quem mora no notch:
 | **Fantasma** | Flutua e fica translúcido |
 | **Slime** | Gota gelatinosa, com bolhas subindo quando ele trabalha |
 | **Coruja** | Olhões, tufos e asas que batem quando ele está ocupado |
+| **Coelho** | Orelhas compridas que balançam, dentinhos e rabinho de algodão |
+| **Urso** | Orelhas redondas e focinho claro |
+| **Panda** | Manchas pretas em volta dos olhos, que brilham |
+| **Pinguim** | Barriga branca, bico, pezinhos e nadadeiras que batem quando ele trabalha |
+| **Sapo** | Olhos no alto da cabeça e um sorrisão |
+| **Dragão** | Chifres, asas de morcego, barriga de placas e cauda com ponta |
+| **Unicórnio** | Chifre dourado e crina colorida |
+| **Polvo** | Seis tentáculos que ondulam (mais rápido quando ele pensa) |
+| **Abelha** | Listras, antenas e asinhas que vibram; flutua no ar |
+| **Alienígena** | Olhões e antenas que brilham na cor do estado do Jarvis |
+| **Pintinho** | Saindo da casca, com topete e asinhas |
+| **Cachorro** | Orelhas caídas, mancha no olho, língua de fora e rabo que abana |
+| **Cogumelo** | Chapéu de bolinhas sobre o rostinho |
 
-Todos fazem o que o Mochi faz: reagem quando o Jarvis ouve, pensa e responde, seguem o mouse com os olhos, fazem caretas, dançam com a música e usam as **roupas**, **cores**, **acabamentos** e os **temas da época**. Quando viram a cabeça, tudo gira junto — orelhas, focinho, bigodes, bico, a tela do robô e os rabos — e os acessórios têm volume, contorno e sombra. Escolher um personagem no branco padrão já troca para a cor dele (raposa laranja, slime verde…); dá para mudar a cor depois.
+Todos fazem o que o Mochi faz: reagem quando o Jarvis ouve, pensa e responde, seguem o mouse com os olhos, fazem caretas, dançam com a música e usam as **roupas**, **cores**, **acabamentos** e os **temas da época**. Quando viram a cabeça, tudo gira junto — orelhas, focinho, bigodes, bico, a tela do robô e os rabos — e os acessórios (chapéus, boné, boina, fone, flores, óculos, gravata-borboleta, cachecol…) também são modelados em 3D e giram com a cabeça; os óculos acompanham os olhos. Os personagens são **modelados em 3D no Blender** (vinil macio, luz de estúdio) e renderizados em 33 ângulos de cabeça; os olhos, as expressões e o brilho do estado são desenhados ao vivo por cima, o rosto (boca, focinho, bico) sobe e desce junto com os olhos, caudas abanam, asas batem, orelhas balançam, as luzes piscam, e a cor que você escolhe pinta o corpo sem perder o brilho. Com os acabamentos Degradê, Metálico ou Neon, ele volta ao desenho 2D. Escolher um personagem no branco padrão já troca para a cor dele (raposa laranja, slime verde…); dá para mudar a cor depois.
 
 - **Pixel-art (8-bit)**: o botão no canto desenha qualquer personagem em pixels grandes, estilo jogo antigo.
-- **Importar** um personagem seu:
-  - **Lottie (.json)** — por exemplo do [LottieFiles](https://lottiefiles.com/free-animations/mascots): uma animação para **Parado** (obrigatória) e, se quiser, outras para **Ouvindo / trabalhando** e **Pensando**.
-  - **Rive (.riv)** — por exemplo do [Rive Marketplace](https://rive.app/marketplace/): o Jarvis liga as entradas da máquina de estados chamadas `idle`, `listening`/`working`/`talking` e `thinking` (booleanas ou gatilhos); sem elas, toca a animação padrão do arquivo.
-
-  Os arquivos ficam em `%LOCALAPPDATA%\OpenJarvis\mascots`. Mascotes importados não usam roupas, cores nem temas da época, e cada arquivo tem a sua licença — use só os que permitem. Para apagar um, passe o mouse no cartão dele → **×** → clique de novo.
 
 ### O painel
 
@@ -173,6 +181,7 @@ Clique no notch para abrir o painel.
 - **Conversa de verdade**: quando ele te faz uma pergunta, já fica ouvindo a resposta — não precisa dizer “Jarvis” de novo. E as respostas são faladas sem ler símbolos (nada de “asterisco”).
 - **Mascote vivo**: ele se inclina e pulsa com a sua voz quando ouve, olha para cima quando pensa, "fala" junto com a voz do Jarvis, comemora quando faz algo e balança a cabeça quando dá erro. Parado, segue o mouse com os olhos (em qualquer lugar da tela), faz pequenos gestos, balança com a música, cochila depois de um tempo e acorda num susto quando você chama. Gravando reunião, põe o fone. Dois cliques: cambalhota. Com *reduzir movimento* do Windows ligado, ele fica parado e só muda a expressão.
 - **Temas da época**: no Natal, Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e no seu aniversário, o painel ganha a cor, a faixa e o emblema da época, e o mascote veste a roupa dela — sozinho.
+- **Modo suspenso**: em tela cheia (jogo, vídeo) ou com um jogo aberto, o Jarvis para o mascote, as animações e as consultas para não pesar no PC; o notch mostra só o FPS (se o medidor estiver ligado) ou some, e volta sozinho quando você sai. Vem ligado; desligue em Ajustes → Notch.
 - **Reuniões**: *“grava essa reunião”* grava o seu microfone e o som do PC (as outras pessoas da chamada); *“para de gravar a reunião”* e ele transcreve (separando o que **você** disse do que os **outros** disseram), resume, lista as decisões e as tarefas para você revisar, manda ao Trello e salva tudo no Obsidian. Depois: *“o que ficou decidido na reunião?”*.
 - **Casa inteligente** (Home Assistant e Smart Life/Tuya): *“liga a luz da sala”*, *“deixa o ar do quarto em 23”*, *“como está a casa?”*; aba **Casa** com os dispositivos por cômodo e avisos de porta aberta, fumaça, gás, vazamento e alarme no notch.
 - **Microsoft 365** (conta pessoal ou de trabalho/escola): e-mails do **Outlook**, **calendário**, **Microsoft To Do** e **OneDrive** por voz, ao lado do Google.
@@ -241,7 +250,7 @@ Ajustes → **IA & Voz** → **Conexão com IAs** → **API Keys**. Basta uma; q
 
 Depois:
 
-1. Escolha o modo no topo — **Automático** (recomendado) usa a primeira IA conectada e passa para a próxima se ela falhar.
+1. Escolha o modo no topo — **Automático** (recomendado) usa a primeira IA conectada e passa para a próxima se ela falhar. A ordem (padrão: Gemini → Groq → OpenAI → Claude) é sua: no aviso **Modo automático**, use as setas **‹ ›** de cada IA para mudá-la de posição.
 2. Deixe ligado **“Trocar de IA automaticamente”**.
 3. Clique em **Testar conexão**. O status no topo da barra lateral deve ficar **“Pronto”** (verde).
 
@@ -430,6 +439,7 @@ Ajustes → **Notch**:
 | **Medidor de FPS** | FPS do jogo em primeiro plano. Precisa do Jarvis como **administrador**. Jogos DirectX (a maioria); Vulkan/OpenGL podem não aparecer. |
 | **Jogo em tela cheia → outro monitor** | Jogos em *tela cheia exclusiva* cobrem qualquer janela. Com dois monitores, o notch (com o FPS) vai para o outro durante o jogo. Dica: com **“Janela sem bordas”** no jogo, o notch fica por cima no mesmo monitor. |
 | **Internet** | Ping ao lado do relógio; vermelho quando cai. |
+| **Modo suspenso** | Ligado por padrão. Em tela cheia ou com jogo aberto, o Jarvis para o mascote, as animações e as consultas para gastar o mínimo; o notch mostra só o FPS (se o medidor estiver ligado) ou some, e volta sozinho quando você sai. |
 | **Modo jogo** | Com jogo aberto: só o FPS, sem sons; resumo da sessão no fim. |
 | **Não perturbe automático** | Ligado por padrão. Em **tela cheia** (jogo, vídeo) ou com o **OBS gravando/ao vivo**, os avisos do WhatsApp e os lembretes ficam guardados; quando acaba, ele conta tudo de uma vez (*“Enquanto você jogava: a Bia mandou 3 mensagens. Quer que eu leia?”*). |
 | **Bom dia** | No primeiro início do dia, o Jarvis fala o clima, seus compromissos e tarefas. |
@@ -803,7 +813,6 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
   - a IA **não lê** chaves, senhas, cookies e dados de navegador (`.ssh`, `.env`, `.pem`, perfis do Chrome/Edge/Firefox, a chave do atualizador…) e **não escreve** em pastas de inicialização, perfis do terminal, ganchos do Git, pastas do sistema nem cria programas/atalhos;
   - a IA não cria, por voz, rotinas que abram scripts ou programas baixados (essas, só em Organizar → Rotinas).
 - **Log sem conteúdo pessoal.** Por padrão o log (`%LOCALAPPDATA%\OpenJarvis\openjarvis.log`) guarda só o **tamanho** do que foi dito, das respostas, nomes e mensagens — nunca o conteúdo. Para investigar um problema, ligue **Detalhes no log** em Ajustes → IA & Voz → **Privacidade** (e desligue depois); o botão **Apagar log agora** limpa tudo. Ao atualizar para a 0.1.18, o log antigo é apagado uma vez.
-- **Mascotes importados** não podem buscar imagens na internet (um Lottie que carrega imagens de fora mostraria seu IP a terceiros).
 - **Casa inteligente**: trancas, alarme, sirene e portão/garagem **sempre** pedem Permitir — nem o toque na aba Casa nem o Assist do Home Assistant passam por cima disso. O token do Home Assistant e o Access ID/Secret da Tuya ficam no Cofre do Windows; o Jarvis só fala com o endereço do seu Home Assistant e com a nuvem oficial da Tuya do data center que você escolheu.
 - **Microsoft 365**: o login é seu, com o seu app registrado; o Jarvis só lê e-mails quando você pede e nunca envia sem **Permitir**.
 - **Reuniões**: a gravação inclui a voz das outras pessoas — avise os participantes. O áudio é apagado depois de transcrito (a não ser que você ligue *Guardar o áudio*) e o texto fica só no seu PC e no seu vault.
@@ -934,7 +943,7 @@ src/                        front-end (TypeScript, sem framework)
   jarvis/seasons.css, season_fx.ts  temas da época (cor, faixa e emblema em linha, partículas do dia especial)
   jarvis/agenda_panel.ts    Agenda (Semana/Mês/Ano)
   jarvis/music_panel.ts     Spotify
-  mochi/                    o mascote (Canvas 2D): personagens, roupas, acabamentos e mascotes importados (Lottie/Rive)
+  mochi/                    o mascote (Canvas 2D): os 20 personagens, roupas e acabamentos; sprites/ = corpos 3D renderizados
 src-tauri/src/              back-end (Rust)
   jarvis_brain.rs           IA: rotas, troca automática, function calling
   jarvis_tools.rs           ferramentas novas (Gmail, bom dia, arquivos, notas…)
@@ -958,7 +967,20 @@ src-tauri/src/              back-end (Rust)
   routines.rs               rotinas com gatilho
   file_search.rs, notes.rs  busca de arquivos, Obsidian
   island.rs                 janela do notch, monitores, clique
+tools/mascots3d/            os mascotes em 3D (Blender)
 ```
+
+**Refazer ou ajustar os mascotes 3D** (precisa do [Blender](https://www.blender.org/) 4.5 e do Python com Pillow). Cada personagem é montado por `build_<nome>()` em `tools/mascots3d/build.py`:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b -P tools/mascots3d/build.py -- --only fox --preview --yaws -0.5,0,0.5
+& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b -P tools/mascots3d/build.py
+python tools/mascots3d/pack.py tools/mascots3d/out src/mochi/sprites
+& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b -P tools/mascots3d/build.py -- --acc --out tools/mascots3d/out_acc
+python tools/mascots3d/pack.py --acc tools/mascots3d/out_acc src/mochi/sprites
+```
+
+O primeiro faz um render de prova (com olhos provisórios) para julgar o visual; o segundo renderiza os 20 em 33 ângulos, em camadas: o corpo (em branco, brilho e detalhes), o rosto em 13 olhares (`FACE`, `LOOKS`, misturados dois a dois para descer suave) e cada parte que se mexe (`GROUPS`, com o ponto de giro); o terceiro monta as folhas `.webp` que o app usa (uma completa e uma leve para o seletor) e o `meta.json` com as animações. Os dois últimos fazem o mesmo com os acessórios (`ACCESSORIES`: bonés, chapéus, óculos, laço, cachecol…), modelados na cabeça do Mochi e desenhados por cima de qualquer personagem; `--acc beret,sunHat --preview` mostra só alguns. Abra `dev/species-preview.html` para ver o resultado no motor.
 
 ---
 

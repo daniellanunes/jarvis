@@ -87,13 +87,16 @@ test("auto dresses for the season, any other choice is worn as is", () => {
 test("the stored values are the Mac's, in the wardrobe's order", () => {
   assert.deepEqual([...OUTFIT_SELECTIONS], [
     "auto", "none", "partyHat", "beanie", "crown", "sunglasses", "roundGlasses",
-    "bow", "scarf", "witchHat", "pumpkin", "santaHat", "bunnyEars",
+    "bow", "scarf", "witchHat", "santaHat", "bunnyEars",
     // OpenJarvis additions, after the Mac's (their ids avoid the Mac's removed "cap"/"topHat")
-    "baseballCap", "silkHat", "cowboyHat", "pirateHat", "chefHat", "gradCap", "vikingHelmet",
-    "headphones", "headset", "flowerCrown", "catEars", "halo", "devilHorns",
-    "ninjaBand", "mustache", "mask",
+    "baseballCap", "silkHat", "sunHat", "beret", "headphones", "flowerCrown",
+    "heartGlasses", "bowtie", "halo",
   ]);
   for (const sel of OUTFIT_SELECTIONS) assert.ok(OUTFIT_LABELS[sel], `${sel} has a label`);
+});
+
+test("an outfit taken out of the wardrobe goes back to auto", () => {
+  for (const old of ["pumpkin", "cowboyHat", "mask", "catEars", "ninjaBand"]) assert.equal(parseOutfit(old), "auto");
 });
 
 test("a stored preference is read back as it was saved", () => {

@@ -88,7 +88,7 @@ export function jarvisSection(
         onSave();
       },
     },
-    h("option", { value: "auto", text: "Automático (Gemini → Groq → OpenAI → Claude)" }),
+    h("option", { value: "auto", text: "Automático (na ordem escolhida em IA & Voz)" }),
     h("option", { value: "groq", text: "Groq (Llama 3.3 — Ultra rápido)" }),
     h("option", { value: "gemini", text: "Google Gemini (3.8 Flash)" }),
     h("option", { value: "ollama", text: "No meu PC (Ollama local)" }),

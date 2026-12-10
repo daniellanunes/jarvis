@@ -8,11 +8,10 @@ import { N_, labels, t } from "../i18n/i18n";
 /** Every outfit, plus "auto" (dress for the season) and "none". Order of the wardrobe. */
 export const OUTFIT_SELECTIONS = [
   "auto", "none", "partyHat", "beanie", "crown", "sunglasses", "roundGlasses",
-  "bow", "scarf", "witchHat", "pumpkin", "santaHat", "bunnyEars",
-  // OpenJarvis additions
-  "baseballCap", "silkHat", "cowboyHat", "pirateHat", "chefHat", "gradCap", "vikingHelmet",
-  "headphones", "headset", "flowerCrown", "catEars", "halo", "devilHorns",
-  "ninjaBand", "mustache", "mask",
+  "bow", "scarf", "witchHat", "santaHat", "bunnyEars",
+  // OpenJarvis additions (3D, modelled in tools/mascots3d)
+  "baseballCap", "silkHat", "sunHat", "beret", "headphones", "flowerCrown",
+  "heartGlasses", "bowtie", "halo",
 ] as const;
 
 /** What can be stored in the preferences. The raw values are the Mac's, keep them stable. */
@@ -37,27 +36,19 @@ export const OUTFIT_KEYS: Record<OutfitSelection, string> = {
   bow: N_("Bow"),
   scarf: N_("Scarf"),
   witchHat: N_("Witch hat"),
-  pumpkin: N_("Pumpkin"),
   santaHat: N_("Santa hat"),
   bunnyEars: N_("Bunny ears"),
   // OpenJarvis additions: shown in the notch (Ajustes → Mascote), named there in
   // Portuguese; not in the translated tables of the inherited wardrobe window.
   baseballCap: "Boné",
   silkHat: "Cartola",
-  cowboyHat: "Chapéu de cowboy",
-  pirateHat: "Chapéu de pirata",
-  chefHat: "Chapéu de chef",
-  gradCap: "Capelo",
-  vikingHelmet: "Capacete viking",
+  sunHat: "Chapéu de palha",
+  beret: "Boina",
   headphones: "Fone de ouvido",
-  headset: "Headset gamer",
   flowerCrown: "Coroa de flores",
-  catEars: "Orelhas de gato",
+  heartGlasses: "Óculos de coração",
+  bowtie: "Gravata-borboleta",
   halo: "Auréola",
-  devilHorns: "Chifrinhos",
-  ninjaBand: "Bandana ninja",
-  mustache: "Bigode",
-  mask: "Máscara",
 };
 
 /** In the current language: every read goes through `t()`. */

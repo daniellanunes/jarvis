@@ -28,9 +28,15 @@ static GPU_TEMP: AtomicU32 = AtomicU32::new(0);
 static SENSORS: AtomicBool = AtomicBool::new(false);
 /// Move the notch to the other monitor during fullscreen games.
 static GAME_OTHER: AtomicBool = AtomicBool::new(true);
+/// Watch for full screen so the notch can suspend itself (jarvisSuspend).
+static SUSPEND_ON: AtomicBool = AtomicBool::new(true);
 
 pub fn set_game_other_screen(on: bool) {
     GAME_OTHER.store(on, Ordering::Relaxed);
+}
+
+pub fn set_suspend(on: bool) {
+    SUSPEND_ON.store(on, Ordering::Relaxed);
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -62,6 +68,8 @@ pub struct Metrics {
     pub sensors: bool,
     /// The notch moved to another monitor for this game.
     pub moved_for_game: bool,
+    /// A program in true full screen in front (a game, a video): its file name.
+    pub fullscreen: Option<String>,
     /// Physical top-left of the monitor of a fullscreen game (internal).
     #[serde(skip)]
     pub game_monitor: Option<(i32, i32)>,
@@ -158,13 +166,20 @@ pub fn spawn(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_millis(1000));
             let (pc, fps, net) = (PC_ON.load(Ordering::Relaxed), FPS_ON.load(Ordering::Relaxed), NET_ON.load(Ordering::Relaxed));
-            if !pc && !fps && !net {
+            let suspend = SUSPEND_ON.load(Ordering::Relaxed);
+            if !pc && !fps && !net && !suspend {
                 continue;
             }
             #[cfg(windows)]
             {
-                let mut m = sampler.sample(fps);
-                add_side_readings(&mut m);
+                // Only watching for full screen: no counters to read.
+                let mut m = if pc || fps || net { sampler.sample(fps) } else { Metrics::default() };
+                if pc || fps || net {
+                    add_side_readings(&mut m);
+                }
+                if suspend {
+                    m.fullscreen = win::fullscreen_app();
+                }
                 // A game on screen: stay above it, and leave its monitor when
                 // it is fullscreen (exclusive fullscreen hides every window).
                 if m.fps.is_some() {

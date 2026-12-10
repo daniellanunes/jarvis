@@ -18,9 +18,9 @@ export interface SeasonInfo {
 export const SEASONS: SeasonInfo[] = [
   { id: "natal", name: "Natal", emoji: "🎄", outfit: "santaHat" },
   { id: "anonovo", name: "Ano Novo", emoji: "🎆", outfit: "partyHat" },
-  { id: "carnaval", name: "Carnaval", emoji: "🎭", outfit: "mask" },
+  { id: "carnaval", name: "Carnaval", emoji: "🎭", outfit: "heartGlasses" },
   { id: "pascoa", name: "Páscoa", emoji: "🐰", outfit: "bunnyEars" },
-  { id: "junina", name: "Festa Junina", emoji: "🌽", outfit: "cowboyHat" },
+  { id: "junina", name: "Festa Junina", emoji: "🌽", outfit: "sunHat" },
   { id: "halloween", name: "Halloween", emoji: "🎃", outfit: "witchHat" },
   { id: "aniversario", name: "Aniversário", emoji: "🎂", outfit: "partyHat" },
 ];

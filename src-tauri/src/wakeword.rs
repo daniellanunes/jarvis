@@ -417,8 +417,18 @@ fn name_key(name: &str) -> String {
 pub fn says_name(text: &str, name: &str) -> bool {
     let folded = fold(text);
     let words: Vec<&str> = folded.split_whitespace().collect();
-    let hit = |w: &str| WAKE_VARIANTS.contains(&w) || w.starts_with("jarv") || w.starts_with("jerv");
-    // "Já vis", "Jar vis": the name split in two.
+    let hit = |w: &str| {
+        WAKE_VARIANTS.contains(&w)
+            || w.starts_with("jarv")
+            || w.starts_with("jerv")
+            // Other spellings of the same sound ("jaabis" from "Já abis",
+            // "javes", "harviz"): close to "jarvis", same start and end.
+            || (w.len() >= 4
+                && w.starts_with(['j', 'g', 'h', 'y', 'x', 'c'])
+                && (w.ends_with("is") || w.ends_with("es") || w.ends_with("iz") || w.ends_with("ys"))
+                && crate::stt_learn::levenshtein(w, "jarvis") <= 2)
+    };
+    // "Já vis", "Jar vis", "Já abis": the name split in two.
     if words.iter().any(|w| hit(w)) || words.windows(2).any(|p| hit(&format!("{}{}", p[0], p[1]))) {
         return true;
     }
@@ -426,8 +436,10 @@ pub fn says_name(text: &str, name: &str) -> bool {
     if key.is_empty() || key == "jarvis" {
         return false;
     }
-    // Any run of up to 4 words that joins into the name.
-    (0..words.len()).any(|i| (1..=4).any(|n| i + n <= words.len() && words[i..i + n].concat() == key))
+    // Any run of up to 4 words that joins into the name (one letter off in a
+    // longer name: "sesta feira").
+    let close = |run: String| run == key || (key.chars().count() >= 6 && crate::stt_learn::levenshtein(&run, &key) <= 1);
+    (0..words.len()).any(|i| (1..=4).any(|n| i + n <= words.len() && close(words[i..i + n].concat())))
 }
 
 /// The name the voice model was recorded with ("Jarvis" for models made
@@ -877,17 +889,17 @@ mod tests {
 
     #[test]
     fn the_second_opinion_wants_the_name() {
-        for yes in ["Jarvis.", "Javis", "Ei, Jarvis!", "Já vis", "JARVIS abre o Spotify", "Jervis", "Avis."] {
+        for yes in ["Jarvis.", "Javis", "Ei, Jarvis!", "Já vis", "JARVIS abre o Spotify", "Jervis", "Avis.", "Já abis.", "Javes", "Harviz"] {
             assert!(says_name(yes, "Jarvis"), "{yes}");
         }
-        for no in ["", "Música", "Obrigado.", "e aí, tudo bem?", "já vi isso", "Jair", "Javascript"] {
+        for no in ["", "Música", "Obrigado.", "e aí, tudo bem?", "já vi isso", "Jair", "Javascript", "Paris", "Gerais", "Chaves", "Davis"] {
             assert!(!says_name(no, "Jarvis"), "{no}");
         }
     }
 
     #[test]
     fn a_name_of_the_users_own_is_heard_too() {
-        for yes in ["Sexta-feira.", "Ei, sexta feira!", "SEXTAFEIRA abre o Spotify", "Jarvis"] {
+        for yes in ["Sexta-feira.", "Ei, sexta feira!", "SEXTAFEIRA abre o Spotify", "Jarvis", "sesta feira"] {
             assert!(says_name(yes, "Sexta-Feira"), "{yes}");
         }
         for no in ["sexta", "na sexta eu vou", "feira livre", ""] {

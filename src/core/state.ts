@@ -185,6 +185,8 @@ export interface Settings {
   jarvisMorningBriefing?: boolean;
   /** Try the other keys / other AIs when the chosen one fails. */
   jarvisAiFailover?: boolean;
+  /** The order "Automático" tries the AIs in: "gemini" | "groq" | "openai" | "claude". */
+  jarvisAiOrder?: string[];
   /** Fullscreen game: the notch (with FPS) moves to the other monitor. */
   jarvisGameOtherScreen?: boolean;
   /** "" = Windows default for apps, "communications" = default for calls, else a device id. */
@@ -210,6 +212,8 @@ export interface Settings {
   jarvisListenChime?: string;
   /** Hold messages and reminders in full screen or while OBS records. */
   jarvisAutoDnd?: boolean;
+  /** Full screen or a game: the notch suspends (no mascot, no polling), FPS only if on. */
+  jarvisSuspend?: boolean;
   /** Seasonal looks: "auto" | "off" | a season id (seasons.ts). */
   jarvisSeason?: string;
   /** "DD/MM". */
@@ -330,6 +334,7 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisNotchEdge: "top",
   jarvisListenChime: "loud",
   jarvisAutoDnd: true,
+  jarvisSuspend: true,
   jarvisSeason: "auto",
   jarvisBirthday: "",
   jarvisTrelloWatch: [],

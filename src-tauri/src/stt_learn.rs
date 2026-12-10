@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 /// A command said again within this time is taken as a correction.
 const REPEAT_WINDOW: Duration = Duration::from_secs(40);
 const MAX_LEARNED: usize = 300;
-const MAX_VOCAB: usize = 400;
+const MAX_VOCAB: usize = 150;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -111,7 +111,7 @@ fn sound(w: &str) -> String {
     out
 }
 
-fn levenshtein(a: &str, b: &str) -> usize {
+pub(crate) fn levenshtein(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     let mut prev: Vec<usize> = (0..=b.len()).collect();
@@ -183,9 +183,10 @@ pub fn correct(text: &str) -> String {
     out
 }
 
-/// Learned pairs that are trusted: seen twice, or clearly alike.
+/// Learned pairs that are used: typed or said as a correction ("não é X, é
+/// Y" counts 2 at once), or the same voice repetition seen twice.
 fn trusted(l: &Learned) -> bool {
-    l.count >= 2 || alike(&words(&l.heard), &words(&l.meant)) >= 0.6
+    l.count >= 2
 }
 
 fn apply_learned(text: &str, learned: &[Learned]) -> String {
@@ -259,8 +260,15 @@ fn apply_vocab(text: &str, vocab: &[String]) -> String {
                 }
                 let len = tkey.chars().count().max(key.chars().count());
                 let d = levenshtein(&key, tkey);
-                // One sound off in a short name, two in a long one.
-                let ok = if len >= 10 { d <= 2 } else { d <= 1 };
+                // A short name only when it sounds the same, spelled otherwise
+                // ("trelo" / Trello, "sousa" / Souza) — one sound off would turn
+                // everyday words into names ("marcou" / Marcos). Longer names
+                // allow one, very long ones two.
+                let ok = match len {
+                    0..=7 => d == 0,
+                    8..=11 => d <= 1,
+                    _ => d <= 2,
+                };
                 let score = 1.0 - d as f32 / len as f32;
                 if ok && best.is_none_or(|(b, _)| score > b) {
                     best = Some((score, term));
@@ -498,13 +506,14 @@ pub fn observe(text: &str, voice: bool) -> Observed {
 
 // ── Vocabulary ───────────────────────────────────────────────────────────────
 
-/// Words for the transcription's hint: the assistant's name first, then what
-/// the user corrected, then their things.
+/// Words for the transcription's hint: only a few the user corrected. The
+/// gathered names stay out of it: a long list of names in Whisper's prompt
+/// makes it "hear" those names in short clips — even the wake word's.
 pub fn hint_words() -> Vec<String> {
     let s = STORE.lock().unwrap_or_else(|e| e.into_inner());
-    let mut out: Vec<String> = s.learned.iter().filter(|l| trusted(l)).map(|l| l.meant.clone()).collect();
-    out.extend(s.vocab.iter().cloned());
-    out
+    let mut learned: Vec<&Learned> = s.learned.iter().filter(|l| trusted(l)).collect();
+    learned.sort_by_key(|l| std::cmp::Reverse(l.count));
+    learned.into_iter().take(12).map(|l| l.meant.clone()).collect()
 }
 
 /// A name from a list as a term: emoji and symbols out, 1–4 words.
@@ -518,10 +527,12 @@ fn clean_term(raw: &str) -> Option<String> {
 /// Gathers the vocabulary again (at start, then every few hours).
 pub async fn refresh_vocab() {
     let mut sources: Vec<(String, Vec<String>)> = Vec::new();
+    // Only the contacts the user named (nicknames, watched chats): the whole
+    // WhatsApp list and the calendar's titles are hundreds of names and
+    // everyday words, which turned normal words into names.
     let data = crate::jarvis_store::load_data();
     let mut contacts: Vec<String> = data.contact_nicknames.iter().flat_map(|c| [c.nick.clone(), c.contact.clone()]).collect();
     contacts.extend(data.whatsapp_watch.iter().cloned());
-    contacts.extend(crate::whatsapp::cached_chat_titles());
     sources.push(("Contatos".into(), contacts));
     if crate::spotify_api::connected() {
         if let Ok(Ok(list)) = tokio::time::timeout(Duration::from_secs(20), crate::spotify_api::spotify_my_playlists()).await {
@@ -531,12 +542,6 @@ pub async fn refresh_vocab() {
     if crate::trello::connected() {
         if let Ok(Ok(list)) = tokio::time::timeout(Duration::from_secs(20), crate::trello::trello_boards()).await {
             sources.push(("Trello".into(), list.into_iter().map(|b| b.name).collect()));
-        }
-    }
-    if crate::google_calendar::connected() {
-        let today = chrono::Local::now().date_naive();
-        if let Ok(Ok(list)) = tokio::time::timeout(Duration::from_secs(20), crate::google_calendar::events(today, 30)).await {
-            sources.push(("Agenda".into(), list.into_iter().map(|e| e.title).collect()));
         }
     }
     if let Ok(rd) = std::fs::read_dir(crate::jarvis_config::projects_dir()) {
@@ -644,11 +649,11 @@ mod tests {
 
     #[test]
     fn learned_words_are_fixed_next_time() {
-        let l = vec![Learned { heard: "trelo".into(), meant: "Trello".into(), count: 1, last: 0 }];
+        let l = vec![Learned { heard: "trelo".into(), meant: "Trello".into(), count: 2, last: 0 }];
         assert_eq!(apply_learned("Abre o trelo, por favor.", &l), "Abre o Trello, por favor.");
-        // A pair that does not sound alike needs to be seen twice.
-        let weak = vec![Learned { heard: "casa".into(), meant: "Notion".into(), count: 1, last: 0 }];
-        assert_eq!(apply_learned("abre a casa", &weak), "abre a casa");
+        // One voice repetition is not enough: the second one may be misheard too.
+        let once = vec![Learned { heard: "trelo".into(), meant: "Trello".into(), count: 1, last: 0 }];
+        assert_eq!(apply_learned("abre o trelo", &once), "abre o trelo");
     }
 
     #[test]
@@ -664,6 +669,11 @@ mod tests {
         // Everyday words stay.
         assert_eq!(apply_vocab("marca dentista amanhã", &v), "marca dentista amanhã");
         assert_eq!(apply_vocab("que horas são", &v), "que horas são");
+        // A short name only when it sounds the same: these are everyday words.
+        let names = vec!["Marcos".to_string(), "Carla".to_string(), "Pastor".to_string(), "Trabalho".to_string(), "Renata".to_string()];
+        for s in ["ele marcou comigo", "manda uma carta", "abre a pasta", "estou trabalhando", "paga a renda"] {
+            assert_eq!(apply_vocab(s, &names), s);
+        }
     }
 
     #[test]

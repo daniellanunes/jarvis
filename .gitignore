@@ -21,3 +21,7 @@ marketing/out/
 
 # Local voice cloning environment (marketing/voz/voz_local.py)
 marketing/voz/.venv-local/
+
+# Raw Blender renders (tools/mascots3d/build.py); the app uses the packed sheets in src/mochi/sprites
+tools/mascots3d/out*/
+tools/mascots3d/*.png

@@ -4,7 +4,7 @@
 
 import { h } from "./dom";
 import { State } from "../core/state";
-import { drawWardrobeIcon } from "../mochi/outfits";
+import { drawWardrobeIcon, wardrobeIconReady } from "../mochi/outfits";
 import {
   OUTFIT_KEYS, OUTFIT_SELECTIONS, WARDROBE_STRINGS, parseOutfit, resolveOutfit, seasonalOutfit,
   wardrobeHeader, type Outfit, type OutfitSelection,
@@ -34,6 +34,8 @@ export function buildWardrobe(actions: ViewActions): ViewHost {
 
   let hovered: OutfitSelection | null = null;
   let drawnSeason: Outfit | null = null;
+  // The 3D accessories' sheets load in the background: icons drawn before are redrawn.
+  let pending = true;
   let drawnLanguage = language();
   const items = new Map<OutfitSelection, { button: HTMLButtonElement; canvas: HTMLCanvasElement }>();
 
@@ -67,8 +69,9 @@ export function buildWardrobe(actions: ViewActions): ViewHost {
   /** Icons are drawn once; only "auto" changes, with the season and its badge's language. */
   const drawIcons = () => {
     const season = seasonalOutfit(new Date());
-    if (season === drawnSeason && drawnLanguage === language()) return;
-    const first = drawnSeason == null;
+    if (season === drawnSeason && drawnLanguage === language() && !pending) return;
+    const first = drawnSeason == null || pending;
+    pending = [...items.keys()].some((sel) => !wardrobeIconReady(sel, season));
     drawnSeason = season;
     drawnLanguage = language();
     const dpr = Math.min(2, window.devicePixelRatio || 1);

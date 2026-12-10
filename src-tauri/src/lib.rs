@@ -33,7 +33,6 @@ mod jarvis_store;
 mod jarvis_tools;
 mod local_chat;
 mod log;
-mod mascots;
 mod home_assistant;
 mod meetings;
 mod microsoft;
@@ -139,6 +138,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
     jarvis_config::apply_settings(&settings);
     pc_monitor::configure(settings.jarvis_notch_pc, settings.jarvis_notch_fps, settings.jarvis_notch_net);
     pc_monitor::set_game_other_screen(settings.jarvis_game_other_screen);
+    pc_monitor::set_suspend(settings.jarvis_suspend);
     if let Err(err) = settings::save(&settings) {
         log::line(format!("could not save settings: {err}"));
     }
@@ -774,6 +774,7 @@ pub fn run() {
     jarvis_config::apply_settings(&loaded);
     let (loaded_pc, loaded_fps, loaded_net) = (loaded.jarvis_notch_pc, loaded.jarvis_notch_fps, loaded.jarvis_notch_net);
     pc_monitor::set_game_other_screen(loaded.jarvis_game_other_screen);
+    pc_monitor::set_suspend(loaded.jarvis_suspend);
     let loaded_autostart = loaded.autostart;
     let gate = Arc::new(PollGate::new());
 
@@ -935,10 +936,6 @@ pub fn run() {
             trello::trello_add_card,
             trello::trello_set_done,
             trello::trello_archive,
-            mascots::mascot_list,
-            mascots::mascot_save,
-            mascots::mascot_file,
-            mascots::mascot_delete,
             whatsapp::whatsapp_take_read_plan,
             whatsapp::whatsapp_play_wait,
             meetings::meeting_start,
