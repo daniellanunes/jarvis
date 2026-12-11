@@ -1334,8 +1334,41 @@ async fn groq_transcribe(key: &str, bytes: Vec<u8>, mime: &str) -> Result<String
     Err(format!("Groq Whisper ({status}): {}", body["error"]["message"].as_str().unwrap_or("falha na transcrição")))
 }
 
+/// No account that turns audio into text (Claude cannot): what to connect.
+pub const NO_STT_ACCOUNT: &str =
+    "Conecte uma conta que transforma áudio em texto — Groq (grátis), Gemini ou OpenAI (chave de API) — em Ajustes → IA & Voz para usar a voz. O Claude não transcreve áudio.";
+
+const OPENAI_TRANSCRIBE_URL: &str = "https://api.openai.com/v1/audio/transcriptions";
+const OPENAI_TRANSCRIBE_MODEL: &str = "gpt-4o-mini-transcribe";
+
+async fn openai_transcribe(key: &str, bytes: Vec<u8>, mime: &str) -> Result<String, String> {
+    let ext = if mime.contains("wav") {
+        "wav"
+    } else if mime.contains("ogg") {
+        "ogg"
+    } else if mime.contains("mp4") || mime.contains("m4a") {
+        "m4a"
+    } else {
+        "webm"
+    };
+    let part = reqwest::multipart::Part::bytes(bytes).file_name(format!("voice.{ext}")).mime_str(mime).map_err(|e| e.to_string())?;
+    let form = reqwest::multipart::Form::new()
+        .part("file", part)
+        .text("model", OPENAI_TRANSCRIBE_MODEL)
+        .text("language", "pt")
+        .text("prompt", whisper_prompt())
+        .text("response_format", "json");
+    let res = http_client()?.post(OPENAI_TRANSCRIBE_URL).bearer_auth(key).multipart(form).send().await.map_err(|e| net_err("OpenAI", e))?;
+    let status = res.status();
+    let body: serde_json::Value = res.json().await.map_err(|e| format!("Resposta inválida da OpenAI: {e}"))?;
+    if status.is_success() {
+        return Ok(drop_prompt_echo(body["text"].as_str().unwrap_or("")));
+    }
+    Err(format!("OpenAI ({status}): {}", body["error"]["message"].as_str().unwrap_or("falha na transcrição")))
+}
+
 /// Speech to text. Tries every saved Groq key, then every Gemini key, then the
-/// Gemini account; a key that hits its quota rests for a while (60 s on Groq,
+/// Gemini account, then every OpenAI API key; a key that hits its quota rests for a while (60 s on Groq,
 /// 5 min on Gemini) so the others take over instead of failing every time.
 #[tauri::command]
 pub async fn jarvis_transcribe(audio_base64: String, mime_type: String) -> Result<String, String> {
@@ -1415,11 +1448,35 @@ pub async fn transcribe_raw(audio_base64: String, mime_type: String) -> Result<S
         }
     }
 
-    if tried == 0 && (!groq.is_empty() || !gemini.is_empty()) {
+    // OpenAI: API keys only (a ChatGPT sign-in cannot transcribe).
+    let mut openai: Vec<String> = jarvis_accounts::usable_accounts("openai").into_iter().filter(|(a, _)| a.auth_method == "api_key").map(|(_, t)| t).collect();
+    if let Some((t, m)) = jarvis_accounts::get_active_credentials("openai") {
+        if m == "api_key" && !openai.contains(&t) {
+            openai.insert(0, t);
+        }
+    }
+    for key in &openai {
+        let id = stt_key("openai", key);
+        if stt_resting(&id) {
+            continue;
+        }
+        tried += 1;
+        match openai_transcribe(key, bytes.clone(), &mime).await {
+            Ok(text) => return Ok(text),
+            Err(e) => {
+                if is_quota(&e) {
+                    stt_rest(&id, 60);
+                }
+                errors.push(e);
+            }
+        }
+    }
+
+    if tried == 0 && (!groq.is_empty() || !gemini.is_empty() || !openai.is_empty()) {
         return Err("429: todas as chaves de transcrição estão no limite agora; tente de novo em um minuto.".into());
     }
     match errors.len() {
-        0 => Err("Conecte uma conta Groq ou Gemini em Ajustes → IA & Voz para transcrição de voz.".into()),
+        0 => Err(NO_STT_ACCOUNT.into()),
         1 => Err(errors.remove(0)),
         _ => Err(format!("Nenhuma chave conseguiu transcrever. {}", errors.join(" · "))),
     }

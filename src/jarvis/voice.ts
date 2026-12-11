@@ -33,11 +33,23 @@ function vlog(line: string) {
   void Bridge.jarvisLog(`voice: ${line}`).catch(() => {});
 }
 
+/**
+ * The connected account that will turn the voice into text, in the order the
+ * transcription tries them (Groq, Gemini, OpenAI with an API key) — or null:
+ * then the voice cannot work. Claude cannot transcribe audio.
+ */
+export function voiceAccount(accounts: readonly { provider: string; authMethod: string }[], groqKey = false): "Groq" | "Gemini" | "OpenAI" | null {
+  if (groqKey || accounts.some((a) => a.provider === "groq")) return "Groq";
+  if (accounts.some((a) => a.provider === "gemini")) return "Gemini";
+  if (accounts.some((a) => a.provider === "openai" && a.authMethod === "api_key")) return "OpenAI";
+  return null;
+}
+
 export type TranscribeErrorKind = "account" | "quota" | "other";
 
 /** What a transcription error means for the user. */
 export function transcribeErrorKind(error: string): TranscribeErrorKind {
-  if (/conecte uma conta|groq ou gemini|no (stt|transcription) provider/i.test(error)) return "account";
+  if (/conecte uma conta|transforma áudio em texto|groq ou gemini|no (stt|transcription) provider/i.test(error)) return "account";
   if (/429|quota|limite|rate/i.test(error)) return "quota";
   return "other";
 }
@@ -103,7 +115,7 @@ export class JarvisVoice {
     const kind = transcribeErrorKind(error);
     const text =
       kind === "account"
-        ? "Para entender sua voz, o Jarvis precisa de uma conta Groq (grátis) ou Gemini. Conecte em Ajustes → IA & Voz."
+        ? "Para entender sua voz, conecte uma conta que transforma áudio em texto: Groq (grátis), Gemini ou OpenAI (chave de API), em Ajustes → IA & Voz. O Claude não transcreve áudio."
         : kind === "quota"
           ? "Limite de transcrição atingido. Tente de novo em um minuto."
           : heard

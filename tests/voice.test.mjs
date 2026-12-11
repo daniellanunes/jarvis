@@ -74,7 +74,16 @@ test("the voice does not read markdown, links or emoji", () => {
 
 test("a transcription error says what to do", async () => {
   const { transcribeErrorKind } = await import("../src/jarvis/voice.ts");
-  assert.equal(transcribeErrorKind("Conecte uma conta Groq ou Gemini em Ajustes → IA & Voz para transcrição de voz."), "account");
+  assert.equal(transcribeErrorKind("Conecte uma conta que transforma áudio em texto — Groq (grátis), Gemini ou OpenAI (chave de API) — em Ajustes → IA & Voz para usar a voz."), "account");
   assert.equal(transcribeErrorKind("HTTP 429 Too Many Requests"), "quota");
   assert.equal(transcribeErrorKind("error sending request"), "other");
+});
+
+test("the voice needs an account that turns audio into text", async () => {
+  const { voiceAccount } = await import("../src/jarvis/voice.ts");
+  assert.equal(voiceAccount([{ provider: "claude", authMethod: "oauth" }]), null, "Claude does not transcribe");
+  assert.equal(voiceAccount([{ provider: "openai", authMethod: "oauth" }]), null, "a ChatGPT sign-in does not either");
+  assert.equal(voiceAccount([{ provider: "openai", authMethod: "api_key" }]), "OpenAI");
+  assert.equal(voiceAccount([{ provider: "gemini", authMethod: "oauth" }]), "Gemini");
+  assert.equal(voiceAccount([{ provider: "claude", authMethod: "oauth" }], true), "Groq");
 });

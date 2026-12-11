@@ -236,13 +236,15 @@ Tudo se configura dentro do Jarvis: clique no notch → **Ajustes** (ou no ícon
 
 Ajustes → **IA & Voz** → **Conexão com IAs** → **API Keys**. Basta uma; quanto mais, melhor (o Jarvis troca entre elas se uma falhar).
 
-| IA | Onde pegar a chave | Observação |
-|---|---|---|
-| **Google Gemini** (recomendado) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) — ou login com a sua conta Google (precisa da **Gemini API** ativada no projeto do [passo 4.1](#4-google-agenda-e-gmail)) | Grátis, rápido e lê imagens (tela). Pode cadastrar várias chaves. |
-| **Groq** | [console.groq.com/keys](https://console.groq.com/keys) | Grátis e muito rápido; também transcreve sua voz. |
-| **OpenAI** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | Pago por uso; lê imagens. |
-| **Claude** | Sua conta Claude (Pro/Max) pelo **Claude Code** — veja abaixo — ou uma chave em [console.anthropic.com](https://console.anthropic.com/settings/keys) | Com a conta, usa o seu plano; a chave é paga por uso. |
-| **Ollama** (local) | [ollama.com](https://ollama.com) | Roda no seu PC, sem internet. |
+> 🎙️ **Para usar a voz, conecte pelo menos uma conta que transforma áudio em texto: Groq, Gemini ou OpenAI (chave de API).** Qualquer uma serve; o Jarvis tenta nessa ordem e passa para a próxima se uma falhar. O **Claude** e o **Ollama** respondem, mas não transcrevem áudio, e o login do ChatGPT também não. Com só eles, use o chat digitando. Em **Contas**, um aviso no topo diz se a voz está pronta e qual conta faz a transcrição.
+
+| IA | Onde pegar a chave | Transcreve a voz? | Observação |
+|---|---|---|---|
+| **Google Gemini** (recomendado) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) — ou login com a sua conta Google (precisa da **Gemini API** ativada no projeto do [passo 4.1](#4-google-agenda-e-gmail)) | ✅ Sim | Grátis, rápido e lê imagens (tela). Pode cadastrar várias chaves. |
+| **Groq** | [console.groq.com/keys](https://console.groq.com/keys) | ✅ Sim (grátis) | Grátis e muito rápido. |
+| **OpenAI** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | ✅ Sim, com chave de API | Pago por uso; lê imagens. O login do ChatGPT não transcreve. |
+| **Claude** | Sua conta Claude (Pro/Max) pelo **Claude Code** — veja abaixo — ou uma chave em [console.anthropic.com](https://console.anthropic.com/settings/keys) | ❌ Não | Com a conta, usa o seu plano; a chave é paga por uso. |
+| **Ollama** (local) | [ollama.com](https://ollama.com) | ❌ Não | Roda no seu PC, sem internet. |
 
 **Claude com a sua conta (sem chave de API):** em **Contas** → **Claude (Anthropic)** → **Entrar com Claude Code**. Abre uma janela que instala o [Claude Code](https://code.claude.com/docs/en/setup) (instalador oficial da Anthropic, só na primeira vez) e pede o login da sua conta Claude no navegador — o mesmo login do Claude Code. Depois, o Jarvis usa o Claude pelo próprio Claude Code, com o seu plano. Ele é um pouco mais lento que uma chave (uns segundos a mais por resposta).
 
@@ -294,7 +296,7 @@ O que esperar:
 - **Leve**: com placa de vídeo, o modelo roda nela (no PC de testes, RX 6650 XT: ≈1,4 GB de memória da placa e ≈200 MB de RAM). Sem placa, roda no processador. Parado, o Ollama descarrega o modelo depois de 5 minutos.
 - **Rápido depois da primeira**: a primeira pergunta após um tempo parado leva uns 5–15 s (carrega o modelo e lê as instruções); as seguintes, de 1 a 3 s.
 - **Limites de um modelo pequeno**: conversa simples, lembretes e timers funcionam; ele erra mais em pedidos complicados e pode inventar fatos. Volume, música, abrir apps e sites, agenda e “bom dia” nem passam pela IA — funcionam offline de qualquer jeito.
-- **Voz**: a palavra “Jarvis” é reconhecida no PC, mas **entender o comando falado precisa de internet** (Groq/Gemini). Sem internet, digite no chat. A resposta falada usa a voz do Windows, que funciona offline.
+- **Voz**: a palavra “Jarvis” é reconhecida no PC, mas **entender o comando falado precisa de internet** e de uma conta que transcreva áudio (Groq, Gemini ou OpenAI com chave). Sem internet, digite no chat. A resposta falada usa a voz do Windows, que funciona offline.
 
 ### 2. Voz: microfone e cadastro da sua voz
 
@@ -841,6 +843,7 @@ Ajustes → **IA & Voz** → **Sobre** → **Backup das configurações**: **Exp
 | Precisa gritar / chamar várias vezes | Ajustes → IA & Voz → **Microfone**: escolha o microfone em que você fala; depois faça o **cadastro da sua voz** (passo 2). |
 | Ouve “Jarvis” mas não o comando | Fale o comando logo depois do “Jarvis” (até ~6 s), em voz normal. Em lugar barulhento, use **Ctrl+Alt+V**. |
 | Acorda sozinho | Sensibilidade do chamado → **Mais rigoroso**, ou **Refazer cadastro**. |
+| Ele mostra “Fala…” e não faz nada / “conecte uma conta que transforma áudio em texto” | Nenhuma conta conectada transcreve áudio (o Claude não transcreve). Conecte Groq (grátis), Gemini ou OpenAI com chave em Ajustes → IA & Voz. |
 | “Limite de transcrição atingido” | As chaves gratuitas (Groq/Gemini) chegaram ao limite por minuto/dia. Com o cadastro de voz isso quase não acontece; cadastre mais chaves em Ajustes → IA & Voz. |
 | FPS não aparece | Ligue *Medidor de FPS*, abra o Jarvis como administrador e deixe o jogo em primeiro plano. Em tela cheia exclusiva, ele aparece no **outro monitor**. |
 | Entende palavras erradas (nomes, jogos) | Repita o pedido certo logo em seguida (ou diga *“não é X, é Y”*): ele aprende a correção. Para nomes que ele nunca viu, Ajustes → IA & Voz → **Microfone** → *Palavras que o Jarvis deve conhecer*: escreva-as separadas por vírgula. |

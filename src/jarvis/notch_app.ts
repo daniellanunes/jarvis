@@ -35,7 +35,7 @@ import type { WaReadPlan } from "../core/bridge";
 import type { Outfit } from "../mochi/wardrobe";
 import { CATEGORY_META, renderMemoryGraph } from "../dashboard/memory_graph";
 import { clear, h } from "../views/dom";
-import { Voice, asksBack, listenCue, setAssistantName } from "./voice";
+import { Voice, asksBack, listenCue, setAssistantName, voiceAccount } from "./voice";
 import { createMusicPanel } from "./music_panel";
 import { createAgendaPanel, eventSpan } from "./agenda_panel";
 import { createTrelloPanel } from "./trello_panel";
@@ -4439,10 +4439,10 @@ export async function startJarvisNotch(root: HTMLElement) {
     const agents = getAgentsList();
 
     const PROVIDERS: { id: AiProviderId; avatar: string; name: string; desc: string }[] = [
-      { id: "claude", avatar: "C", name: "Claude (Anthropic)", desc: "Conta Claude / Anthropic" },
-      { id: "gemini", avatar: "G", name: "Gemini (Google)", desc: "Conta Google / Gemini" },
-      { id: "openai", avatar: "O", name: "OpenAI (ChatGPT)", desc: "Conta ChatGPT / OpenAI" },
-      { id: "groq", avatar: "Q", name: "Groq", desc: "Conta Groq (Llama & Whisper)" },
+      { id: "claude", avatar: "C", name: "Claude (Anthropic)", desc: "Conta Claude / Anthropic · não transcreve voz" },
+      { id: "gemini", avatar: "G", name: "Gemini (Google)", desc: "Conta Google / Gemini · transcreve voz" },
+      { id: "openai", avatar: "O", name: "OpenAI (ChatGPT)", desc: "Conta ChatGPT / OpenAI · transcreve voz com chave de API" },
+      { id: "groq", avatar: "Q", name: "Groq", desc: "Conta Groq (Llama & Whisper) · transcreve voz, grátis" },
     ];
 
     if (aiUsage === null) {
@@ -4750,6 +4750,17 @@ export async function startJarvisNotch(root: HTMLElement) {
             }),
           ),
         ),
+        // The voice needs an account that turns audio into text.
+        (() => {
+          const stt = voiceAccount(accounts, groqOk);
+          return h("div", {
+            class: `tt-note ${stt ? "" : "err"}`,
+            style: "margin:8px 0",
+            text: stt
+              ? `🎙️ Voz pronta: a transcrição usa a sua conta ${stt}.`
+              : "🎙️ Para usar a voz, conecte uma conta que transforma áudio em texto: Groq (grátis), Gemini ou OpenAI (chave de API). O Claude responde, mas não transcreve áudio.",
+          });
+        })(),
         ...(authSubTab === "accounts"
           ? PROVIDERS.map(renderProviderCard)
           : [
