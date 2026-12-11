@@ -251,8 +251,16 @@ fn detector_config(threshold: f32) -> RustpotterConfig {
     let mut c = RustpotterConfig::default(); // 16 kHz mono f32 in
     c.detector.threshold = threshold.clamp(0.3, 0.8);
     c.detector.avg_threshold = (threshold * 0.4).clamp(0.12, 0.35);
-    c.detector.min_scores = 4;
+    // A real "Jarvis" scores high across many 30 ms frames; a fleeting look-alike
+    // (a word, a bit of music) in only one or two. More positive frames is the
+    // main guard against the name firing on its own (Rustpotter's default is 5).
+    c.detector.min_scores = 6;
     c.filters.gain_normalizer.enabled = true;
+    // Rustpotter's default max_gain is 1.0: it only ever attenuates a frame louder
+    // than the enrollment and never boosts a quiet one, so a "Jarvis" said softly
+    // or from across the room scored too low and took several tries. Up to 4×.
+    c.filters.gain_normalizer.min_gain = 0.2;
+    c.filters.gain_normalizer.max_gain = 4.0;
     c
 }
 
