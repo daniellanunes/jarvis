@@ -649,7 +649,22 @@ fn shortcuts_suspend(app: AppHandle, shared: State<Shared>, suspended: bool) {
 /// for the *same* arguments as the island (see `additionalBrowserArgs` in
 /// tauri.conf.json) — a mismatch makes the second window come up blank, with no
 /// error anywhere.
-pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream";
+/// The WebView2 switches of every window that shares the app's data folder.
+/// They must be exactly the island's (`additionalBrowserArgs` in
+/// tauri.conf.json): WebView2 refuses a second window with other switches on
+/// the same folder (HRESULT 0x8007139F) — Ajustes, the dashboard and the
+/// desktop Mochi failed to open. WhatsApp has its own folder.
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-background-timer-throttling --disable-renderer-backgrounding";
+
+#[cfg(test)]
+mod browser_args_tests {
+    #[test]
+    fn every_window_opens_webview2_with_the_islands_switches() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let island = conf["app"]["windows"][0]["additionalBrowserArgs"].as_str().unwrap();
+        assert_eq!(island, super::BROWSER_ARGS);
+    }
+}
 
 /// In a dev build the pages are served by Vite, so the second window needs the
 /// absolute dev URL; a bundled build resolves it inside the app bundle.
