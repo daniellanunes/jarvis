@@ -47,6 +47,7 @@ mod openai_compat;
 mod pc_control;
 mod pc_guard;
 mod pc_monitor;
+mod win_events;
 mod pipe;
 mod platform;
 #[cfg(target_os = "linux")]
@@ -1071,6 +1072,7 @@ pub fn run() {
             island::spawn_cursor_poll(handle.clone(), gate.clone());
             island::spawn_screen_follow(handle.clone(), gate.clone());
             pc_monitor::spawn(handle.clone());
+            win_events::spawn(handle.clone());
             media_sessions::spawn(handle.clone());
             routines::spawn(handle.clone());
             alerts::spawn(handle.clone());

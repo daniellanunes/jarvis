@@ -28,7 +28,7 @@ import {
 import { Sound } from "../core/sound";
 import { State, type Settings } from "../core/state";
 import { BODY_FINISHES, BotEngine, hexToRGB, type BodyFinish, type EyeShape } from "../mochi/engine";
-import { MascotLife, voiceLevel } from "../mochi/life";
+import { MascotLife, WINDOWS_EVENTS, voiceLevel, type WindowsEvent } from "../mochi/life";
 import type { BotStateName } from "../core/layout";
 import { SPECIES, parseSpecies, speciesInfo, type Species } from "../mochi/species";
 import type { WaReadPlan } from "../core/bridge";
@@ -5699,6 +5699,13 @@ export async function startJarvisNotch(root: HTMLElement) {
       meetingRec = { id: r.id, title: r.title, startedAt: Date.now() - r.elapsedSecs * 1000 };
       render();
     }
+  });
+
+  // What the user does in Windows (a screenshot, a pen drive, the charger…):
+  // the mascot reacts — not while suspended over a game or a video.
+  await onEvent<string>("mascot-event", (kind) => {
+    if (asleep() || !(WINDOWS_EVENTS as readonly string[]).includes(kind)) return;
+    life.react(kind as WindowsEvent);
   });
 
   // Routines started by their trigger, and their "say:" steps.

@@ -18,7 +18,14 @@
 
 import { Ease } from "../core/anim";
 import type { BotStateName } from "../core/layout";
-import type { BotEngine } from "./engine";
+import type { BotEngine, EyeShape } from "./engine";
+
+/** What the user did in Windows that the mascot reacts to (win_events.rs). */
+export const WINDOWS_EVENTS = [
+  "screenshot", "copy", "usbIn", "usbOut", "chargerIn", "chargerOut",
+  "batteryLow", "back", "download", "trash", "dizzy",
+] as const;
+export type WindowsEvent = (typeof WINDOWS_EVENTS)[number];
 
 export interface LifeSignals {
   listening: boolean;
@@ -126,6 +133,7 @@ export class MascotLife {
   private glance: { look: [number, number]; until: number } | null = null;
   private prevMood: Mood = "idle";
   private voice = 0;
+  private lastCopy = -999;
   /** Things to do once on every engine, at the next frame. */
   private queued: ((e: BotEngine) => void)[] = [];
 
@@ -167,6 +175,130 @@ export class MascotLife {
     const look = lookAt(dx, dy);
     this.pointer = look ? { look, at: now() } : null;
     if (look) this.activity();
+  }
+
+  /**
+   * Something the user did in Windows (win_events.rs): the mascot reacts.
+   * With reduced motion only the face changes. A copy reacts once in a while
+   * (it happens a lot).
+   */
+  react(kind: WindowsEvent): void {
+    const t = now();
+    if (kind === "copy" && t - this.lastCopy < 8) return;
+    if (kind === "copy") this.lastCopy = t;
+    this.activity();
+    const eyes = (e: BotEngine, shape: EyeShape, secs: number) => {
+      e.eyeOverride = shape;
+      e.eyeOverrideUntil = now() + secs;
+    };
+    const side = Math.random() < 0.5 ? -1 : 1;
+    switch (kind) {
+      case "screenshot":
+        // "Xis!": a pose with a squint, the flash, star eyes after.
+        this.glance = { look: [0, -0.05], until: t + 1.4 };
+        this.queued.push((e) => {
+          eyes(e, "happy", 0.45);
+          setTimeout(() => eyes(e, "star", 1.1), 450);
+          if (e.still) return;
+          e.anim("tilt", [[0.16 * side, 160, Ease.out], [0.16 * side, 700, Ease.lin], [0, 260, Ease.inOut]]);
+          e.anim("flash", [[0, 380, Ease.lin], [1, 40, Ease.out], [0, 520, Ease.out]]);
+          setTimeout(() => e.emit("star", 4), 420);
+        });
+        break;
+      case "copy":
+        // "Nham": a look at it, then swallows what was copied.
+        this.glance = { look: [0.5 * side, 0.3], until: t + 0.9 };
+        this.queued.push((e) => {
+          e.triggerEmote("surprised", 0.4);
+          setTimeout(() => eyes(e, "happy", 0.9), 400);
+          if (e.still) return;
+          setTimeout(() => {
+            e.gulp();
+            e.anim("oy", [[-0.12, 120, Ease.out], [0, 280, Ease.back]]);
+          }, 380);
+          setTimeout(() => e.emit("heart", 1), 900);
+        });
+        break;
+      case "usbIn":
+        // Something plugged in: a look down, surprised, a hop.
+        this.glance = { look: [0.6 * side, 0.55], until: t + 1.6 };
+        this.queued.push((e) => {
+          e.triggerEmote("surprised", 0.9);
+          if (e.still) return;
+          e.squash();
+          e.anim("oy", [[-0.16, 140, Ease.out], [0, 320, Ease.back]]);
+          setTimeout(() => e.emit("spark", 3), 200);
+        });
+        break;
+      case "usbOut":
+        // Unplugged: "tchau".
+        this.glance = { look: [0.5 * side, 0.4], until: t + 1.6 };
+        this.queued.push((e) => {
+          eyes(e, "happy", 1.4);
+          if (!e.still) e.wave(1.1);
+        });
+        break;
+      case "chargerIn":
+        // Energy: star eyes, a stretch up and sparks.
+        this.queued.push((e) => {
+          eyes(e, "star", 1.3);
+          if (e.still) return;
+          e.anim("sy", [[1.16, 220, Ease.out], [1.16, 240, Ease.lin], [1, 360, Ease.back]]);
+          e.anim("sx", [[0.9, 220, Ease.out], [0.9, 240, Ease.lin], [1, 360, Ease.back]]);
+          e.emit("spark", 7);
+        });
+        break;
+      case "chargerOut":
+        this.queued.push((e) => {
+          e.triggerEmote("surprised", 0.7);
+          if (!e.still) e.anim("oy", [[0.06, 120, Ease.out], [0, 260, Ease.back]]);
+        });
+        break;
+      case "batteryLow":
+        // Tired, sweating: plug me in.
+        this.queued.push((e) => {
+          eyes(e, "tired", 3.2);
+          if (e.still) return;
+          e.anim("sy", [[0.9, 500, Ease.inOut], [0.9, 1600, Ease.lin], [1, 600, Ease.inOut]]);
+          e.emit("sweat", 3);
+        });
+        break;
+      case "back":
+        // Back at the PC: a hello.
+        this.queued.push((e) => (e.still ? eyes(e, "happy", 1.5) : e.greet()));
+        break;
+      case "download":
+        // Caught it: a hop, a swallow and sparks.
+        this.queued.push((e) => {
+          e.triggerEmote("happy", 1.3);
+          if (e.still) return;
+          e.anim("oy", [[-0.24, 140, Ease.out], [0, 340, Ease.back]]);
+          setTimeout(() => e.gulp(), 420);
+          e.emit("spark", 4);
+        });
+        break;
+      case "trash":
+        // The bin emptied: shakes the dust off, all clean.
+        this.queued.push((e) => {
+          eyes(e, "closed", 0.7);
+          setTimeout(() => eyes(e, "happy", 0.9), 700);
+          if (e.still) return;
+          e.anim("ox", [[-0.08, 80, Ease.inOut], [0.08, 90, Ease.inOut], [-0.07, 90, Ease.inOut], [0.06, 90, Ease.inOut], [0, 110, Ease.out]]);
+          e.anim("tilt", [[-0.12, 80, Ease.inOut], [0.12, 90, Ease.inOut], [-0.1, 90, Ease.inOut], [0.08, 90, Ease.inOut], [0, 110, Ease.out]]);
+          setTimeout(() => e.emit("star", 3), 500);
+        });
+        break;
+      case "dizzy":
+        // Too many windows too fast: spiral eyes and a wobble.
+        this.queued.push((e) => {
+          eyes(e, "spiral", 2.2);
+          if (e.still) return;
+          e.anim("tilt", [[0.2, 220, Ease.inOut], [-0.2, 300, Ease.inOut], [0.16, 300, Ease.inOut], [-0.12, 300, Ease.inOut], [0, 300, Ease.inOut]]);
+          e.anim("ox", [[0.05, 220, Ease.inOut], [-0.05, 300, Ease.inOut], [0.04, 300, Ease.inOut], [0, 300, Ease.inOut]]);
+          setTimeout(() => e.emit("sweat", 2), 600);
+        });
+        break;
+    }
   }
 
   /** A double click: a somersault. */

@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DROWSY_AFTER, MascotLife, SLEEP_AFTER, fidgetGap, lookAt, moodOf, pickFidget, stateOf, syllable, voiceLevel } from "../src/mochi/life.ts";
+import { DROWSY_AFTER, MascotLife, SLEEP_AFTER, WINDOWS_EVENTS, fidgetGap, lookAt, moodOf, pickFidget, stateOf, syllable, voiceLevel } from "../src/mochi/life.ts";
 
 const quiet = { listening: false, voice: 0, thinking: false, working: false, speaking: false, approval: false, music: false, quiet: false, reducedMotion: false };
 
@@ -98,4 +98,43 @@ test("the director drives every engine and returns the state", () => {
   assert.equal(a.still, true);
   assert.equal(a.pulse, 0);
   assert.ok(a.calls.includes("roll"), "the engine itself skips the motion when still");
+});
+
+test("every Windows action gets a reaction; reduced motion keeps only the face", () => {
+  const fake = (still) => {
+    const calls = [];
+    return {
+      calls, still, pulse: 0, lean: 0, lookX: 0, lookY: 0, danceAmp: 1,
+      eyeOverride: null, eyeOverrideUntil: 0,
+      setDancing() {},
+      triggerEmote(e) { calls.push(`emote:${e}`); },
+      anim(p) { calls.push(`anim:${p}`); },
+      squash() { calls.push("squash"); },
+      emit(p) { calls.push(`emit:${p}`); },
+      blink() {}, doRoll() {}, gulp() { calls.push("gulp"); },
+      wave() { calls.push("wave"); }, greet() { calls.push("greet"); },
+    };
+  };
+  for (const kind of WINDOWS_EVENTS) {
+    const e = fake(false);
+    const life = new MascotLife();
+    life.react(kind);
+    life.tick([e], quiet);
+    assert.ok(e.calls.length > 0 || e.eyeOverride, `${kind} does something`);
+
+    const s = fake(true);
+    const calm = new MascotLife();
+    calm.react(kind);
+    calm.tick([s], { ...quiet, reducedMotion: true });
+    assert.ok(!s.calls.some((c) => c.startsWith("anim:") || c === "squash" || c === "wave"), `${kind}: no motion when still`);
+  }
+  // A copy happens a lot: once in a while is enough.
+  const e = fake(false);
+  const life = new MascotLife();
+  life.react("copy");
+  life.tick([e], quiet);
+  const n = e.calls.length;
+  life.react("copy");
+  life.tick([e], quiet);
+  assert.equal(e.calls.length, n);
 });

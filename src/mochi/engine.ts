@@ -44,7 +44,7 @@ interface Tween {
 type PropKey =
   | "yaw" | "pitch" | "roll" | "tilt" | "open" | "sx" | "sy"
   | "oy" | "ox" | "tint" | "morph" | "hands" | "blush" | "es" | "badgeS"
-  | "outfitPresence";
+  | "outfitPresence" | "flash";
 
 interface BotStateCfg {
   color: RGB;
@@ -369,6 +369,8 @@ export class BotEngine {
   yaw = 0; pitch = 0; roll = 0; tilt = 0; open = 1;
   sx = 1; sy = 1; oy = 0; ox = 0;
   tint = 0; morph = 0; hands = 0; blush = 0; es = 1; badgeS = 0;
+  /** A camera flash over the mascot (a screenshot), 0…1. */
+  flash = 0;
 
   // Outfit (the main Mochi only — minis never wear one). `outfit` is what is
   // drawn; it changes only once the previous one has left.
@@ -587,6 +589,20 @@ export class BotEngine {
       this.eyeOverride = "happy";
       this.eyeOverrideUntil = now() + 0.3;
     }, 1750);
+  }
+
+  /** A wave with one hand, no sound (a pen drive leaving: "tchau"). */
+  wave(seconds = 1.2) {
+    const t = now();
+    const tok = ++this.greetToken;
+    this.waveStart = t + 0.25;
+    this.waveUntil = t + 0.25 + seconds;
+    this.anim("hands", [[1, 240, Ease.out]]);
+    setTimeout(() => {
+      if (this.greetToken !== tok) return;
+      this.waveUntil = 0;
+      this.anim("hands", [[0, 200, Ease.inOut]]);
+    }, (0.25 + seconds) * 1000);
   }
 
   interruptGreet() {
@@ -1167,6 +1183,14 @@ export class BotEngine {
       this.drawBadge(x, this.badge, R, cx, cy);
     }
     this.drawParticles(x, R, cx, cy);
+    if (this.flash > 0.01 && !this.isMini) {
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 2.4);
+      g.addColorStop(0, `rgba(255,255,255,${0.9 * this.flash})`);
+      g.addColorStop(0.45, `rgba(255,255,255,${0.45 * this.flash})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      x.fillStyle = g;
+      x.fillRect(cx - R * 2.4, cy - R * 2.4, R * 4.8, R * 4.8);
+    }
   }
 
   /**

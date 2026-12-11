@@ -3,10 +3,12 @@
 //   /dev/species-preview.html                     → all species, their colours
 //   ?only=cat,fox  &size=120  &light  &outfit=halo  &eye=wide
 //   &pitch=0.3  (looking up) / -0.3 (down)   &pixel (8-bit)
+//   &react=screenshot  (or &react=all) the reaction to a Windows action, every 3 s
 
 import { BotEngine, hexToRGB, type EyeShape } from "../src/mochi/engine";
 import { SPECIES, type Species } from "../src/mochi/species";
 import type { Outfit } from "../src/mochi/wardrobe";
+import { MascotLife, WINDOWS_EVENTS, type WindowsEvent } from "../src/mochi/life";
 
 const params = new URLSearchParams(location.search);
 const only = params.get("only")?.split(",");
@@ -41,7 +43,7 @@ for (const sp of list) {
     e.bodyColor = hexToRGB(params.get("color") ?? sp.color);
     e.setOutfit((params.get("outfit") as Outfit) ?? "none", false);
     e.setState((params.get("state") as never) ?? "idle", true);
-    e.still = true;
+    e.still = !params.has("react");
     e.pixel = params.has("pixel");
     if (params.get("eye")) {
       e.permanentEye = params.get("eye") as EyeShape;
@@ -55,13 +57,33 @@ for (const sp of list) {
   rows.append(row);
 }
 
+// Reactions to Windows actions, one after the other.
+const life = new MascotLife();
+const reactTo = params.get("react");
+const kinds: WindowsEvent[] = reactTo === "all" ? [...WINDOWS_EVENTS] : reactTo ? [reactTo as WindowsEvent] : [];
+let k = 0;
+const label = document.createElement("div");
+label.style.cssText = "position:fixed;top:6px;right:10px;color:#ccc;font:14px system-ui";
+document.body.append(label);
+if (kinds.length) {
+  const next = () => {
+    const kind = kinds[k++ % kinds.length];
+    label.textContent = kind;
+    life.react(kind);
+  };
+  setTimeout(next, 800);
+  setInterval(next, 3000);
+}
+const quiet = { listening: false, voice: 0, thinking: false, working: false, speaking: false, approval: false, music: false, quiet: false, reducedMotion: false };
+
 function frame() {
+  if (kinds.length) life.tick(engines.map((x) => x.e), quiet);
   for (const { e, ctx, yaw, W } of engines) {
     e.update(1 / 30);
     // Held still at the angle (update would ease it back to the front).
-    e.yaw = yaw;
+    if (!kinds.length) e.yaw = yaw;
     e.pitch = pitch;
-    e.open = 1;
+    if (!kinds.length) e.open = 1;
     ctx.clearRect(0, 0, W, W);
     e.draw(ctx, W, W);
   }
