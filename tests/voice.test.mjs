@@ -71,3 +71,10 @@ test("the voice does not read markdown, links or emoji", () => {
   assert.equal(speakable("Use o código:\n```js\nconst a = 1;\n```\nPronto."), "Use o código: Pronto.");
   assert.equal(speakable("5 * 3 = 15"), "5 3 = 15");
 });
+
+test("a transcription error says what to do", async () => {
+  const { transcribeErrorKind } = await import("../src/jarvis/voice.ts");
+  assert.equal(transcribeErrorKind("Conecte uma conta Groq ou Gemini em Ajustes → IA & Voz para transcrição de voz."), "account");
+  assert.equal(transcribeErrorKind("HTTP 429 Too Many Requests"), "quota");
+  assert.equal(transcribeErrorKind("error sending request"), "other");
+});

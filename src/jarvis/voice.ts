@@ -33,6 +33,15 @@ function vlog(line: string) {
   void Bridge.jarvisLog(`voice: ${line}`).catch(() => {});
 }
 
+export type TranscribeErrorKind = "account" | "quota" | "other";
+
+/** What a transcription error means for the user. */
+export function transcribeErrorKind(error: string): TranscribeErrorKind {
+  if (/conecte uma conta|groq ou gemini|no (stt|transcription) provider/i.test(error)) return "account";
+  if (/429|quota|limite|rate/i.test(error)) return "quota";
+  return "other";
+}
+
 export class JarvisVoice {
   private mediaRecorder: MediaRecorder | null = null;
   private mediaStream: MediaStream | null = null;
@@ -82,6 +91,32 @@ export class JarvisVoice {
     this.syncWakeWord();
   }
 
+  private lastExplained = { kind: "", at: -Infinity };
+
+  /**
+   * A transcription failed: says why in the notch (otherwise it heard, showed
+   * "Fala…" and nothing happened). No transcription account at all, the
+   * limit, or — after "Fala…" (`heard`) — any other error. Each kind at most
+   * every 2 minutes.
+   */
+  explainError(error: string, heard: boolean): TranscribeErrorKind {
+    const kind = transcribeErrorKind(error);
+    const text =
+      kind === "account"
+        ? "Para entender sua voz, o Jarvis precisa de uma conta Groq (grátis) ou Gemini. Conecte em Ajustes → IA & Voz."
+        : kind === "quota"
+          ? "Limite de transcrição atingido. Tente de novo em um minuto."
+          : heard
+            ? "Não consegui entender o comando (falha na transcrição). Tente de novo."
+            : "";
+    const now = performance.now();
+    if (text && !(this.lastExplained.kind === kind && now - this.lastExplained.at < 120000)) {
+      this.lastExplained = { kind, at: now };
+      this.onNotice?.(text);
+    }
+    return kind;
+  }
+
   /** The native side spots the enrolled "Jarvis" (wakeword.rs): this side then
    *  does not listen in the background at all. */
   localWake = false;
@@ -114,7 +149,8 @@ export class JarvisVoice {
       if (this.state === "listening" || this.state === "transcribing") this.setState("idle");
       if (error) {
         vlog(`erro na transcrição (local): ${error.slice(0, 200)}`);
-        if (/429|quota|limite|rate/i.test(error)) this.onNotice?.("Limite de transcrição atingido. Tente de novo em um minuto.");
+        // It showed "Fala…": say why nothing happens.
+        this.explainError(error, true);
         return;
       }
       const raw = text.trim();
@@ -441,11 +477,10 @@ export class JarvisVoice {
     } catch (err) {
       const msg = String(err);
       vlog(`erro na transcrição: ${msg.slice(0, 200)}`);
-      if (/429|quota|limite|rate/i.test(msg)) {
-        // Every key is at its limit: stop sending for a while, and say so once.
-        this.pauseUntil = performance.now() + 30000;
-        this.onNotice?.("Limite de transcrição atingido. Volto a ouvir em 30 s — ou use o botão do microfone depois.");
-      }
+      // Every key at its limit, or none at all: stop sending for a while.
+      const kind = this.explainError(msg, false);
+      if (kind === "quota") this.pauseUntil = performance.now() + 30000;
+      if (kind === "account") this.pauseUntil = performance.now() + 60000;
       return null;
     }
   }
@@ -684,6 +719,7 @@ export class JarvisVoice {
       }
     } catch (err) {
       vlog(`erro na transcrição (microfone): ${String(err).slice(0, 200)}`);
+      this.explainError(String(err), true);
       this.setState("idle", String(err));
       this.syncWakeWord();
     }
