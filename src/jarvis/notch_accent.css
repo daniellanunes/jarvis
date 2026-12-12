@@ -1,0 +1,92 @@
+/* The notch's own touches: a fine accent line along the pill's lower edge
+   (breathing on the status bar while it listens or works) and the panel's
+   elastic opening. Loaded last. */
+
+.notch-pill,
+.notch-voice-bar {
+  position: relative;
+}
+
+/* ── The accent line ─────────────────────────────────────────────────────── */
+.notch-accent-line {
+  position: absolute;
+  left: 40px;
+  right: 18px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent) 22%, var(--accent) 78%, transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.notch-accent-line.live {
+  animation: accent-breathe 1.6s ease-in-out infinite;
+}
+@keyframes accent-breathe {
+  0%, 100% { opacity: 0.35; transform: scaleX(0.82); }
+  50% { opacity: 1; transform: scaleX(1); }
+}
+.notch-pill.game .notch-accent-line {
+  left: 14px;
+  right: 14px;
+}
+
+/* On the side of the monitor the pill is a slim tab: no line under it. */
+html:is(.edge-left, .edge-right) .notch-accent-line {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-accent-line.live {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+
+/* ── Opening: the mascot tugs the panel down ─────────────────────────────────
+   The panel unrolls from the pill, overshoots a little like rubber and
+   settles, while the rail's mascot gives a tug. Top edge only (the side edges
+   keep their own slide). */
+html:not(.edge-left):not(.edge-right) .notch-panel.opening {
+  transform-origin: 50% 0;
+  animation: jarvisPull 0.46s cubic-bezier(0.25, 0.9, 0.3, 1) both;
+}
+@keyframes jarvisPull {
+  0% {
+    clip-path: inset(0 34% 92% 34% round 0 0 18px 18px);
+    transform: scale(1, 1);
+    opacity: 0.75;
+  }
+  50% {
+    clip-path: inset(0 0 0 0 round 0 0 14px 14px);
+    transform: scale(0.985, 1.035);
+    opacity: 1;
+  }
+  72% {
+    transform: scale(1.004, 0.992);
+  }
+  88% {
+    transform: scale(0.999, 1.002);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 0 0 14px 14px);
+    transform: none;
+    opacity: 1;
+  }
+}
+html:not(.edge-left):not(.edge-right) .notch-panel.opening .rail .brand-mochi {
+  animation: jarvisTug 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes jarvisTug {
+  0% { transform: translateY(-8px) scale(0.92, 1.12); }
+  45% { transform: translateY(3px) scale(1.08, 0.92); }
+  70% { transform: translateY(-1px) scale(0.98, 1.03); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not(.edge-left):not(.edge-right) .notch-panel.opening,
+  html:not(.edge-left):not(.edge-right) .notch-panel.opening .rail .brand-mochi {
+    animation-duration: 0.01s;
+  }
+}

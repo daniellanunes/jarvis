@@ -7,6 +7,8 @@ import "./polish.css";
 import "./identity.css";
 import "./life.css";
 import "./layout.css";
+import "./rail.css";
+import "./notch_accent.css";
 import { lineIcon } from "./line_icons";
 import { SEASONS, SEASON_WHEN, activeSeason, nextSeason, seasonGreeting, seasonInfo, type SeasonId } from "./seasons";
 import { attachSeasonCanvas, seasonCountdown, seasonIcon, seasonStrip } from "./season_fx";
@@ -5283,6 +5285,8 @@ export async function startJarvisNotch(root: HTMLElement) {
           voiceBar.classList.add("appear");
           animatePill = false;
         }
+        // The accent line under the bar, breathing while it listens or works.
+        voiceBar.append(h("span", { class: "notch-accent-line live" }));
         root.append(voiceBar);
         pruneDressedMochis();
         pushRect(voiceBar);
@@ -5355,6 +5359,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         pill.classList.add("appear");
         animatePill = false;
       }
+      pill.append(h("span", { class: "notch-accent-line" }));
       root.append(pill);
       pruneDressedMochis();
       pushRect(pill);
@@ -5399,6 +5404,9 @@ export async function startJarvisNotch(root: HTMLElement) {
         {
           class: `nav-item ${(item.activeCheck ?? activeTab === item.id) ? "active" : ""}`,
           "data-tab": item.id,
+          // The rail shows icons only: the name on hover and for screen readers.
+          title: item.label,
+          "aria-label": item.badge ? `${item.label} (${item.badge})` : item.label,
           // The panel's entrance: one item after the other (life.css).
           style: `--i:${i}`,
           onclick: () => openTab(item.id),
@@ -5419,7 +5427,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       ...footerNav.map(makeNavButton),
     );
 
-    const sidebarBot = createDressedMochi(30, mColor, outfit, bState, false, {}, { role: "sidebar", onDouble: () => life.flip() });
+    const sidebarBot = createDressedMochi(40, mColor, outfit, bState, false, {}, { role: "sidebar", onDouble: () => life.flip() });
 
     const health = aiHealth();
     // Activity wins over health; otherwise the AI's real state.
@@ -5430,7 +5438,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       "button",
       {
         class: `brand-status ${health.state}`,
-        title: busyLabel ? "" : health.detail,
+        title: busyLabel || [health.label, health.detail].filter(Boolean).join(" — "),
         onclick: () => {
           // Not ready: take the user to where it is fixed.
           if (health.state !== "ready") {
@@ -5445,29 +5453,30 @@ export async function startJarvisNotch(root: HTMLElement) {
 
     const sidebar = h(
       "aside",
-      { class: "sidebar" },
+      { class: "sidebar rail" },
       h(
         "div",
         { class: "brand" },
-        h("div", { class: "brand-mochi" }, sidebarBot),
+        h("div", { class: "brand-mochi", title: aName }, sidebarBot),
         h(
           "div",
           { class: "brand-info right" },
           h("span", { class: "brand-name", text: aName }),
           statusEl,
         ),
-        h(
-          "button",
-          {
-            class: "icon-action brand-collapse",
-            title: "Recolher (Esc)",
-            onclick: () => setExpanded(false),
-          },
-          svgIcon(ICONS.chevronUp, 13),
-        ),
       ),
       navList,
       navFooter,
+      h(
+        "button",
+        {
+          class: "icon-action brand-collapse",
+          title: "Recolher (Esc)",
+          "aria-label": "Recolher",
+          onclick: () => setExpanded(false),
+        },
+        svgIcon(ICONS.chevronUp, 14),
+      ),
     );
 
     const main = h("main", { class: `main ${pageChanged ? "page-in" : ""}` });

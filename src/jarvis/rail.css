@@ -1,0 +1,256 @@
+/* The panel's navigation as a floating rail: the mascot on top with its status
+   light, the tabs as icons (names on hover), the open tab filled with the
+   accent. The Jarvis's own look, not the usual sidebar of labels.
+   Loaded last, after layout.css. */
+
+.notch-panel .sidebar.rail {
+  width: 68px;
+  margin: 10px 0 10px 10px;
+  padding: 10px 0 8px;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--sidebar);
+  box-shadow: inset 0 1px 0 rgb(var(--ink) / 0.05), 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+}
+
+/* ── The mascot, with its status light ──────────────────────────────────── */
+.rail .brand {
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 0 8px;
+  border-bottom: none;
+}
+.rail .brand::after {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.85;
+}
+.rail .brand-mochi {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 35%, rgb(var(--ink) / 0.09), rgb(var(--ink) / 0.02) 70%);
+}
+.rail .brand-info.right {
+  position: absolute;
+  right: 2px;
+  top: 34px;
+  align-items: center;
+}
+.rail .brand-name {
+  display: none;
+}
+/* Only the light shows; the words are on hover. */
+.rail .brand-status {
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.rail .brand-status span:last-child {
+  display: none;
+}
+.rail .brand-status .status-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--sidebar);
+}
+
+/* ── The tabs ────────────────────────────────────────────────────────────── */
+/* Every tab always in view: the icons shrink with a short window instead of
+   scrolling (35 px tall at most, 22 px at least). */
+.rail .nav-list {
+  align-items: center;
+  gap: clamp(0px, 0.4vh, 2px);
+  padding: 0;
+  overflow: hidden;
+  width: 100%;
+}
+.rail .nav-list::-webkit-scrollbar {
+  display: none;
+}
+.rail .nav-footer {
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  width: 44px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.rail .nav-item {
+  flex: 0 1 35px;
+  justify-content: center;
+  width: 42px;
+  height: auto;
+  min-height: 22px;
+  max-height: 35px;
+  padding: 0;
+  border-radius: 13px;
+  color: var(--text-2);
+  transition: background 0.14s, color 0.14s, transform 0.14s;
+}
+.rail .nav-item:hover {
+  background: var(--hover);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+.rail .nav-item:active {
+  transform: scale(0.94);
+}
+.rail .nav-item.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.rail .nav-item.active .nav-icon {
+  color: var(--accent-fg);
+  opacity: 1;
+}
+.rail .nav-item.active::before {
+  content: none;
+}
+.rail .nav-left {
+  gap: 0;
+}
+.rail .nav-icon {
+  width: 17px !important;
+  height: 17px !important;
+}
+.rail .nav-icon svg {
+  width: 17px;
+  height: 17px;
+}
+/* The name stays for screen readers. */
+.rail .nav-left > span:last-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Counts and dots ride on the icon's corner. */
+.rail .nav-badge,
+.rail .nav-item.active .nav-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 9px;
+  font-weight: 750;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+.rail .nav-item.active .nav-badge {
+  background: var(--text-strong, #fff);
+  color: var(--accent);
+}
+
+/* ── Collapse, at the bottom ────────────────────────────────────────────── */
+.rail .brand-collapse {
+  align-self: center;
+  margin: 2px 0 0;
+  width: 30px;
+  height: 22px;
+  border-radius: 8px;
+  opacity: 0.7;
+}
+.rail .brand-collapse:hover {
+  opacity: 1;
+}
+
+/* Over a photo, the rail is a sheet like the rest. */
+html[data-bg="photo"] .notch-panel .sidebar.rail {
+  background: color-mix(in srgb, var(--sidebar) 78%, transparent);
+}
+
+/* ── Início: the mascot says the greeting, in a speech bubble ──────────── */
+.home-head-row {
+  gap: 16px;
+}
+.home-head-text {
+  position: relative;
+  padding: 10px 18px 11px;
+  border: 1px solid var(--line);
+  border-radius: 18px 18px 18px 6px;
+  background: var(--sidebar);
+}
+/* The tail, pointing at the mascot. */
+.home-head-text::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  bottom: 12px;
+  width: 12px;
+  height: 12px;
+  background: var(--sidebar);
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  transform: rotate(45deg);
+  border-radius: 0 0 0 3px;
+}
+.home-head-text .page-title {
+  padding-bottom: 2px;
+}
+.home-head-text .page-title::after {
+  content: none;
+}
+.home-head-text .page-sub {
+  color: var(--accent-text);
+}
+
+/* Short windows: a smaller mascot and tighter rail, so the tabs keep room. */
+@media (max-height: 680px) {
+  .notch-panel .sidebar.rail {
+    margin: 8px 0 8px 8px;
+    padding: 8px 0 6px;
+    gap: 4px;
+  }
+  .rail .brand {
+    padding-bottom: 4px;
+  }
+  .rail .brand::after {
+    margin-top: 5px;
+  }
+  .rail .brand-mochi {
+    width: 38px;
+    height: 38px;
+  }
+  .rail .brand-info.right {
+    top: 27px;
+  }
+  .rail .nav-footer {
+    padding-top: 4px;
+    gap: 1px;
+  }
+  .rail .nav-footer .nav-item {
+    flex-basis: 30px;
+    max-height: 30px;
+  }
+  .rail .brand-collapse {
+    height: 18px;
+    margin-top: 0;
+  }
+  .rail .nav-icon,
+  .rail .nav-icon svg {
+    width: 16px !important;
+    height: 16px !important;
+  }
+}

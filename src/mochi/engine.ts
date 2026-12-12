@@ -1184,12 +1184,14 @@ export class BotEngine {
     }
     this.drawParticles(x, R, cx, cy);
     if (this.flash > 0.01 && !this.isMini) {
-      const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 2.4);
+      // Fades out inside the canvas: no hard square edge around the glow.
+      const r = Math.min(R * 2.4, cx, cy, W - cx, H - cy);
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
       g.addColorStop(0, `rgba(255,255,255,${0.9 * this.flash})`);
       g.addColorStop(0.45, `rgba(255,255,255,${0.45 * this.flash})`);
       g.addColorStop(1, "rgba(255,255,255,0)");
       x.fillStyle = g;
-      x.fillRect(cx - R * 2.4, cy - R * 2.4, R * 4.8, R * 4.8);
+      x.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
   }
 
