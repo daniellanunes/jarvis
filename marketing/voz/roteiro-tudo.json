@@ -1,0 +1,72 @@
+{
+  "provider": "elevenlabs",
+  "voice_id": "1OSLpN4fVnJwNlAsKB9n",
+  "model": "eleven_multilingual_v2",
+  "speed": 1.05,
+  "stability": 0.42,
+  "similarity": 0.88,
+  "style": 0.32,
+  "voice": "pt-BR-AntonioNeural",
+  "rate": "+14%",
+  "pitch": "+0Hz",
+  "gap": 0.22,
+  "lines": [
+    {
+      "id": "print",
+      "text": "Tirou um print? Ele faz pose."
+    },
+    {
+      "id": "usb",
+      "text": "Plugou um pen drive? Leva um susto!"
+    },
+    {
+      "id": "dizzy",
+      "text": "Alt Tab demais? Fica tonto!",
+      "gap": 0.35
+    },
+    {
+      "id": "intro",
+      "text": "Esse é o Jarvis, a inteligência artificial que mora no topo do seu Windows."
+    },
+    {
+      "id": "call",
+      "text": "Fala com ele: Jarvis, marca academia amanhã às sete."
+    },
+    {
+      "id": "done",
+      "text": "E pronto, tá na agenda.",
+      "gap": 0.32
+    },
+    {
+      "id": "day",
+      "text": "Ele também cuida dos e-mails, do WhatsApp e das suas reuniões."
+    },
+    {
+      "id": "home",
+      "text": "Controla a casa, o Spotify, e mostra o FPS dos seus jogos.",
+      "gap": 0.3
+    },
+    {
+      "id": "alive",
+      "text": "Segue o seu mouse, dança com a música e cochila quando você some."
+    },
+    {
+      "id": "species",
+      "text": "São vinte mascotes em 3D, com chapéu, óculos e até coroa.",
+      "gap": 0.3
+    },
+    {
+      "id": "game",
+      "text": "Abriu um jogo? Ele dorme pra não pesar no seu PC."
+    },
+    {
+      "id": "privacy",
+      "text": "Tudo no seu PC, com as suas chaves no cofre do Windows.",
+      "gap": 0.3
+    },
+    {
+      "id": "cta",
+      "text": "Grátis e de código aberto. O link tá na bio!"
+    }
+  ]
+}

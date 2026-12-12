@@ -6,6 +6,8 @@
 //   node marketing/render.mjs linkedin --preview  → a few frames only, to check the look
 //   node marketing/render.mjs agenda-email  → out/jarvis-agenda-email.mp4 (Reels: conectar a
 //        conta Google, agenda e e-mail por voz; narração com narrar.py roteiro-agenda-email.json)
+//   node marketing/render.mjs tudo → out/jarvis-reels-tudo.mp4 (Reels com tudo o que ele faz;
+//        narração: python marketing/voz/narrar.py roteiro-tudo.json voz-tudo, e `npx vite`)
 //   node marketing/render.mjs voz                 → out/jarvis-reels-voz.mp4 (Reels with the
 //        narration: run `python marketing/voz/narrar.py` first, and `npx vite` —
 //        the page imports the real mascot engine)
@@ -27,6 +29,9 @@ const VIDEOS = {
   voz: { url: "http://localhost:1420/marketing/reels-voz.html", w: 1080, h: 1920, duration: vozTotal, out: "jarvis-reels-voz.mp4",
     audio: join(VOZ, "narracao.wav"),
     picks: [1.2, 3.4, 6.0, 9.5, 12.6, 15.0, 18.0, 21.5, 25.0, 27.4, 31.5, 35.5, 39.5, 41.8] },
+  tudo: { url: "http://localhost:1420/marketing/reels-tudo.html", w: 1080, h: 1920, duration: total("voz-tudo", 53),
+    out: "jarvis-reels-tudo.mp4", audio: join(OUT, "voz-tudo", "narracao.wav"),
+    picks: [1.0, 2.6, 5.0, 9.0, 11.6, 14.0, 17.5, 21.0, 25.0, 26.9, 29.0, 31.8, 33.5, 38.0, 40.2, 42.5, 47.0, 51.5] },
   "agenda-email": { url: "http://localhost:1420/marketing/reels-agenda-email.html", w: 1080, h: 1920, duration: total("voz-agenda-email", 60),
     out: "jarvis-agenda-email.mp4", audio: join(OUT, "voz-agenda-email", "narracao.wav"),
     picks: [2.8, 8.0, 12.0, 14.2, 17.8, 21.8, 24.6, 28.8, 30.8, 33.8, 36.2, 39.4, 42.4, 46.6, 49.8, 52.6, 57.0] },
@@ -109,7 +114,8 @@ async function main() {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: VIDEO.url ?? pathToFileURL(join(HERE, VIDEO.page)).href });
-  for (let i = 0; i < 100; i++) {
+  // Up to 60 s: a cold vite compiles the mascot engine first.
+  for (let i = 0; i < 600; i++) {
     await sleep(100);
     const r = await evaluate("typeof window.ready !== 'undefined'").catch(() => null);
     if (r?.result?.value) break;
