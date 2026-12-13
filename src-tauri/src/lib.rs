@@ -785,7 +785,15 @@ pub fn run() {
         log::line(format!("rename migration: {line}"));
     }
     platform::prepare_environment();
-    let loaded = settings::load();
+    let mut loaded = settings::load();
+    // The recommended setup for games, once (new installs and updates).
+    if settings::apply_perf_defaults(&mut loaded) {
+        match settings::save(&loaded) {
+            Ok(()) => log::line(format!("settings: recommended game setup applied (rev {})", settings::PERF_DEFAULTS_REV)),
+            Err(err) => log::line(format!("settings: could not save the recommended game setup: {err}")),
+        }
+    }
+    let loaded = loaded;
     i18n::set_picked(&loaded.language);
     jarvis_config::apply_settings(&loaded);
     let (loaded_pc, loaded_fps, loaded_net) = (loaded.jarvis_notch_pc, loaded.jarvis_notch_fps, loaded.jarvis_notch_net);

@@ -114,6 +114,9 @@ pub struct Settings {
     pub jarvis_game_other_screen: bool,
     /// The installer's first-run defaults (start with Windows on) were applied.
     pub jarvis_install_defaults_applied: bool,
+    /// Which revision of the recommended performance setup was applied
+    /// (`apply_perf_defaults`); 0 = never.
+    pub jarvis_perf_defaults_rev: u32,
     /// Microphone the Jarvis listens to ("" = Windows default for apps,
     /// "communications" = the default for calls, else a device id).
     pub jarvis_mic_device: String,
@@ -273,14 +276,15 @@ impl Default for Settings {
             jarvis_notch_weather: false,
             jarvis_weather_city: String::new(),
             jarvis_notch_pc: false,
-            jarvis_notch_fps: false,
+            jarvis_notch_fps: true,
             jarvis_notch_net: false,
-            jarvis_game_mode: false,
-            jarvis_morning_briefing: false,
+            jarvis_game_mode: true,
+            jarvis_morning_briefing: true,
             jarvis_ai_failover: true,
             jarvis_ai_order: Vec::new(),
             jarvis_game_other_screen: true,
             jarvis_install_defaults_applied: false,
+            jarvis_perf_defaults_rev: 0,
             jarvis_mic_device: String::new(),
             jarvis_mic_sensitivity: "alta".into(),
             jarvis_mic_name: String::new(),
@@ -336,6 +340,34 @@ pub fn hook_exe_path() -> PathBuf {
 
 fn settings_path() -> PathBuf {
     config_dir().join("settings.json")
+}
+
+/// Revision of the recommended performance setup. Raise it to apply a new
+/// setup once more to everyone, on their next start.
+pub const PERF_DEFAULTS_REV: u32 = 1;
+
+/// The recommended setup for games, applied once per revision on start, to
+/// new installs and to updates alike (people reported the PC stuttering in
+/// games): the widgets that poll all the time off (weather, PC usage rings,
+/// ping), and what keeps the Jarvis out of the way while playing on (FPS
+/// meter, fullscreen game on the other monitor, suspend, game mode, automatic
+/// do-not-disturb), plus the morning briefing. After that the user's own
+/// choices stay. True when something was applied (the caller saves).
+pub fn apply_perf_defaults(s: &mut Settings) -> bool {
+    if s.jarvis_perf_defaults_rev >= PERF_DEFAULTS_REV {
+        return false;
+    }
+    s.jarvis_notch_weather = false;
+    s.jarvis_notch_pc = false;
+    s.jarvis_notch_net = false;
+    s.jarvis_notch_fps = true;
+    s.jarvis_game_other_screen = true;
+    s.jarvis_suspend = true;
+    s.jarvis_game_mode = true;
+    s.jarvis_auto_dnd = true;
+    s.jarvis_morning_briefing = true;
+    s.jarvis_perf_defaults_rev = PERF_DEFAULTS_REV;
+    true
 }
 
 pub fn load() -> Settings {
@@ -574,6 +606,27 @@ fn save_to(path: &Path, settings: &Settings) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn perf_defaults_apply_once_and_then_respect_the_user() {
+        // Someone updating, with everything on and suspend off.
+        let mut s = Settings { jarvis_notch_weather: true, jarvis_notch_pc: true, jarvis_notch_net: true, jarvis_notch_fps: false, jarvis_suspend: false, jarvis_game_mode: false, jarvis_auto_dnd: false, jarvis_morning_briefing: false, jarvis_game_other_screen: false, ..Settings::default() };
+        assert!(apply_perf_defaults(&mut s));
+        assert!(!s.jarvis_notch_weather && !s.jarvis_notch_pc && !s.jarvis_notch_net);
+        assert!(s.jarvis_notch_fps && s.jarvis_game_other_screen && s.jarvis_suspend && s.jarvis_game_mode && s.jarvis_auto_dnd && s.jarvis_morning_briefing);
+        assert_eq!(s.jarvis_perf_defaults_rev, PERF_DEFAULTS_REV);
+        // Turned the weather back on afterwards: stays on.
+        s.jarvis_notch_weather = true;
+        assert!(!apply_perf_defaults(&mut s));
+        assert!(s.jarvis_notch_weather);
+    }
+
+    #[test]
+    fn perf_defaults_reach_a_fresh_install() {
+        let mut s = Settings::default();
+        assert!(apply_perf_defaults(&mut s));
+        assert!(s.jarvis_notch_fps && !s.jarvis_notch_pc);
+    }
+
     use super::*;
     use serde_json::{json, Value};
 
@@ -626,6 +679,7 @@ mod tests {
   "jarvisAiOrder": ["claude", "gemini"],
   "jarvisGameOtherScreen": false,
   "jarvisInstallDefaultsApplied": true,
+  "jarvisPerfDefaultsRev": 1,
   "jarvisMicDevice": "communications",
   "jarvisMicSensitivity": "media",
   "jarvisMicName": "Microfone (3- M8)",
@@ -1094,6 +1148,7 @@ mod tests {
                 "jarvisAiOrder",
                 "jarvisGameOtherScreen",
                 "jarvisInstallDefaultsApplied",
+                "jarvisPerfDefaultsRev",
                 "jarvisMicDevice",
                 "jarvisMicSensitivity",
                 "jarvisMicName",

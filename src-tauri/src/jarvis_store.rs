@@ -910,6 +910,7 @@ const NOT_EXPORTED: &[&str] = &[
     "jarvisMicName",
     "jarvisCodeEditor",
     "jarvisInstallDefaultsApplied",
+    "jarvisPerfDefaultsRev",
 ];
 
 /// The Jarvis settings worth carrying to another PC (never a password or key:
