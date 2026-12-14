@@ -93,7 +93,7 @@
   justify-content: center;
   width: 42px;
   height: auto;
-  min-height: 22px;
+  min-height: 20px;
   max-height: 35px;
   padding: 0;
   border-radius: 13px;
@@ -253,4 +253,13 @@ html[data-bg="photo"] .notch-panel .sidebar.rail {
     width: 16px !important;
     height: 16px !important;
   }
+}
+
+/* ── A fine line between the groups of tabs ─────────────────────────────── */
+.rail .nav-sep {
+  /* Shrinks with the icons in a short window (10 px down to 3 px). */
+  flex: 0 1 11px;
+  min-height: 3px;
+  width: 22px;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
 }

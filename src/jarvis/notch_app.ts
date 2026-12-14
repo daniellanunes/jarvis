@@ -5370,26 +5370,38 @@ export async function startJarvisNotch(root: HTMLElement) {
     const pendingTasks = data.tasks.filter((t) => !t.done).length + data.reminders.length;
     const projCount = data.memories.filter((m) => m.category === "project").length;
 
-    const primaryNav: { id: TabId; label: string; icon: string; badge?: string; activeCheck?: boolean }[] = [
-      { id: "home", label: "Início", icon: ICONS.home },
-      { id: "chat", label: "Conversa", icon: ICONS.chat },
-      { id: "memory", label: "Projetos", icon: ICONS.projects, badge: projCount > 0 ? String(projCount) : undefined },
-      { id: "agenda", label: "Agenda", icon: ICONS.calendar, badge: todayEvents.length ? String(todayEvents.length) : undefined },
-      { id: "trello", label: "Trello", icon: ICONS.trello },
-      { id: "meetings", label: "Reuniões", icon: ICONS.meetings, badge: meetingRec ? "●" : undefined },
-      { id: "casa", label: "Casa", icon: ICONS.casa },
-      { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
-      { id: "mail", label: "E-mail", icon: ICONS.mail },
-      { id: "microsoft", label: "Microsoft 365", icon: ICONS.microsoft },
-      { id: "notion", label: "Notion", icon: ICONS.notion },
-      { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
-      {
-        id: "tasks",
-        label: "Organizar",
-        icon: ICONS.organize,
-        badge: pendingTasks > 0 ? String(pendingTasks) : undefined,
-        activeCheck: ORGANIZE_TABS.has(activeTab),
-      },
+    type NavItem = { id: TabId; label: string; icon: string; badge?: string; activeCheck?: boolean };
+    // The rail's tabs by subject, a fine line between the groups: the start,
+    // messages, getting organised (day, meetings, tasks, notes, work tools),
+    // then home and leisure.
+    const navGroups: NavItem[][] = [
+      [
+        { id: "home", label: "Início", icon: ICONS.home },
+        { id: "chat", label: "Conversa", icon: ICONS.chat },
+      ],
+      [
+        { id: "mail", label: "E-mail", icon: ICONS.mail },
+        { id: "whatsapp", label: "WhatsApp", icon: ICONS.whatsapp },
+      ],
+      [
+        { id: "agenda", label: "Agenda", icon: ICONS.calendar, badge: todayEvents.length ? String(todayEvents.length) : undefined },
+        { id: "meetings", label: "Reuniões", icon: ICONS.meetings, badge: meetingRec ? "●" : undefined },
+        {
+          id: "tasks",
+          label: "Organizar",
+          icon: ICONS.organize,
+          badge: pendingTasks > 0 ? String(pendingTasks) : undefined,
+          activeCheck: ORGANIZE_TABS.has(activeTab),
+        },
+        { id: "memory", label: "Projetos", icon: ICONS.projects, badge: projCount > 0 ? String(projCount) : undefined },
+        { id: "trello", label: "Trello", icon: ICONS.trello },
+        { id: "notion", label: "Notion", icon: ICONS.notion },
+        { id: "microsoft", label: "Microsoft 365", icon: ICONS.microsoft },
+      ],
+      [
+        { id: "music", label: "Spotify", icon: ICONS.music, badge: nowPlaying.playing ? "●" : undefined },
+        { id: "casa", label: "Casa", icon: ICONS.casa },
+      ],
     ];
 
     const footerNav: { id: TabId; label: string; icon: string; badge?: string }[] = [
@@ -5415,10 +5427,14 @@ export async function startJarvisNotch(root: HTMLElement) {
         item.badge ? h("span", { class: "nav-badge", text: item.badge }) : "",
       );
 
+    let navIndex = 0;
     const navList = h(
       "div",
       { class: "nav-list" },
-      ...primaryNav.map(makeNavButton),
+      ...navGroups.flatMap((group, g) => [
+        ...(g > 0 ? [h("span", { class: "nav-sep", "aria-hidden": "true" })] : []),
+        ...group.map((item) => makeNavButton(item, navIndex++)),
+      ]),
     );
 
     const navFooter = h(
