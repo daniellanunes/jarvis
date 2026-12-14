@@ -654,7 +654,10 @@ fn shortcuts_suspend(app: AppHandle, shared: State<Shared>, suspended: bool) {
 /// tauri.conf.json): WebView2 refuses a second window with other switches on
 /// the same folder (HRESULT 0x8007139F) — Ajustes, the dashboard and the
 /// desktop Mochi failed to open. WhatsApp has its own folder.
-pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-background-timer-throttling --disable-renderer-backgrounding";
+// CalculateNativeWinOcclusion / --disable-backgrounding-occluded-windows:
+// the notch is a small always-on-top window; when WebView2 wrongly believed
+// it covered, it stopped drawing (the mascot froze, clicks went through).
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 #[cfg(test)]
 mod browser_args_tests {

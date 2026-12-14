@@ -596,6 +596,20 @@ export async function startJarvisNotch(root: HTMLElement) {
    * game in front. The mascot stops drawing, the polling stops, and the pill
    * shows only the FPS (when the FPS meter is on), else nothing.
    */
+  /** JavaScript errors in the notch go to openjarvis.log (at most once a
+   *  minute per message), so a freeze on someone's PC leaves a trace. */
+  const jsErrorSeen = new Map<string, number>();
+  const logJsError = (where: string, err: unknown) => {
+    const e = err as { message?: string; stack?: string } | undefined;
+    const msg = (e?.message ?? String(err)).slice(0, 300);
+    const now = Date.now();
+    if (now - (jsErrorSeen.get(msg) ?? 0) < 60_000) return;
+    jsErrorSeen.set(msg, now);
+    const at = (e?.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" | ").slice(0, 300);
+    void Bridge.jarvisLog(`notch: js error (${where}): ${msg}${at ? ` @ ${at}` : ""}`);
+  };
+  window.addEventListener("error", (ev) => logJsError("error", ev.error ?? ev.message));
+  window.addEventListener("unhandledrejection", (ev) => logJsError("promise", ev.reason));
   let suspended = false;
   let suspendSeen = 0;
   let suspendMisses = 0;
@@ -5909,27 +5923,48 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   // The mascot at ~30 fps, and not at all while the window is hidden: at 60 fps
   // every frame recomposed the whole (transparent, always-on-top) window.
+  // The next frame is asked for first: an error in a frame is logged and the
+  // mascot keeps going (it used to stop for good, frozen, until a restart).
   let lastFrame = performance.now();
+  /** When the loop last ran at all (the watchdog below). */
+  let lastLoop = performance.now();
+  let loopId = 0;
   function animLoop(now: number) {
-    if (document.hidden || asleep() || now - lastFrame < 32) {
-      requestAnimationFrame(animLoop);
-      return;
-    }
+    loopId = requestAnimationFrame(animLoop);
+    lastLoop = performance.now();
+    if (document.hidden || asleep() || now - lastFrame < 32) return;
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
-    const fin = data.mochiFinish as BodyFinish;
-    mochiFinish = BODY_FINISHES.includes(fin) ? fin : "solid";
-    mochiSpecies = parseSpecies(data.mochiSpecies);
-    mochiPixel = Boolean(data.mochiPixel);
-    const lifeState = life.tick(
-      [...liveMochis.values()].filter((m) => m.role && m.canvas.isConnected).map((m) => m.engine),
-      lifeSignals(),
-    );
-    tickDressedMochis(dt, data.mochiColor || "#f4f4f5", currentOutfit(), currentBotState(), lifeState);
-    updateVoiceMeter();
-    requestAnimationFrame(animLoop);
+    try {
+      const fin = data.mochiFinish as BodyFinish;
+      mochiFinish = BODY_FINISHES.includes(fin) ? fin : "solid";
+      mochiSpecies = parseSpecies(data.mochiSpecies);
+      mochiPixel = Boolean(data.mochiPixel);
+      const lifeState = life.tick(
+        [...liveMochis.values()].filter((m) => m.role && m.canvas.isConnected).map((m) => m.engine),
+        lifeSignals(),
+      );
+      tickDressedMochis(dt, data.mochiColor || "#f4f4f5", currentOutfit(), currentBotState(), lifeState);
+      updateVoiceMeter();
+    } catch (err) {
+      logJsError("mascot frame", err);
+    }
   }
-  requestAnimationFrame(animLoop);
+  loopId = requestAnimationFrame(animLoop);
+  // Watchdog: no frame for 5 s while the window is meant to draw means the
+  // WebView stopped calling us (it believed the window hidden). Say so in the
+  // log and start the loop again.
+  window.setInterval(() => {
+    const idle = performance.now() - lastLoop;
+    if (idle < 5000 || asleep()) return;
+    void Bridge.jarvisLog(
+      `notch: mascot loop stalled ${(idle / 1000).toFixed(0)} s (hidden=${document.hidden}, visibility=${document.visibilityState}, focus=${document.hasFocus()}) — restarting it`,
+    );
+    cancelAnimationFrame(loopId);
+    lastLoop = performance.now();
+    loopId = requestAnimationFrame(animLoop);
+    requestAnimationFrame(() => pushVisibleRect());
+  }, 2500);
 
   window.setInterval(() => {
     let changed = false;
