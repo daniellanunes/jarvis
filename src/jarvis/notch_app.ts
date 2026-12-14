@@ -5093,8 +5093,53 @@ export async function startJarvisNotch(root: HTMLElement) {
 
   // ── Master Render (Compact Pill / Voice Bar / Expanded Notch) ──────────────
 
+  /** Renders in the last 10 s, to name a storm of redraws in the log. */
+  let renderCount = 0;
+  let renderMs = 0;
   function render() {
     if (!started) return;
+    const t0 = performance.now();
+    try {
+      renderNow();
+    } finally {
+      const took = performance.now() - t0;
+      renderCount++;
+      renderMs += took;
+      if (took > 150) void Bridge.jarvisLog(`notch: slow render ${took.toFixed(0)} ms (${expanded ? `panel ${activeTab}` : "pill"})`);
+    }
+  }
+  // Freeze diagnostics: a stalled main thread, a storm of renders, and how long
+  // a click on the notch takes to show something. Only slow cases are logged.
+  {
+    let beat = performance.now();
+    window.setInterval(() => {
+      const now = performance.now();
+      const late = now - beat - 1000;
+      beat = now;
+      if (late > 700 && !document.hidden) void Bridge.jarvisLog(`notch: main thread blocked ~${late.toFixed(0)} ms`);
+    }, 1000);
+    window.setInterval(() => {
+      if (renderCount > 60 || renderMs > 1500) {
+        void Bridge.jarvisLog(`notch: ${renderCount} renders in 10 s (${renderMs.toFixed(0)} ms) — ${expanded ? `panel ${activeTab}` : "pill"}`);
+      }
+      renderCount = 0;
+      renderMs = 0;
+    }, 10_000);
+    window.addEventListener(
+      "pointerdown",
+      () => {
+        const t = performance.now();
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const took = performance.now() - t;
+            if (took > 300) void Bridge.jarvisLog(`notch: click took ${took.toFixed(0)} ms to paint (${expanded ? `panel ${activeTab}` : "pill"})`);
+          }),
+        );
+      },
+      true,
+    );
+  }
+  function renderNow() {
     cleanupGraph?.();
     cleanupGraph = null;
     // A redraw of the same page keeps its scroll (it used to jump to the top).

@@ -1093,9 +1093,10 @@ pub fn add_routine_internal(name: &str, description: &str, targets: Vec<String>)
     });
 }
 
+/// Off the UI thread (it took ~0.9 s at start-up).
 #[tauri::command]
-pub fn jarvis_data_load() -> JarvisData {
-    load_data()
+pub async fn jarvis_data_load() -> Result<JarvisData, String> {
+    tokio::task::spawn_blocking(load_data).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1103,8 +1104,13 @@ pub fn jarvis_data_save(data: JarvisData) -> Result<(), String> {
     save_data(&data)
 }
 
+/// Off the UI thread: it walks the disk looking for projects.
 #[tauri::command]
-pub fn jarvis_scan_projects() -> Result<JarvisData, String> {
+pub async fn jarvis_scan_projects() -> Result<JarvisData, String> {
+    tokio::task::spawn_blocking(scan_projects_now).await.map_err(|e| e.to_string())?
+}
+
+fn scan_projects_now() -> Result<JarvisData, String> {
     update_data(|data| {
         populate_projects_into(data);
         data.clone()

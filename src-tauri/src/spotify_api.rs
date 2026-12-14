@@ -717,8 +717,13 @@ pub struct ApiStatus {
     pub redirect_uri: String,
 }
 
+/// Off the UI thread (it reads the vault or the disk).
 #[tauri::command]
-pub fn spotify_api_status() -> ApiStatus {
+pub async fn spotify_api_status() -> Result<ApiStatus, String> {
+    tokio::task::spawn_blocking(spotify_api_status_now).await.map_err(|e| e.to_string())
+}
+
+fn spotify_api_status_now() -> ApiStatus {
     ApiStatus {
         client_id_set: client_id().is_some(),
         connected: connected(),

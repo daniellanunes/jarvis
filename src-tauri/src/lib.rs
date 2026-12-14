@@ -832,7 +832,8 @@ pub fn run() {
         .manage(Chat::default())
         .manage(shortcuts::Registry::default())
         .manage(recap::load())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let handler: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
             boot,
             save_settings,
             set_system_languages,
@@ -1064,7 +1065,21 @@ pub fn run() {
             jarvis_store::jarvis_scan_projects,
             jarvis_store::jarvis_sync_obsidian,
             open_dashboard_window,
-        ])
+            ]);
+            // A command that runs on the main thread (every non-async one) holds
+            // up the whole UI while it runs: hover, the mascot's eyes, opening
+            // windows. The slow ones are named in the log.
+            move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+                let name = invoke.message.command().to_string();
+                let t = std::time::Instant::now();
+                let handled = handler(invoke);
+                let ms = t.elapsed().as_millis();
+                if ms >= 100 {
+                    log::line(format!("ui thread: command {name} took {ms} ms"));
+                }
+                handled
+            }
+        })
         .setup(move |app| {
             let handle = app.handle().clone();
             tray::build(&handle)?;
@@ -1098,6 +1113,21 @@ pub fn run() {
             island::spawn_cursor_poll(handle.clone(), gate.clone());
             island::spawn_screen_follow(handle.clone(), gate.clone());
             pc_monitor::spawn(handle.clone());
+            // How late the main thread answers: a busy one is what makes the
+            // notch slow to take the mouse and windows slow to open.
+            {
+                let probe = handle.clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let asked = std::time::Instant::now();
+                    let _ = probe.run_on_main_thread(move || {
+                        let ms = asked.elapsed().as_millis();
+                        if ms >= 250 {
+                            log::line(format!("ui thread: answered {ms} ms late"));
+                        }
+                    });
+                });
+            }
             win_events::spawn(handle.clone());
             media_sessions::spawn(handle.clone());
             routines::spawn(handle.clone());

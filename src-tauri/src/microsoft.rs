@@ -75,8 +75,13 @@ pub struct MsStatus {
     pub kind: String,
 }
 
+/// Off the UI thread: reading the account from the vault took ~1 s.
 #[tauri::command]
-pub fn ms_status() -> MsStatus {
+pub async fn ms_status() -> Result<MsStatus, String> {
+    tokio::task::spawn_blocking(ms_status_now).await.map_err(|e| e.to_string())
+}
+
+fn ms_status_now() -> MsStatus {
     let acc: Value = secrets::get(ACCOUNT_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
     MsStatus {
         configured: client_id().is_some(),
@@ -292,7 +297,7 @@ pub async fn ms_login() -> Result<MsStatus, String> {
         return match result {
             Ok(()) => {
                 let _ = stream.write_all(reply(true, "Pode fechar esta aba e voltar para o Jarvis.").as_bytes()).await;
-                Ok(ms_status())
+                Ok(ms_status_now())
             }
             Err(e) => {
                 let _ = stream.write_all(reply(false, &e).as_bytes()).await;

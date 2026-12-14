@@ -125,3 +125,27 @@ pub fn jarvis_copy_text(text: String) {
     #[cfg(not(windows))]
     let _ = text;
 }
+
+/// The clipboard's text, read natively (no PowerShell: that took ~1 s a call
+/// and, polled every 2.5 s, held up the UI). Read again only when the
+/// clipboard changed since the last call.
+pub fn clipboard_text() -> String {
+    #[cfg(windows)]
+    {
+        use std::sync::Mutex;
+        use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+        static LAST: Mutex<(u32, String)> = Mutex::new((0, String::new()));
+        let seq = unsafe { GetClipboardSequenceNumber() };
+        let mut last = LAST.lock().unwrap();
+        if seq != 0 && seq == last.0 {
+            return last.1.clone();
+        }
+        let text = win::read_text().unwrap_or_default();
+        *last = (seq, text.clone());
+        text
+    }
+    #[cfg(not(windows))]
+    {
+        String::new()
+    }
+}

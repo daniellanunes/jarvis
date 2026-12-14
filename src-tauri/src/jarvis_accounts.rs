@@ -220,8 +220,13 @@ pub fn list_all_accounts() -> Vec<AiAccount> {
     load_store().accounts
 }
 
+/// Off the UI thread (it reads the account store).
 #[tauri::command]
-pub fn jarvis_list_accounts(provider: Option<String>) -> Result<Vec<AiAccount>, String> {
+pub async fn jarvis_list_accounts(provider: Option<String>) -> Result<Vec<AiAccount>, String> {
+    tokio::task::spawn_blocking(move || list_accounts_now(provider)).await.map_err(|e| e.to_string())?
+}
+
+fn list_accounts_now(provider: Option<String>) -> Result<Vec<AiAccount>, String> {
     let accounts = load_store().accounts;
     if let Some(p) = provider.filter(|s| !s.trim().is_empty()) {
         let norm = normalize_provider(&p)?;

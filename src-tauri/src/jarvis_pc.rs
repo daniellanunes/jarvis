@@ -1010,20 +1010,8 @@ $bmp.Dispose()
 
 /// Reads the current plain-text clipboard content on Windows.
 #[tauri::command]
-pub fn jarvis_get_clipboard() -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("Falha ao ler área de transferência: {e}"))?;
-        Ok(String::from_utf8_lossy(&out.stdout).to_string())
-    }
-    #[cfg(not(windows))]
-    {
-        Ok(String::new())
-    }
+pub async fn jarvis_get_clipboard() -> Result<String, String> {
+    tokio::task::spawn_blocking(crate::selection::clipboard_text).await.map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize)]

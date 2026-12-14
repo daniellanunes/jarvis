@@ -444,8 +444,16 @@ fn gemini_oauth_file_present() -> bool {
     home.join(".gemini").join("oauth_creds.json").exists()
 }
 
+/// Off the UI thread: it looks for CLIs and reads token files (~200 ms).
 #[tauri::command]
-pub fn jarvis_brain_status(shared: State<Shared>) -> BrainStatus {
+pub async fn jarvis_brain_status(app: tauri::AppHandle) -> Result<BrainStatus, String> {
+    use tauri::Manager;
+    tokio::task::spawn_blocking(move || brain_status_now(&app.state::<Shared>()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn brain_status_now(shared: &Shared) -> BrainStatus {
     let s = shared.settings.lock().unwrap();
     let groq_configured = jarvis_accounts::get_active_credentials("groq").is_some();
     let gemini_configured = jarvis_accounts::get_active_credentials("gemini").is_some();
@@ -617,8 +625,13 @@ pub struct ClaudeCliStatus {
 /// Whether Claude Code is installed and signed in to a Claude account (what
 /// the "claude-cli" route uses: the Jarvis runs `claude -p`, so the user's
 /// plan is used through Claude Code itself, with no API key).
+/// Off the UI thread (it reads the vault or the disk).
 #[tauri::command]
-pub fn jarvis_claude_cli_status() -> ClaudeCliStatus {
+pub async fn jarvis_claude_cli_status() -> Result<ClaudeCliStatus, String> {
+    tokio::task::spawn_blocking(jarvis_claude_cli_status_now).await.map_err(|e| e.to_string())
+}
+
+fn jarvis_claude_cli_status_now() -> ClaudeCliStatus {
     let installed = find_cli_binary("claude").is_some();
     let home = user_home_dir();
     let read = |p: std::path::PathBuf| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());

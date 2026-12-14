@@ -71,8 +71,13 @@ fn project_number(client_id: &str) -> String {
         .to_string()
 }
 
+/// Off the UI thread (it reads the vault or the disk).
 #[tauri::command]
-pub fn calendar_status() -> CalendarStatus {
+pub async fn calendar_status() -> Result<CalendarStatus, String> {
+    tokio::task::spawn_blocking(calendar_status_now).await.map_err(|e| e.to_string())
+}
+
+fn calendar_status_now() -> CalendarStatus {
     let client = crate::jarvis_accounts::google_client();
     CalendarStatus {
         configured: client.is_some(),
