@@ -227,34 +227,124 @@ Veja [Para desenvolvedores](#para-desenvolvedores).
 
 ### macOS (branch `macos`)
 
-O Jarvis também roda no Mac (macOS 11 ou mais novo, Intel ou Apple Silicon). No Mac ele mora **no notch** de verdade (ou no meio do topo da tela, em Macs sem notch), não aparece no Dock e é acessado pelo **ícone na barra de menus**.
+O Jarvis também roda no Mac (macOS 11 ou mais novo). O build publicado é para **Intel**; nos Macs com **Apple Silicon** ele roda pelo Rosetta (o macOS oferece instalar na primeira abertura). No Mac ele fica **no topo da tela, sobre a barra de menus** (no notch, nos Macs que têm), não aparece no Dock e é acessado pelo **ícone na barra de menus**.
 
-Para gerar o app:
+#### 1. Instalar
+
+1. Baixe `Jarvis_1.2.0_macOS_x64.dmg` na [página de releases](https://github.com/daniellanunes/jarvis/releases).
+2. Abra o `.dmg` e arraste o **Jarvis** para **Aplicativos**. Se já havia um Jarvis lá, escolha **Substituir**.
+3. **Libere o app.** Ele não é assinado com um certificado da Apple, então o macOS bloqueia a primeira abertura ("não pode ser aberto" ou "está danificado"). Rode uma vez no Terminal:
+
+   ```bash
+   xattr -cr /Applications/Jarvis.app
+   ```
+
+   Ou: clique com o botão direito no Jarvis em Aplicativos → **Abrir** → **Abrir**. Se ainda assim não abrir, vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso do Jarvis e clique em **Abrir Mesmo Assim**.
+4. Abra o Jarvis. Ele não aparece no Dock: procure o notch no topo da tela e o ícone na barra de menus.
+
+> **Abrir ao ligar o Mac:** Ajustes do Sistema → Geral → **Itens de Início** → **+** → Jarvis.
+
+#### 2. Permissões do macOS
+
+O macOS pede cada permissão na primeira vez que o recurso é usado. Se você negou sem querer, libere depois no lugar indicado:
+
+| Recurso | Permissão | Onde liberar depois |
+|---|---|---|
+| Voz e palavra "Jarvis" | **Microfone** | Ajustes do Sistema → Privacidade e Segurança → **Microfone** → Jarvis |
+| Spotify, Música, papel de parede como fundo | **Automação** (controlar Spotify, Música e System Events) | Privacidade e Segurança → **Automação** → Jarvis → marque os apps |
+| "Ler tela" / captura de tela | **Gravação de Tela e Áudio do Sistema** | Privacidade e Segurança → **Gravação de Tela** → Jarvis (reabra o Jarvis depois) |
+| IA pelo plano do Claude (Claude Code) | Acesso ao item **Claude Code-credentials** do Keychain | Aparece como janela do Keychain: digite a senha do Mac e clique em **Permitir sempre** |
+
+Para refazer uma permissão do zero (o macOS volta a perguntar):
 
 ```bash
-npm install
-npm run tauri build
+tccutil reset Microphone com.jarvis.assistant
+tccutil reset AppleEvents com.jarvis.assistant
+tccutil reset ScreenCapture com.jarvis.assistant
 ```
 
-O app fica em `target/release/bundle/macos/Jarvis.app` e a imagem de disco em `target/release/bundle/dmg/`. Como o app não é assinado com um certificado da Apple, na primeira vez abra-o com **clique direito → Abrir**.
+#### 3. Conectar a IA
 
-Na primeira vez que você usa cada recurso, o macOS pede a permissão correspondente — é esperado:
+Em **Ajustes → IA & Voz → Contas**:
 
-| Recurso | Permissão pedida |
+- **Claude (pelo seu plano Pro/Max):** clique em **Entrar com Claude Code**. O Jarvis abre o **Terminal**; se o Claude Code não estiver instalado, ele instala com o instalador oficial e depois roda `claude auth login`. Termine o login no navegador e volte ao Jarvis: a conta aparece como **Conectado**. No Mac o Claude Code guarda o login no **Keychain** (não em `~/.claude/.credentials.json`, como no Windows), e é lá que o Jarvis o procura.
+- **Gemini pelo plano Google:** **Entrar com Antigravity**, também pelo Terminal.
+- **Chaves de API** (Claude, ChatGPT, Groq, Gemini): cole em Contas. Ficam no **Keychain** do seu usuário (app *Acesso às Chaves*, itens do Jarvis), não no Cofre de Credenciais do Windows.
+
+> O Jarvis procura os programas de linha de comando (`claude`, `gemini`, `agy`, `node`…) em `~/.local/bin`, no Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`) e nas pastas do npm/nvm, porque um app aberto pelo Finder não herda o `PATH` do seu terminal.
+
+#### 4. Microfone e voz
+
+- Em **Ajustes → IA & Voz**, escolha o **microfone**. Se aparecer no log "microfone escolhido indisponível", o microfone salvo não existe neste Mac (comum ao trazer as configurações do Windows): escolha de novo e o aviso some. Enquanto isso o Jarvis usa o microfone padrão do macOS.
+- Macs sem microfone (Mac mini, Mac Pro, alguns iMacs com monitor externo) precisam de um headset ou microfone USB/Bluetooth.
+- A voz offline usa a **voz do macOS**. Para uma voz melhor em português: Ajustes do Sistema → Acessibilidade → **Conteúdo Falado** → Voz do Sistema → Gerenciar Vozes → baixe uma voz *Português (Brasil)* "Aprimorada" ou "Premium".
+- A saída de som não troca pelo Jarvis no Mac: use Ajustes do Sistema → **Som** (ou o ícone de som na barra de menus).
+
+#### 5. Spotify e Música
+
+No Mac o Jarvis controla o **app do Spotify** instalado (por AppleScript), sem login nem chave da Web API. Basta ter o Spotify aberto e liberar a **Automação** na primeira vez. Sem Spotify, ele usa o app **Música**. No Mac a pílula do Spotify fica disponível, e a do Claude Desktop abre o app *Claude* se ele estiver instalado.
+
+#### 6. Claude Code no notch (aprovações)
+
+Os pedidos de permissão das sessões do Claude Code chegam ao notch como no Windows. O Jarvis instala o `openjarvis-hook` em `~/Library/Application Support/OpenJarvis/local/bin/` e se comunica com ele por um socket privado (só o seu usuário acessa) em `~/Library/Application Support/OpenJarvis/run/openjarvis.sock`. Ative como no Windows, em **Configurações → Agentes** (ícone na barra de menus → *Configurações*): o Jarvis grava o hook em `~/.claude/settings.json`. Sessões do Claude Code abertas antes disso precisam ser reiniciadas para mandar os pedidos ao notch.
+
+#### 7. Aparência
+
+**Ajustes → Notch → Formato:** Notch, **Ilha** (cápsula solta abaixo da barra de menus) ou Aba. **Posição:** em cima ou nas laterais. O fundo "papel de parede" lê o papel de parede atual do Mac (pede Automação do System Events).
+
+#### Onde ficam os arquivos
+
+| O quê | Onde |
 |---|---|
-| Voz e palavra "Jarvis" | **Microfone** |
-| Spotify / Música, papel de parede | **Automação** (controlar o Spotify, o Música ou o System Events) |
-| "Ler tela" | **Gravação de Tela** (Ajustes do Sistema → Privacidade e Segurança) |
+| Configurações e dados | `~/Library/Application Support/OpenJarvis/` |
+| Logs (para relatar problemas) | `~/Library/Application Support/OpenJarvis/local/*.log` |
+| Chaves e tokens | Keychain do seu usuário |
 
-**O que funciona no Mac:** o notch e o mascote (inclusive o mascote solto na área de trabalho), aprovar pedidos do Claude Code pelo notch, chat e voz com todas as IAs, Agenda, Gmail, WhatsApp, Trello, Notion, Microsoft 365, casa inteligente, Spotify (pela própria app, via AppleScript), volume e mudo, CPU/RAM/disco e ping no notch, abrir apps e sites, comandos de terminal (zsh), captura de tela, área de transferência, abrir o projeto no editor e "Abrir terminal" de uma sessão. As chaves ficam no **Keychain** e as configurações em `~/Library/Application Support/OpenJarvis`.
+#### Problemas comuns
 
-**Só no Windows (por enquanto):** medidor de FPS e temperaturas, uso da GPU, troca da saída de som pelo Jarvis (no Mac troque em Ajustes do Sistema → Som), controle de outros programas por UI Automation (clicar/digitar dentro de janelas de outros apps), mídia de qualquer app (no Mac: Spotify e Música) e a voz offline do Windows.
+| Sintoma | O que fazer |
+|---|---|
+| "Jarvis está danificado e não pode ser aberto" | Rode `xattr -cr /Applications/Jarvis.app` (passo 1). |
+| O notch não aparece | Veja se o Jarvis está rodando (ícone na barra de menus). Com mais de um monitor, confira em **Ajustes → Notch** qual tela ele usa. |
+| Claude aparece "Desconectado" depois do login | Feche e abra o Jarvis; se o Keychain pedir acesso, clique em **Permitir sempre**. Confira no Terminal com `claude auth status`. |
+| "Entrar com Claude Code" não abre o Terminal | Use a versão mais nova do `.dmg`; a primeira prévia usava AppleScript e era bloqueada (erro -1743). |
+| Spotify/Música não respondem | Libere em Privacidade e Segurança → **Automação** → Jarvis. |
+| "Ler tela" não funciona | Libere **Gravação de Tela** e reabra o Jarvis. |
+| Não procura atualizações | Normal: a atualização automática ainda é só do Windows. Baixe o `.dmg` novo no release. |
+
+#### Gerar o app a partir do código
+
+Precisa das *Xcode Command Line Tools*, do **Rust** e do **Node.js 20+**:
+
+```bash
+xcode-select --install
+```
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+```bash
+git clone -b macos https://github.com/daniellanunes/jarvis.git && cd jarvis && npm install
+```
+
+```bash
+npm run tauri build -- --bundles app,dmg
+```
+
+O app fica em `target/release/bundle/macos/Jarvis.app` e a imagem de disco em `target/release/bundle/dmg/`. Para desenvolver com recarga automática, use `npm run tauri dev`. Sem a chave de assinatura das atualizações, acrescente `--config '{"bundle":{"createUpdaterArtifacts":false}}'` ao build.
+
+#### O que funciona no Mac
+
+O notch e o mascote (inclusive o mascote solto na área de trabalho), aprovar pedidos do Claude Code pelo notch, chat e voz com todas as IAs, Agenda, Gmail, WhatsApp, Trello, Notion, Microsoft 365, casa inteligente, Spotify e Música, volume e mudo, CPU/RAM/disco e ping no notch, abrir apps e sites, comandos de terminal (zsh), captura de tela, área de transferência, abrir o projeto no editor e "Abrir terminal" de uma sessão.
+
+**Só no Windows (por enquanto):** atualização automática, medidor de FPS e temperaturas, uso da GPU, troca da saída de som pelo Jarvis, controle de outros programas por UI Automation (clicar/digitar dentro de janelas de outros apps), mídia de qualquer app (no Mac: Spotify e Música) e as funções que dependem do PowerShell.
 
 ---
 
 ## Primeira configuração (passo a passo)
 
-Tudo se configura dentro do Jarvis: clique no notch → **Ajustes** (ou no ícone da área de notificação → *Configurações*). As chaves e senhas ficam no **Cofre de Credenciais do Windows** do seu usuário — cada pessoa usa as próprias.
+Tudo se configura dentro do Jarvis: clique no notch → **Ajustes** (ou no ícone da área de notificação → *Configurações*). As chaves e senhas ficam no **Cofre de Credenciais do Windows** do seu usuário (no Mac, no **Keychain**) — cada pessoa usa as próprias. No Mac, faça antes o [passo a passo do macOS](#macos-branch-macos).
 
 > Tempo total: ~5 min para o básico (IA). Agenda/Gmail e Spotify levam ~10 min cada, uma única vez.
 
