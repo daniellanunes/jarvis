@@ -481,6 +481,33 @@ const answers: Record<string, (args: any) => unknown> = {
   },
   jarvis_claude_cli_status: () => ({ installed: params.get("claude") === "on", loggedIn: params.get("claude") === "on", email: "ana@exemplo.com", plan: "pro" }),
   jarvis_cli_login: () => "Terminal aberto para login no claude.",
+  // ?agy=on: Antigravity signed in, with the plan's windows.
+  jarvis_agy_status: () =>
+    params.get("agy") === "on"
+      ? {
+          installed: true,
+          loggedIn: true,
+          email: "ana@exemplo.com",
+          plan: "",
+          windows: [
+            { name: "Gemini · semana", left: 85, resetsAt: "2026-12-21T01:53:04Z" },
+            { name: "Gemini · 5 h", left: 98, resetsAt: "2026-12-18T08:07:32Z" },
+            { name: "Claude e GPT · semana", left: 100, resetsAt: null },
+          ],
+          error: null,
+        }
+      : { installed: false, loggedIn: false, email: "", plan: "", windows: [], error: null },
+  jarvis_claude_usage: () => ({
+    installed: true,
+    loggedIn: params.get("claude") === "on",
+    email: "ana@exemplo.com",
+    plan: "pro",
+    windows: [
+      { name: "Sessão (5 h)", left: 91, resetsAt: "2026-12-18T06:00:00Z" },
+      { name: "Semana", left: 12, resetsAt: "2026-12-22T10:00:00Z" },
+    ],
+    error: null,
+  }),
   jarvis_now_playing: () => ({ title: player.title, artist: player.artist, album: player.album, playing: player.playing, coverUrl: player.image }),
   jarvis_pc_stats: () => ({ cpuPercent: 23, memUsedGb: 11.2, memTotalGb: 32, memPercent: 35, diskFreeGb: 412, diskTotalGb: 1000, diskPercent: 59 }),
   jarvis_get_clipboard: () => "",

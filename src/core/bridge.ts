@@ -245,9 +245,13 @@ export const Bridge = {
     callOrThrow<ActionExecutionResult>("jarvis_execute_confirmed_action", { actionId, approved }),
   jarvisListPendingActions: () =>
     call<PendingAction[]>("jarvis_list_pending_actions"),
-  jarvisCliLogin: (provider: "claude" | "gemini") =>
+  jarvisCliLogin: (provider: "claude" | "gemini" | "agy") =>
     callOrThrow<string>("jarvis_cli_login", { provider }),
   jarvisClaudeCliStatus: () => call<ClaudeCliStatus>("jarvis_claude_cli_status"),
+  /** Antigravity (Gemini on the Google plan): installed, account, and, with usage, what is left. */
+  jarvisAgyStatus: (usage = false) => call<CliPlanStatus>("jarvis_agy_status", { usage }),
+  /** Claude Code: account, plan and what is left of the 5-hour and weekly windows. */
+  jarvisClaudeUsage: () => call<CliPlanStatus>("jarvis_claude_usage"),
   /** Usage and limits of every AI account, by account id. */
   jarvisAiUsage: () => call<Record<string, AiUsage>>("jarvis_ai_usage"),
   /** A tiny request with this account to read its limits now. */
@@ -1067,6 +1071,24 @@ export interface ActionExecutionResult {
 export type AiProviderId = "claude" | "gemini" | "openai" | "groq";
 export type { AiUsage, AiLimit } from "../jarvis/ai_usage_util";
 import type { AiUsage } from "../jarvis/ai_usage_util";
+
+/** One window of a plan (5 h, week…) and how much of it is left. */
+export interface PlanWindow {
+  name: string;
+  /** 0–100. */
+  left: number;
+  resetsAt: string | null;
+}
+
+/** A CLI signed in to a plan (Antigravity, Claude Code) and its windows. */
+export interface CliPlanStatus {
+  installed: boolean;
+  loggedIn: boolean;
+  email: string;
+  plan: string;
+  windows: PlanWindow[];
+  error: string | null;
+}
 
 /** Claude Code (the CLI) installed and signed in to a Claude plan. */
 export interface ClaudeCliStatus {

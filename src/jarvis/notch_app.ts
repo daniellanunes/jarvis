@@ -20,6 +20,7 @@ import {
   type AiProviderId,
   type AiUsage,
   type ClaudeCliStatus,
+  type CliPlanStatus,
   type JarvisBrainStatus,
   type JarvisData,
   type MemoryNode,
@@ -412,6 +413,20 @@ export async function startJarvisNotch(root: HTMLElement) {
   let aiUsage: Record<string, AiUsage> | null = null;
   const checkingUsage = new Set<string>();
   let claudeCli: ClaudeCliStatus | null = null;
+  /** Antigravity (Gemini on the Google plan) and what is left of each plan. */
+  let agyCli: CliPlanStatus | null = null;
+  let claudePlan: CliPlanStatus | null = null;
+  let plansLoading = false;
+  const loadPlans = async () => {
+    if (plansLoading) return;
+    plansLoading = true;
+    render();
+    const [a, c] = await Promise.all([Bridge.jarvisAgyStatus(true).catch(() => null), Bridge.jarvisClaudeUsage().catch(() => null)]);
+    if (a) agyCli = a;
+    if (c) claudePlan = c;
+    plansLoading = false;
+    render();
+  };
   /** AIs whose account list is open (closed by default, remembered). */
   const openProviders = new Set<string>((() => {
     try {
@@ -429,7 +444,9 @@ export async function startJarvisNotch(root: HTMLElement) {
   const loadAiUsage = async () => {
     aiUsage = (await Bridge.jarvisAiUsage().catch(() => null)) ?? {};
     claudeCli = await Bridge.jarvisClaudeCliStatus().catch(() => null);
+    agyCli = agyCli ?? (await Bridge.jarvisAgyStatus(false).catch(() => null));
     render();
+    void loadPlans();
   };
   let projectsViewMode: ProjectsViewMode = "list";
   let brainStatus: JarvisBrainStatus | null = null;
@@ -4534,15 +4551,81 @@ export async function startJarvisNotch(root: HTMLElement) {
       }
     };
 
+    /** Antigravity: install if missing, then the Google sign-in, in one window. */
+    const loginAntigravity = async () => {
+      if (loggingInProvider !== null) return;
+      loggingInProvider = "gemini";
+      authNotice = agyCli?.installed
+        ? "Abrimos uma janela do Antigravity: entre na sua conta Google no navegador e volte aqui."
+        : "Abrimos uma janela que instala o Antigravity (instalador oficial do Google) e depois pede o login da sua conta Google.";
+      render();
+      try {
+        await Bridge.jarvisCliLogin("agy");
+        const started = Date.now();
+        while (Date.now() - started < 6 * 60_000) {
+          await new Promise((r) => setTimeout(r, 3000));
+          agyCli = await Bridge.jarvisAgyStatus(false).catch(() => agyCli);
+          if (agyCli?.installed && agyCli.loggedIn) break;
+        }
+        brainStatus = await Bridge.jarvisBrainStatus();
+        authNotice = agyCli?.loggedIn
+          ? `Gemini conectado pelo Antigravity${agyCli.email ? `: ${agyCli.email}` : ""}. O Jarvis passa a usar o Gemini 4 Neon do seu plano.`
+          : "Não vi o login terminar. Quando terminar na janela do Antigravity, clique em Atualizar.";
+        if (agyCli?.loggedIn) void loadPlans();
+      } catch (e) {
+        authNotice = String(e).replace(/^Error:\s*/, "");
+      } finally {
+        loggingInProvider = null;
+        render();
+      }
+    };
+
+    /** What is left of a plan (Antigravity, Claude Code), window by window. */
+    const planBox = (s: CliPlanStatus | null, label: string) => {
+      const box = h("div", { class: "usage-box plan-box" });
+      if (!s) {
+        box.append(h("div", { class: "usage-note", text: plansLoading ? `Lendo o consumo do ${label}…` : "" }));
+        return box;
+      }
+      for (const w of s.windows) {
+        const left = Math.round(w.left);
+        const resets = w.resetsAt ? new Date(w.resetsAt) : null;
+        const when = resets && !Number.isNaN(resets.getTime())
+          ? ` · reinicia ${resets.toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`
+          : "";
+        box.append(
+          h(
+            "div",
+            { class: "usage-limit" },
+            h("span", { text: `${w.name}: resta ${left}%${when}` }),
+            h("div", { class: `usage-bar ${left <= 15 ? "low" : ""}` }, h("i", { style: `width:${left}%` })),
+          ),
+        );
+      }
+      if (s.error) box.append(h("div", { class: "usage-note", text: s.error }));
+      box.append(
+        h(
+          "div",
+          { class: "usage-note" },
+          h("span", { text: plansLoading ? "Atualizando…" : `Consumo do plano, lido pelo próprio ${label}. ` }),
+          plansLoading ? "" : h("button", { class: "link-btn", text: "Atualizar", onclick: () => void loadPlans() }),
+        ),
+      );
+      return box;
+    };
+
     const renderProviderCard = (p: { id: AiProviderId; avatar: string; name: string; desc: string }) => {
       const list = accounts.filter((a) => a.provider === p.id);
       const activeAcc = list.find((a) => a.active) ?? list[0];
       const isLoggingIn = loggingInProvider === p.id;
       const cli = p.id === "claude" && claudeCli?.loggedIn ? claudeCli : null;
-      const total = list.length + (cli ? 1 : 0);
+      const agy = p.id === "gemini" && agyCli?.loggedIn ? agyCli : null;
+      const total = list.length + (cli ? 1 : 0) + (agy ? 1 : 0);
       const pillText = total > 0 ? `${total} conta${total > 1 ? "s" : ""}` : "Desconectado";
       const open = openProviders.has(p.id);
-      const subText = activeAcc
+      const subText = agy
+        ? `Antigravity${agy.email ? `: ${agy.email}` : ""} · Gemini 4 Neon do seu plano Google`
+        : activeAcc
         ? `Ativa: ${activeAcc.label}${activeAcc.email ? ` (${activeAcc.email})` : ""}${open ? "" : ` · ${todayLine(aiUsage?.[activeAcc.id])}`}`
         : cli
           ? `Claude Code${cli.email ? `: ${cli.email}` : ""}${cli.plan ? ` · plano ${cli.plan}` : ""}`
@@ -4575,7 +4658,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 "div",
                 { class: "account-name" },
                 h("span", { text: p.name }),
-                h("span", { class: `auth-pill ${list.length > 0 ? "connected" : ""}`, text: pillText }),
+                h("span", { class: `auth-pill ${total > 0 ? "connected" : ""}`, text: pillText }),
               ),
               h("div", { class: "account-sub", text: subText }),
             ),
@@ -4583,6 +4666,15 @@ export async function startJarvisNotch(root: HTMLElement) {
           h(
             "div",
             { class: "provider-actions" },
+            p.id === "gemini"
+              ? h("button", {
+                  class: "btn-connect-account",
+                  disabled: loggingInProvider !== null,
+                  title: "Usa o Gemini do seu plano Google (AI Pro / Ultra) pelo Antigravity. Instala o Antigravity se precisar.",
+                  text: isLoggingIn ? "Aguardando login…" : agy ? "Entrar de novo (Antigravity)" : agyCli?.installed ? "Entrar com Antigravity" : "Instalar e entrar com Antigravity",
+                  onclick: () => void loginAntigravity(),
+                })
+              : "",
             h("button", {
               class: "btn-connect-account",
               disabled: loggingInProvider !== null,
@@ -4620,8 +4712,21 @@ export async function startJarvisNotch(root: HTMLElement) {
                       "div",
                       { class: "account-meta" },
                       h("div", { class: "account-name" }, h("span", { text: cli.email || "Conta Claude" }), h("span", { class: "account-badge-active", text: "Claude Code" })),
-                      h("div", { class: "account-sub", text: `Login pelo Claude Code${cli.plan ? ` · plano ${cli.plan}` : ""} · sem chave de API` }),
-                      h("div", { class: "usage-note", text: "Usa o seu plano Claude pelo próprio Claude Code. O quanto resta do plano aparece em claude.ai → Configurações → Uso." }),
+                      h("div", { class: "account-sub", text: `Login pelo Claude Code${cli.plan ? ` · plano ${cli.plan}` : ""} · Opus 5.5 · sem chave de API` }),
+                      planBox(claudePlan, "Claude Code"),
+                    ),
+                  )
+                : "",
+              agy
+                ? h(
+                    "div",
+                    { class: "account-row active claude-cli-row" },
+                    h(
+                      "div",
+                      { class: "account-meta" },
+                      h("div", { class: "account-name" }, h("span", { text: agy.email || "Conta Google" }), h("span", { class: "account-badge-active", text: "Antigravity" })),
+                      h("div", { class: "account-sub", text: "Login pelo Antigravity · Gemini 4 Neon · usa a cota do seu plano Google, sem chave de API" }),
+                      planBox(agyCli, "Antigravity"),
                     ),
                   )
                 : "",
@@ -4977,7 +5082,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         { class: "card row between" },
         h("div", { style: "font-size:11.5px;font-weight:600;color:var(--text-strong)", text: "Modelo" }),
         // One fixed model per AI, chosen for quick answers (jarvis_brain.rs).
-        h("div", { style: "font-size:11px;color:var(--muted);text-align:right", text: "Claude: Opus 5.5 · Gemini: 4 Neon · ChatGPT e Groq: o modelo mais forte da sua conta" }),
+        h("div", { style: "font-size:11px;color:var(--muted);text-align:right", text: "Claude: Opus 5.5 · Gemini: 4 Neon (pelo Antigravity, quando conectado) · ChatGPT e Groq: o modelo mais forte da sua conta" }),
       ),
       h(
         "div",

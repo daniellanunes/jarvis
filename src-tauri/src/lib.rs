@@ -24,6 +24,7 @@ mod identity;
 mod integrations;
 mod island;
 mod jarvis_accounts;
+mod cli_accounts;
 mod jarvis_brain;
 mod jarvis_browser;
 mod jarvis_config;
@@ -1040,6 +1041,8 @@ pub fn run() {
             jarvis_brain::jarvis_list_pending_actions,
             jarvis_brain::jarvis_cli_login,
             jarvis_brain::jarvis_claude_cli_status,
+            cli_accounts::jarvis_agy_status,
+            cli_accounts::jarvis_claude_usage,
             ai_usage::jarvis_ai_usage,
             ai_usage::jarvis_ai_usage_check,
             jarvis_brain::jarvis_save_account_token,

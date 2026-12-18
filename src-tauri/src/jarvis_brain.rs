@@ -405,7 +405,15 @@ fn user_home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// A CLI on this PC (Claude Code, Gemini CLI…), for the other modules.
+pub fn cli_binary(name: &str) -> Option<PathBuf> {
+    find_cli_binary(name)
+}
+
 fn find_cli_binary(name: &str) -> Option<PathBuf> {
+    if name == "agy" {
+        return crate::cli_accounts::agy_binary();
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -623,11 +631,12 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
     let (bin_name, args): (&str, Vec<&str>) = match clean.as_str() {
         "claude" | "claude-cli" => ("claude", vec!["auth", "login"]),
         "gemini" | "gemini-cli" => ("gemini", vec![]),
+        "agy" | "antigravity" => ("agy", vec!["login"]),
         _ => return Err(format!("Provedor CLI desconhecido: {provider}")),
     };
     let found = find_cli_binary(bin_name);
-    // Claude Code missing: the official installer first, in the same window.
-    if found.is_none() && bin_name != "claude" {
+    // Claude Code or Antigravity missing: the official installer first, in the same window.
+    if found.is_none() && bin_name != "claude" && bin_name != "agy" {
         return Err(format!("CLI '{bin_name}' não encontrado no PATH. Instale primeiro para fazer login."));
     }
 
@@ -639,10 +648,18 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
                 let run = if args.is_empty() { format!("& '{bin_str}'") } else { format!("& '{bin_str}' {}", args.join(" ")) };
                 if bin_name == "claude" {
                     format!("Write-Host 'Entrando na sua conta Claude (Claude Code)...'; {run}; Write-Host ''; Write-Host 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'")
+                } else if bin_name == "agy" {
+                    format!("Write-Host 'Entrando na sua conta Google (Antigravity)...'; {run}; Write-Host ''; Write-Host 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'")
                 } else {
                     run
                 }
             }
+            None if bin_name == "agy" => format!(
+                "Write-Host 'Instalando o Antigravity CLI (instalador oficial do Google)...'; {}; \
+                 $env:Path += \";$env:LOCALAPPDATA\\agy\\bin\"; Write-Host ''; Write-Host 'Entrando na sua conta Google...'; agy login; \
+                 Write-Host ''; Write-Host 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'",
+                crate::cli_accounts::AGY_INSTALL
+            ),
             None => "Write-Host 'Instalando o Claude Code (instalador oficial da Anthropic)...'; irm https://claude.ai/install.ps1 | iex; \
                      $env:Path += \";$HOME\\.local\\bin\"; Write-Host ''; Write-Host 'Entrando na sua conta Claude...'; claude auth login; \
                      Write-Host ''; Write-Host 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'"
@@ -984,6 +1001,7 @@ async fn jarvis_ask_inner(
         } else {
             ollama_url
         },
+        antigravity: crate::cli_accounts::agy_ready(),
     };
     let image = image_base64.as_deref().filter(|s| !s.is_empty());
     let (claude_cli, gemini_cli) = (find_cli_binary("claude").is_some(), find_cli_binary("gemini").is_some());
@@ -1145,6 +1163,8 @@ struct Creds {
     openai: Option<String>,
     claude: Option<String>,
     ollama_url: String,
+    /// The Antigravity CLI installed and signed in (the Google AI Pro quota).
+    antigravity: bool,
 }
 
 /// One way to answer a request.
@@ -1157,6 +1177,8 @@ enum Route {
     Claude(String),
     ClaudeCli,
     GeminiCli,
+    /// Gemini through the Antigravity CLI (`agy`), the user's Google plan.
+    Antigravity,
     Ollama(String),
 }
 
@@ -1170,6 +1192,7 @@ impl Route {
             Route::Claude(_) => "Claude",
             Route::ClaudeCli => "Claude CLI",
             Route::GeminiCli => "Gemini CLI",
+            Route::Antigravity => "Gemini (Antigravity)",
             Route::Ollama(_) => "Ollama",
         }
     }
@@ -1200,9 +1223,14 @@ fn plan_routes(
     gemini_cli: bool,
     order: &[String],
 ) -> Result<Vec<Route>, String> {
-    // The signed-in account first; an API key only when it fails or runs out.
+    // The signed-in account first — Antigravity (the Google AI Pro plan), then
+    // the Jarvis's own Google sign-in — and an API key only when they fail or
+    // run out. Antigravity takes no image: reading the screen skips it.
     let gemini_routes = || {
         let mut v = Vec::new();
+        if c.antigravity && !has_image {
+            v.push(Route::Antigravity);
+        }
         if let Some(t) = &c.gemini_oauth {
             v.push(Route::GeminiOAuth(t.clone()));
         }
@@ -1357,6 +1385,8 @@ async fn run_route(
         if calls.is_empty() || step == 4 {
             break;
         }
+        let single = calls.len() == 1;
+        let mut said_for_it: Option<String> = None;
         for (name, args) in calls {
             crate::log::line(format!("{provider}: ferramenta {name}"));
             let (ok, out, label) = execute_native_tool(app, &name, &args, sa, &mut pending_actions).await;
@@ -1364,7 +1394,18 @@ async fn run_route(
                 actions.push(label);
             }
             let out: String = out.chars().take(6000).collect();
+            // A tool that already says what to answer ("Posso enviar?", "Qual
+            // deles?"): no second round to the AI just to repeat it.
+            if single && ok {
+                if let Some((_, say)) = out.split_once(EXACT_REPLY) {
+                    said_for_it = Some(say.trim().to_string());
+                }
+            }
             results.push(format!("- {name}: {}{out}", if ok { "" } else { "ERRO: " }));
+        }
+        if let Some(say) = said_for_it {
+            raw = say;
+            break;
         }
     }
     let raw = strip_tool_tags(&raw);
@@ -1378,6 +1419,9 @@ async fn run_route(
         pending_actions,
     })
 }
+
+/// How a tool says what the reply must be, word for word (whatsapp.rs).
+const EXACT_REPLY: &str = "Responda ao usuário exatamente assim e nada mais:";
 
 async fn call_text_route(
     route: &Route,
@@ -1395,6 +1439,10 @@ async fn call_text_route(
         Route::Claude(t) => (call_claude_oauth(t, system_prompt, prompt, history).await?, "Claude (Conta)"),
         Route::ClaudeCli => (call_claude_cli(system_prompt, prompt, history).await?, "Claude CLI (Conta)"),
         Route::GeminiCli => (call_gemini_cli(system_prompt, prompt, history).await?, "Gemini CLI (Conta)"),
+        Route::Antigravity => (
+            crate::cli_accounts::agy_ask(&format_cli_prompt(system_prompt, prompt, history)).await?,
+            "Gemini 4 Neon (Antigravity)",
+        ),
         Route::Ollama(url) => (call_ollama(url, system_prompt, prompt, history).await?, "Ollama (Local)"),
         Route::GeminiKey(_) | Route::GeminiOAuth(_) => unreachable!("handled by the Gemini loop"),
     })
@@ -4056,7 +4104,27 @@ mod tests {
             gemini_oauth: None,
             openai: None,
             claude: None,
+            antigravity: false,
             ollama_url: "http://localhost:11434".into(),
+        }
+    }
+
+    /// The real Antigravity, with the Jarvis's tool list: it must ask for the
+    /// right tool (nothing is run). cargo test -- --ignored antigravity_calls_tools --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn antigravity_calls_tools() {
+        let system = format!(
+            "Você é o Jarvis, assistente de voz do PC do usuário. Responda em português, curto.\n{}\n\n{}",
+            JARVIS_SYSTEM_PROMPT_TAGS.trim(),
+            tool_catalog_prompt()
+        );
+        for (pedido, tool) in [("manda uma mensagem no WhatsApp pro Daniel dizendo que eu chego às 8", "whatsapp_send"), ("o que eu tenho na agenda hoje?", "calendar_list")] {
+            let started = std::time::Instant::now();
+            let (raw, _) = call_text_route(&Route::Antigravity, &system, pedido, &[], None).await.expect("Antigravity respondeu");
+            let calls = parse_tool_tags(&raw);
+            println!("{pedido} -> {} ms: {:?}", started.elapsed().as_millis(), calls);
+            assert!(calls.iter().any(|(n, _)| n == tool), "esperava {tool}: {raw}");
         }
     }
 
