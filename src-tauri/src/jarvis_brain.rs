@@ -495,14 +495,56 @@ fn find_cli_binary(name: &str) -> Option<PathBuf> {
     }
 }
 
+/// Claude Code's login. Windows and Linux: `~/.claude/.credentials.json`.
+/// macOS: the login Keychain, item "Claude Code-credentials" (same JSON);
+/// reading the secret makes macOS ask once whether Jarvis may use it.
+fn claude_credentials() -> Option<serde_json::Value> {
+    let home = user_home_dir()?;
+    if let Some(v) = std::fs::read_to_string(home.join(".claude").join(".credentials.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+    {
+        return Some(v);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/bin/security")
+            .args(["find-generic-password", "-s", CLAUDE_KEYCHAIN_SERVICE, "-w"])
+            .output()
+            .ok()?;
+        if out.status.success() {
+            return serde_json::from_slice(&out.stdout).ok();
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+const CLAUDE_KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
+
+/// Whether Claude Code is signed in, without reading the secret (no prompt).
+fn claude_login_present() -> bool {
+    let in_file = user_home_dir()
+        .and_then(|h| std::fs::read_to_string(h.join(".claude").join(".credentials.json")).ok())
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .is_some_and(|v| v["claudeAiOauth"]["accessToken"].as_str().is_some_and(|t| !t.trim().is_empty()));
+    #[cfg(target_os = "macos")]
+    if !in_file {
+        return std::process::Command::new("/usr/bin/security")
+            .args(["find-generic-password", "-s", CLAUDE_KEYCHAIN_SERVICE])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+    }
+    in_file
+}
+
 fn read_claude_oauth_token() -> Option<String> {
     if let Some(tok) = secrets::get("claude-oauth-token") {
         return Some(tok);
     }
-    let home = user_home_dir()?;
-    let creds = home.join(".claude").join(".credentials.json");
-    let raw = std::fs::read_to_string(creds).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let v = claude_credentials()?;
     v["claudeAiOauth"]["accessToken"]
         .as_str()
         .or_else(|| v["accessToken"].as_str())
@@ -779,7 +821,9 @@ fn jarvis_claude_cli_status_now() -> ClaudeCliStatus {
     let read = |p: std::path::PathBuf| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
     let creds = home.as_ref().and_then(|h| read(h.join(".claude").join(".credentials.json")));
     let oauth = creds.as_ref().map(|c| c["claudeAiOauth"].clone()).unwrap_or_default();
-    let logged_in = oauth["accessToken"].as_str().is_some_and(|t| !t.trim().is_empty());
+    // macOS keeps the login in the Keychain: present is enough here (the
+    // plan name, which needs the secret, then stays empty).
+    let logged_in = oauth["accessToken"].as_str().is_some_and(|t| !t.trim().is_empty()) || claude_login_present();
     let profile = home.as_ref().and_then(|h| read(h.join(".claude.json")));
     let email = profile
         .as_ref()
