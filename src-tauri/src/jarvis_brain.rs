@@ -471,6 +471,13 @@ fn find_cli_binary(name: &str) -> Option<PathBuf> {
         }
         None
     }
+    // macOS: an app started from Finder gets only /usr/bin:/bin on its PATH,
+    // so `which` misses ~/.local/bin (where Claude Code installs), Homebrew,
+    // npm… find_on_path looks there too.
+    #[cfg(target_os = "macos")]
+    if let Some(p) = crate::platform::find_on_path(name) {
+        return Some(p);
+    }
     #[cfg(not(windows))]
     {
         if let Ok(out) = std::process::Command::new("which").arg(name).output() {
@@ -718,17 +725,26 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
                      echo; echo 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'"
                 .to_string(),
         };
-        let script = format!(
-            "tell application \"Terminal\"\nactivate\ndo script {}\nend tell",
-            crate::macos_sys::quote(&cmdline)
+        // A `.command` file opened with Terminal: no Automation permission
+        // needed (AppleScript `do script` was refused with -1743). The file
+        // lives in our private local dir and deletes itself when it runs.
+        let dir = crate::platform::local_dir().join("tmp");
+        crate::platform::ensure_private_dir(&dir).map_err(|e| format!("Falha ao preparar o login: {e}"))?;
+        let file = dir.join(format!("login-{bin_name}.command"));
+        let body = format!(
+            "#!/bin/zsh -l\nrm -f {}\nexport PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\n{cmdline}\n",
+            sh_quote(&file.to_string_lossy())
         );
-        // AppleScript can take seconds (Terminal starting, the Automation
-        // prompt): never on the UI thread this sync command runs on.
-        std::thread::spawn(move || {
-            if let Err(e) = crate::macos_sys::osascript(&script) {
-                crate::log::line(format!("cli login: Terminal não abriu: {e}"));
-            }
-        });
+        std::fs::write(&file, body).map_err(|e| format!("Falha ao preparar o login: {e}"))?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700));
+        }
+        std::process::Command::new("/usr/bin/open")
+            .args(["-a", "Terminal"])
+            .arg(&file)
+            .spawn()
+            .map_err(|e| format!("Falha ao abrir terminal de login: {e}"))?;
         Ok(format!("Terminal aberto para login no {bin_name}."))
     }
     #[cfg(not(any(windows, target_os = "macos")))]
