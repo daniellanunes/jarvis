@@ -759,9 +759,12 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
                 }
                 format!("echo 'Entrando na sua conta ({bin_name})...'; {run}; echo; echo 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'")
             }
-            None if bin_name == "agy" => {
-                return Err("Instale o Antigravity CLI primeiro (antigravity.google) e tente de novo.".into());
-            }
+            None if bin_name == "agy" => format!(
+                "echo 'Instalando o Antigravity CLI (instalador oficial do Google)...'; {}; \
+                 export PATH=\"$HOME/.local/bin:$PATH\"; echo; echo 'Entrando na sua conta Google...'; agy login; \
+                 echo; echo 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'",
+                crate::cli_accounts::AGY_INSTALL_UNIX
+            ),
             None => "echo 'Instalando o Claude Code (instalador oficial da Anthropic)...'; curl -fsSL https://claude.ai/install.sh | bash; \
                      export PATH=\"$HOME/.local/bin:$PATH\"; echo; echo 'Entrando na sua conta Claude...'; claude auth login; \
                      echo; echo 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'"

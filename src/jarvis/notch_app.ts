@@ -1,4 +1,8 @@
 import { HOST_OS } from "../core/pills";
+
+const IS_MAC = HOST_OS === "macos";
+/** Where keys and passwords are kept on this computer. */
+const VAULT = IS_MAC ? "Keychain do macOS" : "cofre do Windows";
 import { forLog } from "../core/privacy";
 import "./notch.css";
 import "./notch_v2.css";
@@ -3433,14 +3437,14 @@ export async function startJarvisNotch(root: HTMLElement) {
       if (!input.value.trim()) return;
       await Bridge.secretSet("openbot-webhook-secret", input.value.trim());
       input.value = "";
-      status.textContent = "Salvo no cofre do Windows";
+      status.textContent = `Salvo no ${VAULT}`;
     };
     return h(
       "div",
       { class: "tt-card", style: "margin-bottom:8px" },
       h("div", { class: "tt-card-title", text: "Segredo do webhook do OpenBot (opcional)" }),
       h("div", { class: "tt-searchbar" }, input, h("button", { class: "btn", text: "Salvar", onclick: () => void save() }), status),
-      h("div", { class: "tt-hint", style: "margin:6px 0 0", text: "Fica guardado no Cofre de Credenciais do Windows; o Jarvis nunca mostra de volta." }),
+      h("div", { class: "tt-hint", style: "margin:6px 0 0", text: `Fica guardado no ${VAULT}; o Jarvis nunca mostra de volta.` }),
     );
   }
 
@@ -3498,8 +3502,8 @@ export async function startJarvisNotch(root: HTMLElement) {
         h(
           "ol",
           { class: "ollama-steps" },
-          h("li", {}, "Instale o Ollama: ", h("button", { class: "link-btn", text: "ollama.com/download", onclick: () => void Bridge.jarvisOpenTarget("https://ollama.com/download") }), " — ou, no terminal: ", h("code", { text: "winget install Ollama.Ollama" })),
-          h("li", { text: "Abra o Ollama (ele fica na bandeja, ao lado do relógio)." }),
+          h("li", {}, "Instale o Ollama: ", h("button", { class: "link-btn", text: "ollama.com/download", onclick: () => void Bridge.jarvisOpenTarget("https://ollama.com/download") }), " — ou, no terminal: ", h("code", { text: IS_MAC ? "brew install --cask ollama" : "winget install Ollama.Ollama" })),
+          h("li", { text: IS_MAC ? "Abra o Ollama em Aplicativos (ele fica na barra de menus, com o ícone da lhama)." : "Abra o Ollama (ele fica na bandeja, ao lado do relógio)." }),
           h("li", { text: "Clique em Conectar. Depois é só baixar um modelo aqui mesmo." }),
         ),
       );
@@ -3657,7 +3661,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       h("div", {
         class: "tt-hint",
         style: "margin:4px 0 0",
-        text: "Comandos do PowerShell/CMD rodam direto (ligue “Confirmar comandos do sistema” para aprovar cada um). Apagar arquivos e abrir scripts ou programas baixados sempre esperam Permitir.",
+        text: (IS_MAC ? "Comandos do Terminal (zsh)" : "Comandos do PowerShell/CMD") + " rodam direto (ligue “Confirmar comandos do sistema” para aprovar cada um). Apagar arquivos e abrir scripts ou programas baixados sempre esperam Permitir.",
       }),
     );
   }
@@ -3704,7 +3708,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       h("div", {
         class: "tt-hint",
         style: "margin:6px 0 0",
-        text: "Rotinas, apelidos, contatos com aviso, voz, visual e preferências num arquivo (em Documentos) — para levar a outro PC ou guardar. Senhas e chaves não vão junto: elas ficam no cofre do Windows.",
+        text: `Rotinas, apelidos, contatos com aviso, voz, visual e preferências num arquivo (em Documentos) — para levar a outro PC ou guardar. Senhas e chaves não vão junto: elas ficam no ${VAULT}.`,
       }),
     );
   }
@@ -5073,7 +5077,7 @@ export async function startJarvisNotch(root: HTMLElement) {
             "div",
             { class: "nw-setting-text" },
             h("div", { class: "nw-setting-title", text: "Confirmar comandos do sistema" }),
-            h("div", { class: "nw-setting-desc", text: "Antes de rodar um comando de PowerShell/CMD, o Jarvis mostra o comando e espera você tocar em Permitir." }),
+            h("div", { class: "nw-setting-desc", text: "Antes de rodar um comando " + (IS_MAC ? "do Terminal (zsh)" : "de PowerShell/CMD") + ", o Jarvis mostra o comando e espera você tocar em Permitir." }),
           ),
           h("span", { class: "nw-switch" }, h("span", { class: "nw-knob" })),
         ),

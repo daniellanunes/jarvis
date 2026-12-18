@@ -50,7 +50,24 @@ pub fn picture_dirs() -> Vec<PathBuf> {
 }
 
 /// Nothing to set up before the webview starts.
-pub fn prepare_environment() {}
+/// An app opened from Finder gets only /usr/bin:/bin:/usr/sbin:/sbin. The AI
+/// CLIs the Jarvis runs (claude, agy, gemini, codex) and what they start in
+/// turn (node, git…) live in ~/.local/bin, Homebrew, npm, nvm: those folders
+/// are added after the inherited ones. Called first thing in run(), before
+/// any thread starts.
+pub fn prepare_environment() {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    for d in extra_path_dirs() {
+        if d.is_dir() && !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    if let Ok(joined) = std::env::join_paths(dirs) {
+        std::env::set_var("PATH", joined);
+    }
+}
 
 pub fn local_time() -> LocalTime {
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };

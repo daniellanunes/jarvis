@@ -263,15 +263,32 @@ tccutil reset AppleEvents com.jarvis.assistant
 tccutil reset ScreenCapture com.jarvis.assistant
 ```
 
-#### 3. Conectar a IA
+#### 3. Conectar as IAs
 
-Em **Ajustes → IA & Voz → Contas**:
+As contas ficam em **Ajustes → IA & Voz → Contas**; o Ollama, em **IA & Voz → IA local (sem internet)**. Pode conectar várias: o Jarvis usa a ordem de **Modo automático** e passa para a próxima quando uma cota acaba.
 
-- **Claude (pelo seu plano Pro/Max):** clique em **Entrar com Claude Code**. O Jarvis abre o **Terminal**; se o Claude Code não estiver instalado, ele instala com o instalador oficial e depois roda `claude auth login`. Termine o login no navegador e volte ao Jarvis: a conta aparece como **Conectado**. No Mac o Claude Code guarda o login no **Keychain** (não em `~/.claude/.credentials.json`, como no Windows), e é lá que o Jarvis o procura.
-- **Gemini pelo plano Google:** **Entrar com Antigravity**, também pelo Terminal.
-- **Chaves de API** (Claude, ChatGPT, Groq, Gemini): cole em Contas. Ficam no **Keychain** do seu usuário (app *Acesso às Chaves*, itens do Jarvis), não no Cofre de Credenciais do Windows.
+| IA | Como conectar no Mac | Onde fica o login |
+|---|---|---|
+| **Claude** (plano Pro/Max) | **Entrar com Claude Code** | Keychain (*Claude Code-credentials*) |
+| **Gemini** (plano Google AI Pro/Ultra) | **Instalar e entrar com Antigravity** | `~/.gemini/` |
+| **Claude, ChatGPT, Groq, Gemini** por chave de API | Cole a chave em Contas | Keychain do macOS |
+| **Ollama** (local, grátis, offline) | Instale o Ollama e clique em **Conectar** em *IA local* | Nada (roda no Mac) |
 
-> O Jarvis procura os programas de linha de comando (`claude`, `gemini`, `agy`, `node`…) em `~/.local/bin`, no Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`) e nas pastas do npm/nvm, porque um app aberto pelo Finder não herda o `PATH` do seu terminal.
+**Claude pelo plano (Claude Code).** Clique em **Entrar com Claude Code**. O Jarvis abre o **Terminal**; se o Claude Code não estiver instalado, ele roda o instalador oficial da Anthropic (`curl -fsSL https://claude.ai/install.sh | bash`, instala em `~/.local/bin/claude`) e depois `claude auth login`. Termine o login no navegador e volte ao Jarvis: aparece **Conectado** com o e-mail da conta. No Mac o Claude Code guarda o login no **Keychain**, e na primeira resposta o macOS pode perguntar se o Jarvis pode usar o item *Claude Code-credentials*: digite a senha do Mac e clique em **Permitir sempre**. Se já usa o Claude Code no Terminal, basta clicar em **Entrar de novo** ou só reabrir o Jarvis: ele acha o login existente.
+
+**Gemini pelo plano Google (Antigravity).** Clique em **Instalar e entrar com Antigravity**. O Terminal abre, roda o instalador oficial do Google (`curl -fsSL https://antigravity.google/cli/install.sh | bash`, instala em `~/.local/bin/agy`) e em seguida `agy login`. Entre com a conta Google no navegador e volte ao Jarvis. Se o Antigravity já estiver instalado, o botão vira **Entrar com Antigravity** e só faz o login.
+
+**Chaves de API** (ChatGPT, Groq, Gemini, Claude): crie a chave no site de cada uma (links na tabela de [Conectar uma IA](#1-conectar-uma-ia)) e cole em Contas. Ficam no **Keychain** do seu usuário: no app *Acesso às Chaves*, procure por "jarvis" para ver ou apagar.
+
+**Ollama (IA local).** Instale por [ollama.com/download](https://ollama.com/download) (arraste para Aplicativos) ou com o Homebrew:
+
+```bash
+brew install --cask ollama
+```
+
+Abra o **Ollama** em Aplicativos: ele fica na barra de menus, com o ícone da lhama, e escuta em `http://127.0.0.1:11434`. No Jarvis, em **IA & Voz → IA local (sem internet)**, clique em **Conectar** e baixe um modelo ali mesmo (o `qwen2.5:1.5b` é leve; nos Macs com Apple Silicon e 16 GB, modelos de 7–8B rodam bem). LM Studio e outros servidores compatíveis com OpenAI também funcionam, pelo endereço deles.
+
+> **Por que o Jarvis acha as CLIs no Mac:** um app aberto pelo Finder não herda o `PATH` do seu terminal. Ao abrir, o Jarvis acrescenta ao próprio `PATH` as pastas `~/.local/bin`, Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`), npm, nvm, Volta, Bun, pnpm e Cargo. Assim ele encontra `claude`, `agy`, `codex` e `node`, e essas CLIs também acham o que precisam quando o Jarvis as executa. Instalou em outro lugar? Crie um link em `~/.local/bin`.
 
 #### 4. Microfone e voz
 
@@ -308,6 +325,9 @@ Os pedidos de permissão das sessões do Claude Code chegam ao notch como no Win
 | O notch não aparece | Veja se o Jarvis está rodando (ícone na barra de menus). Com mais de um monitor, confira em **Ajustes → Notch** qual tela ele usa. |
 | Claude aparece "Desconectado" depois do login | Feche e abra o Jarvis; se o Keychain pedir acesso, clique em **Permitir sempre**. Confira no Terminal com `claude auth status`. |
 | "Entrar com Claude Code" não abre o Terminal | Use a versão mais nova do `.dmg`; a primeira prévia usava AppleScript e era bloqueada (erro -1743). |
+| Gemini (Antigravity) continua "Desconectado" | Confira no Terminal: `~/.local/bin/agy --version`. Se existir, clique em **Entrar com Antigravity** de novo e reabra o Jarvis. |
+| Ollama "não encontrado" | Abra o app Ollama (ícone da lhama na barra de menus) e teste `curl http://127.0.0.1:11434` no Terminal. |
+| A IA responde "não encontrei o claude/node" | Reabra o Jarvis depois de instalar a CLI; se ela estiver fora das pastas listadas no passo 3, crie um link em `~/.local/bin`. |
 | Spotify/Música não respondem | Libere em Privacidade e Segurança → **Automação** → Jarvis. |
 | "Ler tela" não funciona | Libere **Gravação de Tela** e reabra o Jarvis. |
 | Não procura atualizações | Normal: a atualização automática ainda é só do Windows. Baixe o `.dmg` novo no release. |
@@ -344,7 +364,7 @@ O notch e o mascote (inclusive o mascote solto na área de trabalho), aprovar pe
 
 ## Primeira configuração (passo a passo)
 
-Tudo se configura dentro do Jarvis: clique no notch → **Ajustes** (ou no ícone da área de notificação → *Configurações*). As chaves e senhas ficam no **Cofre de Credenciais do Windows** do seu usuário (no Mac, no **Keychain**) — cada pessoa usa as próprias. No Mac, faça antes o [passo a passo do macOS](#macos-branch-macos).
+Tudo se configura dentro do Jarvis: clique no notch → **Ajustes** (ou no ícone da área de notificação → *Configurações*). As chaves e senhas ficam no **Cofre de Credenciais do Windows** do seu usuário (no Mac, no **Keychain**) — cada pessoa usa as próprias. No Mac, faça antes o [passo a passo do macOS](#macos-branch-macos) (inclui como conectar cada IA no Mac).
 
 > Tempo total: ~5 min para o básico (IA). Agenda/Gmail e Spotify levam ~10 min cada, uma única vez.
 
@@ -374,7 +394,7 @@ Depois:
 
 #### Sem internet: IA local com o Ollama (opcional)
 
-Com o [Ollama](https://ollama.com) — grátis e de código aberto —, o Jarvis continua respondendo quando a internet cai. Tudo roda no seu PC; nada sai dele. A configuração fica em **Ajustes → IA & Voz → IA local (sem internet)**.
+Com o [Ollama](https://ollama.com) — grátis e de código aberto —, o Jarvis continua respondendo quando a internet cai. Tudo roda no seu PC; nada sai dele. No Mac, veja também [o passo 3 do macOS](#3-conectar-as-ias). A configuração fica em **Ajustes → IA & Voz → IA local (sem internet)**.
 
 **Passo 1 — Instale o Ollama.** Se ele ainda não está no PC, o cartão mostra *“Não encontrado”* e o caminho:
 

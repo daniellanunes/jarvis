@@ -15,6 +15,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 pub const AGY_MODEL: &str = "gemini-4-neon-high";
 /// The official installer (what Antigravity's site gives).
 pub const AGY_INSTALL: &str = "irm https://antigravity.google/cli/install.ps1 | iex";
+/// The same installer for macOS and Linux (installs to ~/.local/bin/agy).
+#[cfg(unix)]
+pub const AGY_INSTALL_UNIX: &str = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)
@@ -28,6 +31,12 @@ pub fn agy_binary() -> Option<PathBuf> {
         if exe.is_file() {
             return Some(exe);
         }
+    }
+    // macOS: the installer puts it in ~/.local/bin, which an app opened from
+    // Finder does not have on its PATH.
+    #[cfg(target_os = "macos")]
+    if let Some(p) = crate::platform::find_on_path("agy") {
+        return Some(p);
     }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
