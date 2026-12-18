@@ -788,7 +788,7 @@ fn backup(p: &Path) -> Result<Option<PathBuf>, String> {
     if !p.exists() {
         return Ok(None);
     }
-    let dir = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("OpenJarvis").join("backups");
+    let dir = crate::platform::local_dir().join("backups");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "arquivo".into());

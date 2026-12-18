@@ -1,0 +1,172 @@
+/* The "Ilha" shape (Ajustes → Notch → Formato) on Windows and Linux, for every
+   state of the notch: a floating, fully rounded shape that never touches the
+   edge. Pill, status bar, WhatsApp call, answer card, open panel and the hidden
+   mode's lip, on the top edge and on the sides. Loaded last.
+   macOS keeps its own version, html.shape-island in layout.css: applyTheme
+   sets one class or the other, never both. */
+
+html.shape-isle {
+  --isle-gap: 8px;
+  --isle-card: 22px;
+}
+
+/* ── Shapes ───────────────────────────────────────────────────────────────── */
+html.shape-isle :is(.notch-pill, .notch-voice-bar, .notch-panel) {
+  margin-top: var(--isle-gap);
+  border: 1px solid var(--border-hi);
+}
+html.shape-isle :is(.notch-pill, .notch-voice-bar, .notch-voice-bar.thinking, .notch-voice-bar.executing) {
+  border-radius: 999px;
+}
+/* Taller than one line: a rounded card, or the text would leave the corners. */
+html.shape-isle :is(.notch-panel, .notch-voice-bar.answer-card) {
+  border-radius: var(--isle-card);
+}
+html.shape-isle .notch-voice-bar.answer-card {
+  padding-top: 9px;
+}
+html.shape-isle:not(.edge-left, .edge-right) .notch-panel {
+  height: calc(100vh - 28px - var(--isle-gap));
+}
+/* The accent line stays on the flat part of the capsule. */
+html.shape-isle .notch-accent-line {
+  left: 28px;
+  right: 28px;
+}
+
+/* On the side of the monitor it floats off that side instead. */
+html.shape-isle.edge-left :is(.notch-pill, .notch-voice-bar, .notch-panel) {
+  margin: 0 0 0 var(--isle-gap);
+}
+html.shape-isle.edge-right :is(.notch-pill, .notch-voice-bar, .notch-panel) {
+  margin: 0 var(--isle-gap) 0 0;
+}
+html.shape-isle:is(.edge-left, .edge-right) .notch-pill {
+  padding: 14px 0 13px;
+}
+
+/* Hidden mode: the lip is a little island too (its strip is 10 px deep). */
+html.shape-isle .wake-strip::after {
+  top: 3px;
+  height: 5px;
+  border-radius: 99px;
+}
+html.shape-isle .wake-strip:hover::after {
+  height: 6px;
+}
+html.shape-isle:is(.edge-left, .edge-right) .wake-strip::after {
+  top: 50%;
+  width: 5px;
+  height: 96px;
+  border-radius: 99px;
+}
+html.shape-isle:is(.edge-left, .edge-right) .wake-strip:hover::after {
+  width: 6px;
+  height: 120px;
+}
+html.shape-isle.edge-left .wake-strip::after {
+  left: 3px;
+}
+html.shape-isle.edge-right .wake-strip::after {
+  right: 3px;
+}
+
+/* ── Motion: the same moves, rounded all around ───────────────────────────── */
+/* Only the names change, so durations and "reduce motion" stay as they are. */
+html.shape-isle:not(.edge-left):not(.edge-right) .notch-panel.opening {
+  animation-name: isleOpen;
+}
+html.shape-isle:not(.edge-left):not(.edge-right) .notch-panel.closing {
+  animation-name: isleClose;
+}
+html.shape-isle.edge-left .notch-panel.opening {
+  animation-name: isleOpenLeft;
+}
+html.shape-isle.edge-right .notch-panel.opening {
+  animation-name: isleOpenRight;
+}
+html.shape-isle.edge-left .notch-panel.closing {
+  animation-name: isleCloseLeft;
+}
+html.shape-isle.edge-right .notch-panel.closing {
+  animation-name: isleCloseRight;
+}
+html.shape-isle .notch-voice-bar.answer-card.grow {
+  animation-name: isleCard;
+}
+@keyframes isleOpen {
+  0% {
+    clip-path: inset(0 34% 92% 34% round 22px);
+    transform: scale(1, 1);
+    opacity: 0.75;
+  }
+  50% {
+    clip-path: inset(0 0 0 0 round 22px);
+    transform: scale(0.985, 1.02);
+    opacity: 1;
+  }
+  72% {
+    transform: scale(1.004, 0.992);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 22px);
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes isleClose {
+  from {
+    clip-path: inset(0 0 0 0 round 22px);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 34% 92% 34% round 22px);
+    opacity: 0.4;
+  }
+}
+@keyframes isleOpenLeft {
+  from {
+    clip-path: inset(40% 92% 40% 0 round 22px);
+    opacity: 0.7;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 22px);
+    opacity: 1;
+  }
+}
+@keyframes isleOpenRight {
+  from {
+    clip-path: inset(40% 0 40% 92% round 22px);
+    opacity: 0.7;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 22px);
+    opacity: 1;
+  }
+}
+@keyframes isleCloseLeft {
+  to {
+    clip-path: inset(40% 92% 40% 0 round 22px);
+    opacity: 0;
+  }
+}
+@keyframes isleCloseRight {
+  to {
+    clip-path: inset(40% 0 40% 92% round 22px);
+    opacity: 0;
+  }
+}
+@keyframes isleCard {
+  0% {
+    clip-path: inset(0 12% calc(100% - 46px) 12% round 22px);
+    transform: scale(1, 0.98);
+  }
+  60% {
+    clip-path: inset(0 0 0 0 round 22px);
+    transform: scale(0.996, 1.012);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 22px);
+    transform: none;
+  }
+}

@@ -15,6 +15,7 @@ import "./layout.css";
 import "./rail.css";
 import "./notch_accent.css";
 import "./answer.css";
+import "./island.css";
 import { lineIcon } from "./line_icons";
 import { SEASONS, SEASON_WHEN, activeSeason, nextSeason, seasonGreeting, seasonInfo, type SeasonId } from "./seasons";
 import { attachSeasonCanvas, seasonCountdown, seasonIcon, seasonStrip } from "./season_fx";
@@ -1098,7 +1099,9 @@ export async function startJarvisNotch(root: HTMLElement) {
     const edge = State.settings.jarvisNotchEdge || "top";
     cl.toggle("edge-left", edge === "left");
     cl.toggle("edge-right", edge === "right");
-    cl.toggle("shape-island", shape === "island");
+    // The Mac keeps its own island (layout.css); elsewhere it is island.css.
+    cl.toggle("shape-island", shape === "island" && IS_MAC);
+    cl.toggle("shape-isle", shape === "island" && !IS_MAC);
     cl.toggle("shape-tab", shape === "tab");
     applySeason();
     // The window's clickable area follows the new shape.
