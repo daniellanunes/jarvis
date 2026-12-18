@@ -372,3 +372,47 @@ html[data-bg="photo"] .ag-free {
     animation-duration: 0.01s;
   }
 }
+
+/* ── Notch shapes (Ajustes → Notch → Formato), at the top edge ────────────── */
+/* "Ilha": a capsule floating a little below the top edge. */
+html.shape-island:not(.edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar) {
+  margin-top: 8px;
+  border-radius: 999px !important;
+  border-top: 1px solid var(--border-hi) !important;
+}
+html.shape-island:not(.edge-left, .edge-right) .notch-panel {
+  margin-top: 8px;
+  height: calc(100vh - 36px);
+  border-radius: 22px !important;
+  border-top: 1px solid var(--border-hi) !important;
+}
+/* "Aba": straight sides, barely rounded corners. */
+html.shape-tab:not(.edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar) {
+  border-radius: 0 0 6px 6px !important;
+}
+html.shape-tab:not(.edge-left, .edge-right) .notch-panel {
+  border-radius: 0 0 6px 6px !important;
+}
+
+/* The shape picker's little drawings. */
+.shape-swatch {
+  height: 54px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: rgb(var(--ink) / 0.04);
+  border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+.shape-swatch::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 46%;
+  height: 16px;
+  transform: translateX(-50%);
+  background: rgb(var(--ink) / 0.85);
+}
+.shape-swatch.notch::after { top: 0; border-radius: 0 0 10px 10px; }
+.shape-swatch.island::after { top: 8px; border-radius: 99px; }
+.shape-swatch.tab::after { top: 0; border-radius: 0 0 3px 3px; }
