@@ -118,7 +118,8 @@ pub async fn jarvis_selected_text() -> Option<String> {
 }
 
 /// Puts text on the clipboard (the "Copiar" of a translation).
-#[tauri::command]
+// Off the UI thread: on macOS these start osascript / screencapture.
+#[tauri::command(async)]
 pub fn jarvis_copy_text(text: String) {
     #[cfg(windows)]
     win::write_text(&text);

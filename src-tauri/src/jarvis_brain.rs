@@ -722,7 +722,13 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
             "tell application \"Terminal\"\nactivate\ndo script {}\nend tell",
             crate::macos_sys::quote(&cmdline)
         );
-        crate::macos_sys::osascript(&script).map_err(|e| format!("Falha ao abrir terminal de login: {e}"))?;
+        // AppleScript can take seconds (Terminal starting, the Automation
+        // prompt): never on the UI thread this sync command runs on.
+        std::thread::spawn(move || {
+            if let Err(e) = crate::macos_sys::osascript(&script) {
+                crate::log::line(format!("cli login: Terminal não abriu: {e}"));
+            }
+        });
         Ok(format!("Terminal aberto para login no {bin_name}."))
     }
     #[cfg(not(any(windows, target_os = "macos")))]

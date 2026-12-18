@@ -141,7 +141,7 @@ pub fn start(app: AppHandle) {
                 }
             };
             // Only the relay run by our own user may drive the island.
-            if !matches!(stream.peer_cred(), Ok(c) if c.uid() == uid) {
+            if peer_uid(&stream) != Some(uid) {
                 log::line("refused a relay connection from another user");
                 continue;
             }
@@ -149,6 +149,17 @@ pub fn start(app: AppHandle) {
             tauri::async_runtime::spawn(async move { handle(app, stream).await });
         }
     });
+}
+
+/// The user ID of the process on the other end of the socket. getpeereid()
+/// is what both Linux and macOS answer reliably (tokio's peer_cred failed on
+/// macOS and every relay was refused).
+#[cfg(unix)]
+fn peer_uid(stream: &tokio::net::UnixStream) -> Option<u32> {
+    use std::os::unix::io::AsRawFd;
+    let (mut uid, mut gid) = (0 as libc::uid_t, 0 as libc::gid_t);
+    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
+    (rc == 0).then_some(uid)
 }
 
 /// One accepted relay connection, whatever carries it.
@@ -178,8 +189,22 @@ impl Relay for tokio::net::UnixStream {
     /// SO_PEERCRED (Linux) / LOCAL_PEERPID (macOS): the process that
     /// connected, as the kernel saw it.
     fn client_pid(&self) -> Option<u32> {
-        let pid = self.peer_cred().ok()?.pid()?;
-        u32::try_from(pid).ok().filter(|pid| *pid > 1)
+        #[cfg(target_os = "macos")]
+        {
+            // LOCAL_PEERPID: the process that connected.
+            use std::os::unix::io::AsRawFd;
+            let mut pid: libc::pid_t = 0;
+            let mut len = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+            let rc = unsafe {
+                libc::getsockopt(self.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, &mut pid as *mut _ as *mut libc::c_void, &mut len)
+            };
+            return (rc == 0 && pid > 1).then_some(pid as u32);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let pid = self.peer_cred().ok()?.pid()?;
+            u32::try_from(pid).ok().filter(|pid| *pid > 1)
+        }
     }
 }
 

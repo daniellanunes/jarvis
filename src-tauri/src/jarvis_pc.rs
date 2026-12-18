@@ -347,7 +347,8 @@ pub fn open_in_editor(path: &str) -> Result<String, String> {
 }
 
 /// Opens a known Windows app, URL, or friendly alias (e.g. "spotify", "chrome", "youtube").
-#[tauri::command]
+// Off the UI thread: on macOS these start osascript / screencapture.
+#[tauri::command(async)]
 pub fn jarvis_open_target(target: String) -> Result<String, String> {
     let raw = target.trim();
     if raw.is_empty() {
@@ -784,7 +785,8 @@ pub fn execute_pc_action(kind: &str, command: &str) -> Result<String, String> {
 
 /// Sets the Windows master audio volume (0..=100) instantly via CoreAudio `IAudioEndpointVolume`
 /// on a dedicated STA thread so it never conflicts with Tokio/WinRT COM apartments.
-#[tauri::command]
+// Off the UI thread: on macOS these start osascript / screencapture.
+#[tauri::command(async)]
 pub fn jarvis_set_volume(percent: u32) -> Result<String, String> {
     let clamped = percent.min(100);
     #[cfg(windows)]
@@ -1015,7 +1017,8 @@ pub fn get_live_pc_snapshot(include_processes: bool, include_clipboard: bool) ->
 }
 
 /// Controls system media playback and volume via Windows virtual media keys.
-#[tauri::command]
+// Off the UI thread: on macOS these start osascript / screencapture.
+#[tauri::command(async)]
 pub fn jarvis_media_control(action: String) -> Result<String, String> {
     let lower = action.trim().to_lowercase();
     #[cfg(windows)]
@@ -1081,7 +1084,8 @@ pub fn jarvis_media_control(action: String) -> Result<String, String> {
 }
 
 /// Captures the primary screen as a base64-encoded PNG for Gemini Vision ("Ler tela").
-#[tauri::command]
+// Off the UI thread: on macOS these start osascript / screencapture.
+#[tauri::command(async)]
 pub fn jarvis_capture_screen() -> Result<String, String> {
     #[cfg(windows)]
     {
