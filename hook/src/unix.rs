@@ -1,6 +1,7 @@
-//! The Linux transport: a Unix socket in the user's runtime directory.
+//! The Unix transport (Linux and macOS): a Unix socket in a private directory.
 //!
-//! `$XDG_RUNTIME_DIR` is private to the user (mode 0700), so nobody else can
+//! Linux: `$XDG_RUNTIME_DIR`. macOS: `~/Library/Application Support/OpenJarvis/run`,
+//! which the app creates with mode 0700. Either way nobody else can
 //! even reach the socket. We still check, once connected, that the process on
 //! the other end runs as us — the same promise the Windows relay makes with the
 //! pipe server's SID, for the same price.
@@ -18,11 +19,21 @@ use crate::CONNECT_TIMEOUT;
 /// variable is missing (a hook started from a stripped-down environment). The
 /// directory must be ours and closed to everyone else, or there is no relay.
 /// Must match `platform::relay_socket_path()` in the app exactly.
+#[cfg(target_os = "linux")]
 fn socket_path() -> Option<PathBuf> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
+    is_private_dir(&dir).then(|| dir.join("openjarvis.sock"))
+}
+
+/// `~/Library/Application Support/OpenJarvis/run/openjarvis.sock`, made private by
+/// the app. Must match `platform::relay_socket_path()` in platform/macos.rs.
+#[cfg(target_os = "macos")]
+fn socket_path() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute())?;
+    let dir = home.join("Library/Application Support/OpenJarvis/run");
     is_private_dir(&dir).then(|| dir.join("openjarvis.sock"))
 }
 
@@ -60,14 +71,25 @@ pub fn connect() -> Option<UnixStream> {
 /// parking us until the app gets round to accepting. Blocking again afterwards:
 /// the main thread's budget bounds every read and write.
 fn try_connect(path: &Path) -> io::Result<UnixStream> {
+    #[cfg(target_os = "linux")]
     let fd = unsafe {
         libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, 0)
     };
+    // macOS has no SOCK_CLOEXEC / SOCK_NONBLOCK: the same two flags, set after.
+    #[cfg(not(target_os = "linux"))]
+    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
     // Owns the descriptor from here on, so every early return closes it.
     let stream = unsafe { UnixStream::from_raw_fd(fd) };
+    #[cfg(not(target_os = "linux"))]
+    {
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        stream.set_nonblocking(true)?;
+    }
 
     let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
@@ -96,6 +118,15 @@ fn try_connect(path: &Path) -> io::Result<UnixStream> {
 
 /// True when the process serving the socket runs as the same user we do.
 /// A failure to answer is treated as "not ours", as on Windows.
+#[cfg(not(target_os = "linux"))]
+fn server_is_same_user(stream: &UnixStream) -> bool {
+    let mut uid: libc::uid_t = 0;
+    let mut gid: libc::gid_t = 0;
+    let rc = unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) };
+    rc == 0 && uid == unsafe { libc::getuid() }
+}
+
+#[cfg(target_os = "linux")]
 fn server_is_same_user(stream: &UnixStream) -> bool {
     let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;

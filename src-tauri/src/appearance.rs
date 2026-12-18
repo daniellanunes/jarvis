@@ -67,6 +67,10 @@ pub fn appearance_wallpaper() -> Result<String, String> {
     if let Some(p) = registry_wallpaper() {
         candidates.push(p);
     }
+    #[cfg(target_os = "macos")]
+    if let Some(p) = mac_wallpaper() {
+        candidates.push(p);
+    }
     for p in candidates {
         if let Ok(bytes) = std::fs::read(&p) {
             if bytes.len() <= MAX_BYTES && sniff(&bytes).is_some() {
@@ -75,6 +79,26 @@ pub fn appearance_wallpaper() -> Result<String, String> {
         }
     }
     Err("Não achei o papel de parede do Windows (com uma cor sólida ou apresentação de slides não há uma imagem para usar).".into())
+}
+
+/// macOS: the main display's picture (System Events asks for the Automation
+/// permission once), converted to a JPEG no wider than 2560 px with `sips` —
+/// wallpapers are often HEIC and far over the size limit.
+#[cfg(target_os = "macos")]
+fn mac_wallpaper() -> Option<PathBuf> {
+    let src = crate::macos_sys::osascript("tell application \"System Events\" to get picture of current desktop").ok()?;
+    let src = src.trim();
+    if src.is_empty() || !std::path::Path::new(src).is_file() {
+        return None;
+    }
+    let out = std::env::temp_dir().join(format!("jarvis-wallpaper-{}.jpg", std::process::id()));
+    let ok = std::process::Command::new("/usr/bin/sips")
+        .args(["-s", "format", "jpeg", "-s", "formatOptions", "80", "--resampleWidth", "2560", src, "--out"])
+        .arg(&out)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    ok.then_some(out)
 }
 
 /// HKCU\Control Panel\Desktop\WallPaper.

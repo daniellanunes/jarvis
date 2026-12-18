@@ -51,6 +51,8 @@ mod pc_monitor;
 mod win_events;
 mod pipe;
 mod platform;
+#[cfg(target_os = "macos")]
+mod macos_sys;
 #[cfg(target_os = "linux")]
 mod portal;
 mod recap;
@@ -315,7 +317,7 @@ fn open_session(session_id: Option<String>, path: Option<String>) -> bool {
     // Linux asks the display server, KWin or the terminal, which can take a
     // moment: never on the UI thread a sync command runs on. VS Code still
     // opens when none of them could bring the window forward.
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         std::thread::spawn(move || {
             if !platform::focus_session_window(&owners, &folder) {
@@ -1085,6 +1087,11 @@ pub fn run() {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            // macOS: an accessory app — no Dock icon, no menu bar of its own,
+            // and clicking the island never pulls a window of ours forward.
+            // The menu bar icon (tray) is how it is reached.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             tray::build(&handle)?;
             // Before the island: see create_settings_window.
             create_settings_window(&handle);

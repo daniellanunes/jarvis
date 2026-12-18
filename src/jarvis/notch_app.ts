@@ -1,3 +1,4 @@
+import { HOST_OS } from "../core/pills";
 import { forLog } from "../core/privacy";
 import "./notch.css";
 import "./notch_v2.css";
@@ -3187,7 +3188,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     const fill = (list: { id: string; label: string }[]) => {
       select.replaceChildren(
         ...list.map((v) => h("option", { value: v.id, text: v.label }) as HTMLOptionElement),
-        h("option", { value: "windows", text: "Voz do Windows (offline, mais robótica)" }) as HTMLOptionElement,
+        h("option", { value: "windows", text: HOST_OS === "macos" ? "Voz do macOS (offline, mais robótica)" : "Voz do Windows (offline, mais robótica)" }) as HTMLOptionElement,
       );
       select.value = [...select.options].some((o) => o.value === voice) ? voice : "pt-BR-AntonioNeural";
     };

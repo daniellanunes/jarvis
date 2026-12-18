@@ -102,14 +102,14 @@ pub fn start(app: AppHandle) {
     });
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn start(app: AppHandle) {
     use std::os::unix::fs::PermissionsExt;
     use tokio::net::UnixListener;
 
     tauri::async_runtime::spawn(async move {
         let Some(path) = crate::platform::relay_socket_path() else {
-            log::line("no private runtime directory ($XDG_RUNTIME_DIR) — Claude Code hooks are inactive");
+            log::line("no private runtime directory for the relay socket — Claude Code hooks are inactive");
             return;
         };
         // A socket file left behind by a crash answers nothing and can go. One
@@ -173,9 +173,10 @@ impl Relay for NamedPipeServer {
 }
 
 /// Dropping the stream closes it; the relay reads up to our newline first.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 impl Relay for tokio::net::UnixStream {
-    /// SO_PEERCRED: the process that connected, as the kernel saw it.
+    /// SO_PEERCRED (Linux) / LOCAL_PEERPID (macOS): the process that
+    /// connected, as the kernel saw it.
     fn client_pid(&self) -> Option<u32> {
         let pid = self.peer_cred().ok()?.pid()?;
         u32::try_from(pid).ok().filter(|pid| *pid > 1)

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "resources": {
+      "../target/release/openjarvis-hook.exe": null,
+      "../target/release/openjarvis-hook": "openjarvis-hook"
+    },
+    "shortDescription": "Assistente com IA no notch do Mac",
+    "longDescription": "Jarvis é um assistente pessoal com IA que vive no notch do Mac: entende voz e texto, toca música no Spotify, cuida da agenda, lê e-mails quando você pede, acha arquivos e mostra clima e uso do Mac.",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "island",
+        "title": "Jarvis",
+        "url": "index.html",
+        "width": 240,
+        "height": 6,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": true,
+        "center": false,
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "visibleOnAllWorkspaces": true,
+        "acceptFirstMouse": true,
+        "dragDropEnabled": true
+      }
+    ]
+  }
+}

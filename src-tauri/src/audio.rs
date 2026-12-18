@@ -187,7 +187,58 @@ mod win {
 
 }
 
-#[cfg(not(windows))]
+/// macOS: volume and mute through AppleScript. Listing and switching outputs
+/// needs CoreAudio's private property calls; the one output shown is the
+/// current one, as System Settings names it.
+#[cfg(target_os = "macos")]
+mod win {
+    use super::{AudioDevice, AudioState};
+    use crate::macos_sys::osascript;
+
+    fn current_output() -> String {
+        std::process::Command::new("/usr/sbin/system_profiler")
+            .args(["SPAudioDataType"])
+            .output()
+            .ok()
+            .and_then(|o| {
+                let text = String::from_utf8_lossy(&o.stdout).into_owned();
+                // The device block that says "Default Output Device: Yes".
+                let lines: Vec<&str> = text.lines().collect();
+                let i = lines.iter().position(|l| l.trim() == "Default Output Device: Yes")?;
+                lines[..i]
+                    .iter()
+                    .rev()
+                    .find(|l| l.trim_end().ends_with(':') && l.starts_with("        ") && !l.starts_with("          "))
+                    .map(|l| l.trim().trim_end_matches(':').to_string())
+            })
+            .unwrap_or_else(|| "Saída do Mac".into())
+    }
+
+    pub fn state() -> Result<AudioState, String> {
+        let volume = crate::macos_sys::get_volume().unwrap_or(0);
+        let muted = osascript("output muted of (get volume settings)").map(|s| s == "true").unwrap_or(false);
+        let mic = osascript("input volume of (get volume settings)").ok().and_then(|s| s.trim().parse::<u32>().ok());
+        let name = current_output();
+        Ok(AudioState {
+            outputs: vec![AudioDevice { id: name.clone(), name, default: true }],
+            volume,
+            muted,
+            mic_muted: mic.map(|v| v == 0),
+            mic_name: if mic.is_some() { "Microfone".into() } else { String::new() },
+        })
+    }
+    pub fn set_default(_: String) -> Result<(), String> {
+        Err("No Mac, troque a saída de som em Ajustes do Sistema → Som".into())
+    }
+    pub fn set_mic_mute(mute: bool) -> Result<(), String> {
+        crate::macos_sys::set_mic_mute(mute)
+    }
+    pub fn set_mute(mute: bool) -> Result<(), String> {
+        crate::macos_sys::set_mute(mute)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod win {
     use super::AudioState;
     pub fn state() -> Result<AudioState, String> {

@@ -61,10 +61,17 @@ const LINUX_TREE_TOPS: &[&str] = &[
     "bspwm", "waybar",
 ];
 
+/// The same on macOS: launchd ends the walk anyway (PID 1, see
+/// platform/macos.rs); logins and privilege changes are not the session's app.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const MACOS_TREE_TOPS: &[&str] = &["launchd", "login", "sshd", "sshd-session", "su", "sudo", "loginwindow", "windowserver"];
+
 #[cfg(windows)]
 const TREE_TOPS: &[&str] = WINDOWS_TREE_TOPS;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 const TREE_TOPS: &[&str] = LINUX_TREE_TOPS;
+#[cfg(target_os = "macos")]
+const TREE_TOPS: &[&str] = MACOS_TREE_TOPS;
 
 /// How far up we look. A session sits a handful of levels below its window.
 pub const MAX_DEPTH: usize = 16;

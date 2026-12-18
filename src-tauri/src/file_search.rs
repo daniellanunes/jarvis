@@ -219,6 +219,15 @@ pub fn open(path: &str, reveal: bool) -> Result<String, String> {
         }
         cmd.creation_flags(0x0800_0000).spawn().map_err(|e| e.to_string())?;
     }
+    // macOS: `open -R` shows it selected in Finder.
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        if reveal {
+            cmd.arg("-R");
+        }
+        cmd.arg(path).spawn().map_err(|e| e.to_string())?;
+    }
     let name = Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     Ok(if reveal { format!("Mostrando {name} na pasta") } else { format!("Abrindo {name}") })
 }

@@ -17,6 +17,9 @@
 
 // The pure MPRIS parts below are only reached from the Linux client and the tests.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+//
+// macOS reads and drives Spotify over AppleScript (module `macos` below), as
+// the original Mac app did.
 
 use serde::Serialize;
 use tauri::AppHandle;
@@ -428,7 +431,11 @@ pub async fn spotify_refresh(app: AppHandle) -> Option<PlayerState> {
     {
         tauri::async_runtime::spawn_blocking(move || windows::refresh(&app)).await.ok().flatten()
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(move || macos::refresh(&app)).await.ok().flatten()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = app;
         None
@@ -447,7 +454,11 @@ pub async fn spotify_control(app: AppHandle, action: String, value: Option<f64>)
     {
         tauri::async_runtime::spawn_blocking(move || windows::control(&app, &action, value)).await.unwrap_or(false)
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(move || macos::control(&app, &action, value)).await.unwrap_or(false)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (app, action, value);
         false
@@ -479,7 +490,20 @@ pub async fn spotify_play_when_ready(app: AppHandle) -> bool {
         }
         false
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        // Spotify answers AppleScript a moment after it starts: an explicit
+        // `play`, never a toggle that could pause a track already playing.
+        for _ in 0..16 {
+            if tauri::async_runtime::spawn_blocking(macos::is_running).await.unwrap_or(false) {
+                tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                return spotify_control(app, "play".into(), None).await;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+        false
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
         spotify_control(app, "playPause".into(), None).await
@@ -492,7 +516,11 @@ pub fn current_cached_track_summary() -> Option<String> {
     {
         return windows::cached_track_summary();
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        return macos::cached_track_summary();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         None
     }
@@ -716,7 +744,11 @@ pub async fn spotify_open() -> bool {
     {
         tauri::async_runtime::spawn_blocking(windows::open).await.unwrap_or(false)
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(macos::open).await.unwrap_or(false)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         false
     }
@@ -733,7 +765,11 @@ pub fn spotify_installed() -> bool {
     {
         windows::installed()
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::installed()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         false
     }
@@ -746,8 +782,226 @@ pub fn sync(app: &AppHandle, active_integrations: &[String]) {
     linux::sync(app, active_integrations.iter().any(|id| id == PILL_ID));
     #[cfg(target_os = "windows")]
     windows::sync(app, active_integrations.iter().any(|id| id == PILL_ID));
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    macos::sync(app, active_integrations.iter().any(|id| id == PILL_ID));
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let _ = (app, active_integrations);
+}
+
+// ── macOS: AppleScript ────────────────────────────────────────────────────────
+//
+// As the original Mac app did: Spotify is asked over AppleScript (osascript),
+// which macOS gates behind its Automation permission ("Jarvis wants to control
+// Spotify"). Every script first checks `application "Spotify" is running`, so
+// reading the player never launches it. Read every 2.5 s while the pill is on.
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+    use std::process::Command;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{LazyLock, Mutex};
+    use std::time::Duration;
+    use tauri::Emitter;
+
+    const MAC_DOWNLOAD_URL: &str = "https://www.spotify.com/download/mac/";
+
+    static STATE: LazyLock<Mutex<PlayerState>> = LazyLock::new(|| Mutex::new(PlayerState::default()));
+    static POLL_ENABLED: AtomicBool = AtomicBool::new(false);
+    static POLL_RUNNING: AtomicBool = AtomicBool::new(false);
+
+    /// One field per line; "off" when Spotify isn't running.
+    const READ_SCRIPT: &str = r#"
+if application "Spotify" is running then
+  tell application "Spotify"
+    set out to (player state as string)
+    try
+      set t to current track
+      set out to out & linefeed & (id of t) & linefeed & (name of t) & linefeed & (artist of t) & linefeed & (album of t) & linefeed & ((duration of t) as string) & linefeed & (artwork url of t) & linefeed & ((player position) as string) & linefeed & (shuffling as string) & linefeed & (repeating as string) & linefeed & (sound volume as string)
+    end try
+    return out
+  end tell
+else
+  return "off"
+end if
+"#;
+
+    fn osascript(script: &str) -> Option<String> {
+        let out = Command::new("/usr/bin/osascript").args(["-e", script]).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_string())
+    }
+
+    /// AppleScript writes reals the way the user's locale does: "12,5" in Brazil.
+    fn number(s: &str) -> f64 {
+        s.trim().replace(',', ".").parse().unwrap_or(0.0)
+    }
+
+    fn app_paths() -> Vec<std::path::PathBuf> {
+        vec![
+            std::path::PathBuf::from("/Applications/Spotify.app"),
+            crate::platform::home_dir().join("Applications/Spotify.app"),
+        ]
+    }
+
+    pub fn installed() -> bool {
+        app_paths().iter().any(|p| p.is_dir())
+    }
+
+    pub fn is_running() -> bool {
+        osascript(r#"return application "Spotify" is running"#).as_deref() == Some("true")
+    }
+
+    pub fn open() -> bool {
+        if installed() {
+            Command::new("/usr/bin/open").args(["-a", "Spotify"]).status().map(|s| s.success()).unwrap_or(false)
+        } else {
+            crate::platform::open_url(MAC_DOWNLOAD_URL);
+            false
+        }
+    }
+
+    /// The script's answer as a player state.
+    pub(super) fn parse(text: &str, installed: bool, now: f64) -> PlayerState {
+        let mut state = PlayerState { installed, ..PlayerState::default() };
+        let lines: Vec<&str> = text.lines().collect();
+        if lines.first().map(|l| l.trim()) == Some("off") || lines.is_empty() {
+            return state;
+        }
+        state.running = true;
+        state.playing = lines[0].trim() == "playing";
+        if lines.len() >= 11 {
+            let id = lines[1].trim().to_string();
+            let art = lines[6].trim();
+            state.track = Some(Track {
+                id: id.clone(),
+                title: short_title(lines[2].trim()),
+                artist: short_artist(lines[3].trim()),
+                album: lines[4].trim().to_string(),
+                duration: number(lines[5]) / 1000.0,
+                art_url: (!art.is_empty() && art.starts_with("https://")).then(|| art.to_string()),
+                object_path: id,
+            });
+            state.position = number(lines[7]);
+            state.position_at = now;
+            state.shuffle = lines[8].trim() == "true";
+            state.repeat = lines[9].trim() == "true";
+            state.volume = number(lines[10]).round().clamp(0.0, 100.0) as i32;
+        }
+        state
+    }
+
+    fn read() -> Option<PlayerState> {
+        let text = osascript(READ_SCRIPT)?;
+        Some(parse(&text, installed(), now_ms()))
+    }
+
+    pub fn cached_track_summary() -> Option<String> {
+        let state = STATE.lock().ok()?;
+        let t = state.track.as_ref()?;
+        Some(format!("{} — {}", t.title, t.artist))
+    }
+
+    fn publish(app: &AppHandle, state: &PlayerState) {
+        let art = state.track.as_ref().and_then(|t| t.art_url.clone());
+        *STATE.lock().unwrap() = state.clone();
+        emit_state(app, state);
+        // The cover is a public https image from Spotify's CDN: the page can
+        // show it as it is.
+        if let Some(url) = art {
+            let _ = app.emit_to(
+                crate::island::WINDOW_LABEL,
+                ARTWORK_EVENT,
+                Artwork { art_url: url.clone(), data_url: url },
+            );
+        }
+    }
+
+    pub fn refresh(app: &AppHandle) -> Option<PlayerState> {
+        let state = read()?;
+        publish(app, &state);
+        Some(state)
+    }
+
+    pub fn control(app: &AppHandle, action: &str, value: Option<f64>) -> bool {
+        let v = value.unwrap_or(0.0);
+        let command = match action {
+            "play" => "play".to_string(),
+            "pause" => "pause".to_string(),
+            "playPause" => "playpause".to_string(),
+            "next" => "next track".to_string(),
+            "previous" => "previous track".to_string(),
+            "seek" => format!("set player position to {}", v.max(0.0).round() as i64),
+            "shuffle" => format!("set shuffling to {}", v != 0.0),
+            "repeat" => format!("set repeating to {}", v != 0.0),
+            "volume" => format!("set sound volume to {}", v.clamp(0.0, 100.0).round() as i64),
+            _ => return false,
+        };
+        let script = format!(
+            "if application \"Spotify\" is running then\ntell application \"Spotify\" to {command}\nreturn \"ok\"\nelse\nreturn \"off\"\nend if"
+        );
+        let ok = osascript(&script).as_deref() == Some("ok");
+        if ok {
+            std::thread::sleep(Duration::from_millis(150));
+            let _ = refresh(app);
+        }
+        ok
+    }
+
+    pub fn sync(app: &AppHandle, enabled: bool) {
+        POLL_ENABLED.store(enabled, Ordering::SeqCst);
+        if !enabled || POLL_RUNNING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let mut last_key = String::new();
+            while POLL_ENABLED.load(Ordering::SeqCst) {
+                if let Some(state) = read() {
+                    let key = format!(
+                        "{}:{}:{}:{}:{}:{}",
+                        state.running,
+                        state.playing,
+                        state.track.as_ref().map(|t| t.id.as_str()).unwrap_or(""),
+                        state.shuffle,
+                        state.repeat,
+                        state.volume
+                    );
+                    if key != last_key {
+                        publish(&app, &state);
+                        last_key = key;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(2500));
+            }
+            POLL_RUNNING.store(false, Ordering::SeqCst);
+        });
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_script_answer_becomes_a_player_state() {
+            let text = "playing\nspotify:track:abc\nSong (Remastered 2011)\nArtist\nAlbum\n215000\nhttps://i.scdn.co/image/x\n12,5\nfalse\ntrue\n80";
+            let s = parse(text, true, 1000.0);
+            assert!(s.running && s.playing && s.repeat && !s.shuffle);
+            let t = s.track.unwrap();
+            assert_eq!(t.id, "spotify:track:abc");
+            assert_eq!(t.duration, 215.0);
+            assert_eq!(s.position, 12.5);
+            assert_eq!(s.volume, 80);
+            assert_eq!(t.art_url.as_deref(), Some("https://i.scdn.co/image/x"));
+        }
+
+        #[test]
+        fn a_closed_spotify_is_not_running() {
+            let s = parse("off", true, 0.0);
+            assert!(!s.running && s.installed && s.track.is_none());
+            let paused = parse("paused", false, 0.0);
+            assert!(paused.running && !paused.playing && paused.track.is_none());
+        }
+    }
 }
 
 // ── Windows: GSMTC (GlobalSystemMediaTransportControls) ───────────────────────

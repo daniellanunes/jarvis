@@ -79,7 +79,12 @@ fn close_program(name: &str) -> Result<String, String> {
         }
         return Err(format!("{name} não estava aberto"));
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = exe;
+        crate::macos_sys::close_program(name)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     Err(format!("Não sei fechar {exe} aqui"))
 }
 
@@ -259,7 +264,12 @@ pub(crate) fn running_programs() -> HashSet<String> {
     set
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub(crate) fn running_programs() -> HashSet<String> {
+    crate::macos_sys::running_programs()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn running_programs() -> HashSet<String> {
     HashSet::new()
 }

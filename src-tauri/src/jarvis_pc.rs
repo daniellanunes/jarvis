@@ -15,6 +15,12 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// every 5 minutes: installing an app shows up without a restart.
 static SHORTCUTS: LazyLock<Mutex<Option<(std::time::Instant, Vec<(String, std::path::PathBuf)>)>>> = LazyLock::new(|| Mutex::new(None));
 
+#[cfg(target_os = "macos")]
+fn shortcut_roots() -> Vec<std::path::PathBuf> {
+    crate::macos_sys::app_roots()
+}
+
+#[cfg(not(target_os = "macos"))]
 fn shortcut_roots() -> Vec<std::path::PathBuf> {
     let mut roots = Vec::new();
     for (var, sub) in [
@@ -133,6 +139,16 @@ fn collect_shortcuts(dir: &std::path::Path, depth: usize, out: &mut Vec<(String,
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
+        // macOS: an app is a folder named `*.app` — never looked inside.
+        #[cfg(target_os = "macos")]
+        if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("app")) {
+            let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+            let f = crate::file_search::fold(&stem);
+            if !f.is_empty() && !f.contains("uninstall") && !f.contains("desinstal") {
+                out.push((f, p));
+            }
+            continue;
+        }
         if p.is_dir() {
             collect_shortcuts(&p, depth + 1, out);
             continue;
@@ -309,7 +325,20 @@ pub fn open_in_editor(path: &str) -> Result<String, String> {
         return Err(format!("Pasta não encontrada: {path}"));
     }
     let (exe, name) = code_editor().ok_or("Não encontrei nenhum editor de código instalado (Antigravity, VS Code, Cursor…).")?;
+    // macOS: an editor is an app bundle, opened by LaunchServices with the folder.
+    #[cfg(target_os = "macos")]
+    let mut cmd = if exe.extension().is_some_and(|x| x == "app") {
+        let mut c = Command::new("/usr/bin/open");
+        c.arg("-a").arg(&exe).arg(path);
+        c
+    } else {
+        let mut c = Command::new(&exe);
+        c.arg(path);
+        c
+    };
+    #[cfg(not(target_os = "macos"))]
     let mut cmd = Command::new(&exe);
+    #[cfg(not(target_os = "macos"))]
     cmd.arg(path);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -377,6 +406,28 @@ pub fn jarvis_open_target(target: String) -> Result<String, String> {
         return open_in_editor(p.trim());
     }
 
+    // macOS: the Windows names people say ("bloco de notas", "explorer") lead
+    // to the Mac's own apps, opened by name with LaunchServices.
+    #[cfg(target_os = "macos")]
+    {
+        let mac_app = match lower.as_str() {
+            "chrome" | "google chrome" => Some("Google Chrome"),
+            "edge" | "microsoft edge" => Some("Microsoft Edge"),
+            "vscode" | "vs code" | "code" => Some("Visual Studio Code"),
+            "notepad" | "bloco de notas" => Some("TextEdit"),
+            "calc" | "calculadora" => Some("Calculator"),
+            "explorer" | "arquivos" | "explorador" | "finder" => Some("Finder"),
+            "terminal" | "wt" | "powershell" | "cmd" => Some("Terminal"),
+            "safari" => Some("Safari"),
+            "spotify" => Some("Spotify"),
+            "discord" => Some("Discord"),
+            _ => None,
+        };
+        if let Some(app) = mac_app {
+            let ok = Command::new("/usr/bin/open").args(["-a", app]).status().map(|s| s.success()).unwrap_or(false);
+            return if ok { Ok(format!("Abrindo {app}")) } else { Err(format!("{app} não está instalado")) };
+        }
+    }
     // Friendly aliases -> executable / protocol / URL
     let resolved: (&str, &str) = match lower.as_str() {
         "spotify" => ("spotify:", "Spotify"),
@@ -480,7 +531,11 @@ fn launch_shell(target: &str) -> Result<(), String> {
         }
         return Ok(());
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos_sys::open(target)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Command::new("xdg-open")
             .arg(target)
@@ -598,7 +653,12 @@ pub fn execute_pc_action(kind: &str, command: &str) -> Result<String, String> {
                     })
                 }
             }
-            #[cfg(not(windows))]
+            // macOS: a terminal command runs in the user's shell.
+            #[cfg(target_os = "macos")]
+            {
+                execute_pc_action("cmd", clean_cmd)
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 Err("Automação PowerShell disponível apenas no Windows".into())
             }
@@ -632,7 +692,19 @@ pub fn execute_pc_action(kind: &str, command: &str) -> Result<String, String> {
                     })
                 }
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            {
+                let out = crate::macos_sys::shell(clean_cmd).map_err(|e| format!("Falha ao executar shell: {e}"))?;
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                if out.status.success() {
+                    let msg = truncate_output(&stdout, 3500);
+                    Ok(if msg.is_empty() { format!("Comando executado com sucesso: {clean_cmd}") } else { msg })
+                } else {
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    Err(truncate_output(if stderr.trim().is_empty() { &stdout } else { &stderr }, 2000))
+                }
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let out = Command::new("sh")
                     .args(["-c", clean_cmd])
@@ -664,7 +736,14 @@ pub fn execute_pc_action(kind: &str, command: &str) -> Result<String, String> {
                 };
                 execute_pc_action("powershell", &ps_script)
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            {
+                match clean_cmd.strip_prefix("kill:").or_else(|| clean_cmd.strip_prefix("KILL:")) {
+                    Some(target) => crate::macos_sys::kill(target),
+                    None => execute_pc_action("cmd", clean_cmd),
+                }
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 Err("Gerenciamento de processos implementado para Windows".into())
             }
@@ -752,8 +831,14 @@ pub fn jarvis_set_volume(percent: u32) -> Result<String, String> {
         res?;
         return Ok(format!("Volume ajustado para {clamped}%"));
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
+        crate::macos_sys::set_volume(clamped)?;
+        return Ok(format!("Volume em {clamped}%"));
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = clamped;
         Err("Controle de volume nativo implementado para Windows".into())
     }
 }
@@ -796,7 +881,11 @@ pub fn get_system_volume() -> Option<u32> {
         .ok()
         .flatten()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos_sys::get_volume()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         None
     }
@@ -885,6 +974,22 @@ pub fn get_live_pc_snapshot(include_processes: bool, include_clipboard: bool) ->
         ));
     }
 
+    #[cfg(target_os = "macos")]
+    if include_processes {
+        if let Some(procs) = crate::macos_sys::top_processes() {
+            lines.push(format!("- Top 10 processos por memória:\n{procs}"));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if include_clipboard {
+        let clip = crate::macos_sys::clipboard_text();
+        let trimmed = clip.trim();
+        if !trimmed.is_empty() {
+            lines.push(format!("- Área de transferência:\n{}", truncate_output(trimmed, 800)));
+        } else {
+            lines.push("- Área de transferência: vazia".to_string());
+        }
+    }
     #[cfg(windows)]
     if include_processes {
         let cmd = r#"Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 Name, Id, @{N='MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | ForEach-Object { "$($_.Name) (PID $($_.Id)): $($_.MB) MB" }"#;
@@ -964,8 +1069,13 @@ pub fn jarvis_media_control(action: String) -> Result<String, String> {
         return Ok(label.to_string());
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
+        crate::macos_sys::media_control(&lower)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = lower;
         Err("Controle de mídia nativo implementado para Windows".into())
     }
 }
@@ -1002,7 +1112,11 @@ $bmp.Dispose()
         }
         return Ok(b64);
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos_sys::capture_screen_base64()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Err("Captura de tela implementada para Windows".into())
     }
@@ -1074,7 +1188,27 @@ $diskPct = if ($diskTotal -gt 0) { [math]::Round((($diskTotal - $diskFree) / $di
         .await
         .map_err(|e| format!("join stats: {e}"))?;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        return tokio::task::spawn_blocking(|| -> Result<PcStats, String> {
+            use crate::macos_sys::{cpu_percent, disk_gb, memory_gb};
+            let (mem_used_gb, mem_total_gb) = memory_gb().unwrap_or((0.0, 0.0));
+            let (disk_free_gb, disk_total_gb) = disk_gb().unwrap_or((0.0, 0.0));
+            let pct = |part: f64, whole: f64| if whole > 0.0 { (part / whole * 100.0).round() as u32 } else { 0 };
+            Ok(PcStats {
+                cpu_percent: cpu_percent(),
+                mem_used_gb,
+                mem_total_gb,
+                mem_percent: pct(mem_used_gb, mem_total_gb),
+                disk_free_gb,
+                disk_total_gb,
+                disk_percent: pct(disk_total_gb - disk_free_gb, disk_total_gb),
+            })
+        })
+        .await
+        .map_err(|e| format!("join stats: {e}"))?;
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Ok(PcStats {
             cpu_percent: 0,
@@ -1105,10 +1239,11 @@ static COVER_CACHE: LazyLock<Mutex<HashMap<String, String>>> =
 /// and resolves the album cover URL (cached per track).
 #[tauri::command]
 pub async fn jarvis_now_playing() -> Result<NowPlaying, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         // Windows' media sessions, read natively (the PowerShell way garbled
-        // accents: "Legião" came out with a broken character).
+        // accents: "Legião" came out with a broken character). macOS: Spotify
+        // or Music over AppleScript (media_sessions.rs).
         let raw_info = tokio::task::spawn_blocking(|| {
             crate::media_sessions::now().filter(|m| !m.title.trim().is_empty()).map(|m| (m.title, m.artist, m.album, m.playing))
         })
@@ -1161,7 +1296,7 @@ pub async fn jarvis_now_playing() -> Result<NowPlaying, String> {
             cover_url,
         });
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Ok(NowPlaying::default())
     }

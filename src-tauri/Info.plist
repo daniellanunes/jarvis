@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- No Dock icon and no menu bar of its own: Jarvis lives in the notch. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O Jarvis ouve o microfone para reconhecer quando você diz "Jarvis" e para entender seus comandos de voz.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>O Jarvis controla o Spotify e o Music para tocar e pausar músicas quando você pede.</string>
+</dict>
+</plist>

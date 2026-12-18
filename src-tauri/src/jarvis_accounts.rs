@@ -605,7 +605,8 @@ fn open_browser_url(url: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("xdg-open")
+        let opener = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
+        std::process::Command::new(opener)
             .arg(url)
             .spawn()
             .map_err(|e| format!("Falha ao abrir navegador: {e}"))?;

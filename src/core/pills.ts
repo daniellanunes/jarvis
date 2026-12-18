@@ -27,9 +27,10 @@ export const PILL_CATEGORIES: { id: PillCategory; title: string }[] = [
  * - `windows`: Windows only (the app behind it has no Linux build);
  * - `linux`: Linux only (what drives it is Linux's: Spotify through MPRIS);
  * - `soon`: can be declared, shows "Coming soon" (macOS has it, this build not yet);
- * - `no`: macOS only, never offered here.
+ * - `no`: macOS only, never offered here;
+ * - a list of systems: offered on those only (Spotify: Linux and macOS).
  */
-export type PillSupport = "yes" | "windows" | "linux" | "soon" | "no";
+export type PillSupport = "yes" | "windows" | "linux" | "soon" | "no" | readonly HostOs[];
 
 /** What makes the pill connected. */
 export type PillConnect =
@@ -54,7 +55,7 @@ export interface PillDefinition {
   connect: PillConnect;
 }
 
-export type HostOs = "windows" | "linux";
+export type HostOs = "windows" | "linux" | "macos";
 
 const hooks: PillConnect = { kind: "hooks" };
 const key = (k: string): PillConnect => ({ kind: "key", key: k });
@@ -99,7 +100,7 @@ export const PILL_CATALOG: readonly PillDefinition[] = [
   // from CLAUDE_CODE_ENTRYPOINT, so there is nothing to install. The app has no
   // Linux build.
   { id: "agent_claude-desktop", name: "Claude Desktop", color: "#D97757", category: "agent",
-    subtitle: N_("Agent"), source: "agent", support: "windows", connect: none },
+    subtitle: N_("Agent"), source: "agent", support: ["windows", "macos"], connect: none },
   // ── AI for the chat ────────────────────────────────────────────────────────
   { id: "ai_anthropic", name: "Anthropic", color: ACCENT.anthropic, category: "ai",
     subtitle: N_("Chat"), source: "n8n", support: "yes", connect: key("anthropic-api-key") },
@@ -130,10 +131,10 @@ export const PILL_CATALOG: readonly PillDefinition[] = [
     subtitle: N_("Integration"), source: "n8n", support: "yes", connect: key("stripe-api-key") },
   { id: "integration_music", name: "Apple Music", color: "#FA2D48", category: "service",
     subtitle: N_("Integration"), source: "n8n", support: "no", connect: none },
-  // Spotify's MPRIS interface on the session bus (src-tauri/src/spotify.rs).
-  // Windows has nothing to read it from yet.
+  // Spotify's MPRIS interface on the session bus, or AppleScript on macOS
+  // (src-tauri/src/spotify.rs). Windows has nothing to read it from yet.
   { id: "integration_spotify", name: "Spotify", color: "#1DB954", category: "service",
-    subtitle: N_("Integration"), source: "n8n", support: "linux", connect: none },
+    subtitle: N_("Integration"), source: "n8n", support: ["linux", "macos"], connect: none },
 ];
 
 /** The always-on pill unless the user picks another workspace tool. */
@@ -142,16 +143,24 @@ export const DEFAULT_MAIN_PILL = "integration_claude";
 /** How many declared pills may sit next to the main one. */
 export const MAX_DECLARED = 4;
 
-/** The OS this page runs on. Only the Windows webview says "Windows". */
-export const HOST_OS: HostOs =
-  typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent ?? "") ? "windows" : "linux";
+/** The OS this page runs on, from the webview's user agent: WebView2 says
+ * "Windows", WKWebView "Macintosh", WebKitGTK neither. */
+export function hostOsOf(userAgent: string): HostOs {
+  if (/Windows/.test(userAgent)) return "windows";
+  if (/Macintosh|Mac OS X/.test(userAgent)) return "macos";
+  return "linux";
+}
+
+export const HOST_OS: HostOs = hostOsOf(typeof navigator !== "undefined" ? navigator.userAgent ?? "" : "");
 
 export function pillDefinition(id: string): PillDefinition | undefined {
   return PILL_CATALOG.find((p) => p.id === id);
 }
 
 function offeredOn(def: PillDefinition, os: HostOs): boolean {
-  return def.support === "yes" || def.support === "soon" || def.support === os;
+  const s = def.support;
+  if (Array.isArray(s)) return s.includes(os);
+  return s === "yes" || s === "soon" || s === os;
 }
 
 /** The pills this build offers, in catalog order. */

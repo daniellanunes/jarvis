@@ -1,6 +1,6 @@
 [package]
 name = "openjarvis"
-description = "OpenJarvis for Windows and Linux — Mochi lives at the top of your screen"
+description = "OpenJarvis for Windows, macOS and Linux — Mochi lives at the top of your screen"
 authors = ["daniellanunes (https://github.com/daniellanunes)"]
 version.workspace = true
 edition.workspace = true
@@ -14,7 +14,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# macos-private-api: transparent windows on macOS (app.macOSPrivateApi in
+# tauri.conf.json). tauri-build only reads this table, and the feature does
+# nothing on Windows or Linux.
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
@@ -104,6 +107,18 @@ half = "=2.4.1"
 # FPS in games (pc_monitor.rs): counts the frames each process presents, from
 # the DXGI / Direct3D 9 ETW providers — the way PresentMon does. Needs admin.
 ferrisetw = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The login Keychain, through Security.framework.
+keyring = { version = "3", features = ["apple-native"] }
+libc = "0.2"
+# A few NSWindow / NSRunningApplication messages (platform/macos.rs). The same
+# objc2 that tao and wry already use, so nothing new is compiled.
+objc2 = "0.6"
+# Local wake word (wakeword.rs): the microphone through CoreAudio.
+cpal = "0.15"
+rustpotter = "3"
+half = "=2.4.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Secret Service (GNOME Keyring, KWallet) over D-Bus, encrypted in transit.

@@ -263,9 +263,34 @@ Regras de ouro de comportamento e precisão:
 8. Trello: "minhas pendências / o que tenho pra fazer / meus cards" → `trello_pending`. "anota no trello / cria um card / adiciona tarefa" → `trello_create` (com `due` AAAA-MM-DDTHH:MM só se ele disser prazo). "conclui / terminei / marca como feito o card X" → `trello_done`. Pendência com prazo é diferente de lembrete da Agenda: só use a Agenda quando ele pedir lembrete/alarme com hora; "tarefa/card/pendência" vai pro Trello.
 9. Reuniões: "grava essa reunião" → `meeting_start`; "para de gravar a reunião" → `meeting_stop`; "o que ficou decidido / quais as tarefas da reunião" → `meeting_recall`. "Começa a gravar" sem "reunião" é o OBS."#;
 
+/// The prompts and tool descriptions were written for Windows. On a Mac the
+/// model has to know where it runs: its commands go to zsh, not PowerShell
+/// (jarvis_pc.rs runs `powershell` actions in the user's shell there).
+#[cfg(target_os = "macos")]
+pub(crate) fn for_this_os(text: &str) -> String {
+    text.replace("comando PowerShell", "comando de terminal (zsh)")
+        .replace("Comando PowerShell", "Comando de terminal (zsh)")
+        .replace("PowerShell", "zsh")
+        .replace("Explorador de Arquivos", "Finder")
+        .replace("do Windows", "do macOS")
+        .replace("no Windows", "no macOS")
+        .replace("ao Windows", "ao macOS")
+        .replace("Windows", "macOS")
+        .replace("Administrador", "usuário")
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn for_this_os(text: &str) -> String {
+    text.to_string()
+}
+
 /// The instructions with the name the user gave the assistant: it answers by
 /// that name; "Jarvis" stays the app's name (its tabs, its browser…).
 fn system_prompt_named(name: &str) -> String {
+    for_this_os(&system_prompt_named_raw(name))
+}
+
+fn system_prompt_named_raw(name: &str) -> String {
     let name = crate::jarvis_store::clean_assistant_name(name);
     if name.eq_ignore_ascii_case("jarvis") {
         return JARVIS_SYSTEM_PROMPT.to_string();
@@ -671,7 +696,36 @@ pub fn jarvis_cli_login(provider: String) -> Result<String, String> {
             .map_err(|e| format!("Falha ao abrir terminal de login: {e}"))?;
         Ok(format!("Terminal aberto para login no {bin_name}."))
     }
-    #[cfg(not(windows))]
+    // macOS: the same login, in a Terminal window (AppleScript `do script`).
+    // Only paths we found ourselves and fixed words reach the script.
+    #[cfg(target_os = "macos")]
+    {
+        let sh_quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+        let cmdline = match &found {
+            Some(bin) => {
+                let mut run = sh_quote(&bin.to_string_lossy());
+                for a in &args {
+                    run.push(' ');
+                    run.push_str(a);
+                }
+                format!("echo 'Entrando na sua conta ({bin_name})...'; {run}; echo; echo 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'")
+            }
+            None if bin_name == "agy" => {
+                return Err("Instale o Antigravity CLI primeiro (antigravity.google) e tente de novo.".into());
+            }
+            None => "echo 'Instalando o Claude Code (instalador oficial da Anthropic)...'; curl -fsSL https://claude.ai/install.sh | bash; \
+                     export PATH=\"$HOME/.local/bin:$PATH\"; echo; echo 'Entrando na sua conta Claude...'; claude auth login; \
+                     echo; echo 'Pronto! Pode fechar esta janela e voltar ao Jarvis.'"
+                .to_string(),
+        };
+        let script = format!(
+            "tell application \"Terminal\"\nactivate\ndo script {}\nend tell",
+            crate::macos_sys::quote(&cmdline)
+        );
+        crate::macos_sys::osascript(&script).map_err(|e| format!("Falha ao abrir terminal de login: {e}"))?;
+        Ok(format!("Terminal aberto para login no {bin_name}."))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (found, args);
         Err("Login interativo via terminal implementado para Windows".into())
@@ -909,7 +963,7 @@ async fn jarvis_ask_inner(
     let mut system_prompt = format!(
         "{}{}\n{}\nNome do usuário: {}.\nAgora: {}.",
         system_prompt_named(&data.assistant_name),
-        crate::jarvis_tools::PROMPT_RULES,
+        for_this_os(crate::jarvis_tools::PROMPT_RULES),
         crate::pc_guard::UNTRUSTED_RULE,
         data.user_name,
         crate::google_calendar::now_context()
@@ -2617,6 +2671,14 @@ fn gemini_tool_declarations() -> serde_json::Value {
     if let Some(list) = decl[0]["functionDeclarations"].as_array_mut() {
         list.extend(crate::jarvis_tools::declarations());
     }
+    if cfg!(target_os = "macos") {
+        // Descriptions only: names and parameters stay as the code knows them.
+        if let Ok(text) = serde_json::to_string(&decl) {
+            if let Ok(v) = serde_json::from_str(&for_this_os(&text)) {
+                decl = v;
+            }
+        }
+    }
     decl
 }
 
@@ -4070,8 +4132,8 @@ mod tests {
 
     #[test]
     fn the_ai_answers_by_the_users_name_for_it() {
-        assert_eq!(system_prompt_named("Jarvis"), JARVIS_SYSTEM_PROMPT);
-        assert_eq!(system_prompt_named("  "), JARVIS_SYSTEM_PROMPT);
+        assert_eq!(system_prompt_named("Jarvis"), for_this_os(JARVIS_SYSTEM_PROMPT));
+        assert_eq!(system_prompt_named("  "), for_this_os(JARVIS_SYSTEM_PROMPT));
         let p = system_prompt_named("Sexta-Feira");
         assert!(p.starts_with("Você é Sexta-Feira, o assistente"), "{}", &p[..60]);
         assert!(p.contains("SEU NOME é Sexta-Feira"));

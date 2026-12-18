@@ -27,6 +27,7 @@ Desenvolvido por **[daniellanunes](https://github.com/daniellanunes)**
 
 - [O que ele faz](#o-que-ele-faz)
 - [Instalação](#instalação)
+  - [macOS](#macos-branch-macos)
 - [Primeira configuração (passo a passo)](#primeira-configuração-passo-a-passo)
   - [1. Conectar uma IA](#1-conectar-uma-ia)
     - [Sem internet: IA local com o Ollama](#sem-internet-ia-local-com-o-ollama-opcional)
@@ -223,6 +224,31 @@ O Jarvis não aparece na barra de tarefas: ele vive no **notch** no topo da tela
 ### Opção B — rodar a partir do código
 
 Veja [Para desenvolvedores](#para-desenvolvedores).
+
+### macOS (branch `macos`)
+
+O Jarvis também roda no Mac (macOS 11 ou mais novo, Intel ou Apple Silicon). No Mac ele mora **no notch** de verdade (ou no meio do topo da tela, em Macs sem notch), não aparece no Dock e é acessado pelo **ícone na barra de menus**.
+
+Para gerar o app:
+
+```bash
+npm install
+npm run tauri build
+```
+
+O app fica em `target/release/bundle/macos/Jarvis.app` e a imagem de disco em `target/release/bundle/dmg/`. Como o app não é assinado com um certificado da Apple, na primeira vez abra-o com **clique direito → Abrir**.
+
+Na primeira vez que você usa cada recurso, o macOS pede a permissão correspondente — é esperado:
+
+| Recurso | Permissão pedida |
+|---|---|
+| Voz e palavra "Jarvis" | **Microfone** |
+| Spotify / Música, papel de parede | **Automação** (controlar o Spotify, o Música ou o System Events) |
+| "Ler tela" | **Gravação de Tela** (Ajustes do Sistema → Privacidade e Segurança) |
+
+**O que funciona no Mac:** o notch e o mascote (inclusive o mascote solto na área de trabalho), aprovar pedidos do Claude Code pelo notch, chat e voz com todas as IAs, Agenda, Gmail, WhatsApp, Trello, Notion, Microsoft 365, casa inteligente, Spotify (pela própria app, via AppleScript), volume e mudo, CPU/RAM/disco e ping no notch, abrir apps e sites, comandos de terminal (zsh), captura de tela, área de transferência, abrir o projeto no editor e "Abrir terminal" de uma sessão. As chaves ficam no **Keychain** e as configurações em `~/Library/Application Support/OpenJarvis`.
+
+**Só no Windows (por enquanto):** medidor de FPS e temperaturas, uso da GPU, troca da saída de som pelo Jarvis (no Mac troque em Ajustes do Sistema → Som), controle de outros programas por UI Automation (clicar/digitar dentro de janelas de outros apps), mídia de qualquer app (no Mac: Spotify e Música) e a voz offline do Windows.
 
 ---
 
@@ -873,6 +899,7 @@ O log fica em `%LOCALAPPDATA%\OpenJarvis\openjarvis.log` — as linhas `voice:` 
 
 - [Rust](https://rustup.rs) (stable), [Node.js 20+](https://nodejs.org)
 - **Visual Studio Build Tools** com *Desenvolvimento para desktop com C++*
+- No **macOS**: as *Xcode Command Line Tools* (`xcode-select --install`) no lugar do Visual Studio
 
 ### Rodar
 

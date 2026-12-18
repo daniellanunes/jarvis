@@ -144,7 +144,7 @@ fn spawn_side_readers() {
     });
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 fn add_side_readings(m: &mut Metrics) {
     m.net_on = NET_ON.load(Ordering::Relaxed);
     let p = PING_MS.load(Ordering::Relaxed);
@@ -163,6 +163,8 @@ pub fn spawn(app: AppHandle) {
         let mut sampler = win::Sampler::new();
         #[cfg(windows)]
         let mut game_misses = 0u32;
+        #[cfg(target_os = "macos")]
+        let mut mac_sampler = mac::Sampler::new();
         loop {
             std::thread::sleep(Duration::from_millis(1000));
             let (pc, fps, net) = (PC_ON.load(Ordering::Relaxed), FPS_ON.load(Ordering::Relaxed), NET_ON.load(Ordering::Relaxed));
@@ -198,10 +200,98 @@ pub fn spawn(app: AppHandle) {
                 m.moved_for_game = crate::island::game_screen_active();
                 let _ = app.emit_to(crate::island::WINDOW_LABEL, "pc-metrics", m);
             }
-            #[cfg(not(windows))]
+            // macOS: CPU from the kernel's tick counters, RAM and disk from
+            // vm_stat / df (every 5 s), and the internet widget. No GPU
+            // counters, FPS or temperatures without private APIs.
+            #[cfg(target_os = "macos")]
+            if pc || net {
+                let mut m = mac_sampler.sample(pc);
+                add_side_readings(&mut m);
+                let _ = app.emit_to(crate::island::WINDOW_LABEL, "pc-metrics", m);
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
             let _ = &app;
         }
     });
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::Metrics;
+
+    #[allow(non_camel_case_types)]
+    type mach_port_t = u32;
+    extern "C" {
+        fn mach_host_self() -> mach_port_t;
+        fn host_statistics(host: mach_port_t, flavor: i32, info: *mut i32, count: *mut u32) -> i32;
+    }
+    /// HOST_CPU_LOAD_INFO: user, system, idle, nice ticks.
+    const HOST_CPU_LOAD_INFO: i32 = 3;
+
+    fn cpu_ticks() -> Option<[u32; 4]> {
+        let mut info = [0i32; 4];
+        let mut count = 4u32;
+        let rc = unsafe { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, info.as_mut_ptr(), &mut count) };
+        (rc == 0).then(|| info.map(|v| v as u32))
+    }
+
+    pub struct Sampler {
+        last: Option<[u32; 4]>,
+        cpu_name: String,
+        slow: Option<(std::time::Instant, (f64, f64), (f64, f64))>,
+    }
+
+    impl Sampler {
+        pub fn new() -> Self {
+            let cpu_name = std::process::Command::new("/usr/sbin/sysctl")
+                .args(["-n", "machdep.cpu.brand_string"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            Sampler { last: None, cpu_name, slow: None }
+        }
+
+        pub fn sample(&mut self, pc: bool) -> Metrics {
+            let mut m = Metrics { cpu_name: self.cpu_name.clone(), ..Metrics::default() };
+            if !pc {
+                return m;
+            }
+            if let Some(now) = cpu_ticks() {
+                if let Some(prev) = self.last {
+                    let d: Vec<f64> = (0..4).map(|i| now[i].wrapping_sub(prev[i]) as f64).collect();
+                    let total: f64 = d.iter().sum();
+                    if total > 0.0 {
+                        m.cpu = ((total - d[2]) / total * 100.0) as f32;
+                    }
+                }
+                self.last = Some(now);
+            }
+            let stale = self.slow.as_ref().is_none_or(|(at, _, _)| at.elapsed().as_secs() >= 5);
+            if stale {
+                let mem = crate::macos_sys::memory_gb().unwrap_or((0.0, 0.0));
+                let disk = crate::macos_sys::disk_gb().unwrap_or((0.0, 0.0));
+                self.slow = Some((std::time::Instant::now(), mem, disk));
+            }
+            if let Some((_, (used, total), (free, size))) = self.slow {
+                m.ram_used_gb = used as f32;
+                m.ram_total_gb = total as f32;
+                m.ram = if total > 0.0 { (used / total * 100.0) as f32 } else { 0.0 };
+                m.disk_free_gb = free as f32;
+                m.disk_total_gb = size as f32;
+                m.disk = if size > 0.0 { ((size - free) / size * 100.0) as f32 } else { 0.0 };
+            }
+            m
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn cpu_ticks_are_read_from_the_kernel() {
+            let t = super::cpu_ticks().expect("host_statistics answers");
+            assert!(t.iter().any(|v| *v > 0));
+        }
+    }
 }
 
 /// "pid_1234_luid_0x…_engtype_3D" → 1234.

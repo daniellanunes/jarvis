@@ -122,7 +122,9 @@ pub async fn jarvis_selected_text() -> Option<String> {
 pub fn jarvis_copy_text(text: String) {
     #[cfg(windows)]
     win::write_text(&text);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    crate::macos_sys::write_clipboard(&text);
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = text;
 }
 
@@ -144,7 +146,11 @@ pub fn clipboard_text() -> String {
         *last = (seq, text.clone());
         text
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos_sys::clipboard_text()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         String::new()
     }

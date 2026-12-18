@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_MAIN_PILL, MAX_DECLARED, PILL_CATALOG, PILL_CATEGORIES, availablePills, chooseMainPill,
   isComingSoon, isHookPill, mainPillChoices, orderPills, pillDefinition, sanitizeDeclared, sessionSubtitle,
-  toggleDeclared,
+  toggleDeclared, hostOsOf,
 } from "../src/core/pills.ts";
 import { DEFAULT_SETTINGS, State } from "../src/core/state.ts";
 
@@ -97,9 +97,9 @@ test("this build leaves out what only macOS has, Claude Desktop on Linux and Spo
   );
 });
 
-test("Spotify: a Linux-only service with nothing to set up", () => {
+test("Spotify: a Linux and macOS service with nothing to set up", () => {
   const def = pillDefinition("integration_spotify");
-  assert.equal(def.support, "linux");
+  assert.deepEqual(def.support, ["linux", "macos"]);
   assert.deepEqual(def.connect, { kind: "none" });
   assert.equal(def.category, "service");
   assert.ok(!isComingSoon("integration_spotify"));
@@ -117,6 +117,20 @@ test("a Linux-only pill can be declared on Linux and is dropped on Windows", () 
   // And the other way round: Claude Desktop stays Windows only.
   assert.equal(toggleDeclared(empty, "agent_claude-desktop", "linux"), null);
   assert.deepEqual(toggleDeclared(empty, "agent_claude-desktop", "windows"), ["agent_claude-desktop"]);
+});
+
+test("macOS gets Spotify and Claude Desktop", () => {
+  const empty = { mainPill: "integration_claude", activeIntegrations: [] };
+  assert.deepEqual(toggleDeclared(empty, "integration_spotify", "macos"), ["integration_spotify"]);
+  assert.deepEqual(toggleDeclared(empty, "agent_claude-desktop", "macos"), ["agent_claude-desktop"]);
+  const mac = availablePills("macos").map((p) => p.id);
+  assert.ok(mac.includes("integration_claude"));
+});
+
+test("the host OS is read from the webview's user agent", () => {
+  assert.equal(hostOsOf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/120"), "windows");
+  assert.equal(hostOsOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"), "macos");
+  assert.equal(hostOsOf("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15"), "linux");
 });
 
 test("no chat provider that works here says Coming soon", () => {

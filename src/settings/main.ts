@@ -27,7 +27,9 @@ import {
 /** Where secrets.rs keeps the keys on this OS. */
 const KEY_STORE = navigator.userAgent.includes("Windows")
   ? "Windows Credential Manager"
-  : "Secret Service (GNOME Keyring, KWallet)";
+  : /Macintosh|Mac OS X/.test(navigator.userAgent)
+    ? "Keychain (Acesso às Chaves)"
+    : "Secret Service (GNOME Keyring, KWallet)";
 
 let settings: Settings = { ...DEFAULT_SETTINGS };
 let version = "";

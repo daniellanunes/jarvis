@@ -151,7 +151,29 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: Spotify or Music, over AppleScript (macos_sys.rs). Other apps'
+/// media (a browser tab, VLC) has no public API on the Mac.
+#[cfg(target_os = "macos")]
+mod win {
+    use super::MediaNow;
+    pub fn now() -> Option<MediaNow> {
+        let (title, artist, album, playing, app) = crate::macos_sys::now_playing()?;
+        Some(MediaNow { title, artist, playing, app, album })
+    }
+    pub fn control(action: &str) -> Result<String, String> {
+        let a = match action {
+            "previous" => "prev",
+            "toggle" | "playPause" => "play_pause",
+            other => other,
+        };
+        crate::macos_sys::media_control(a)
+    }
+    pub fn control_for(action: &str, _title: &str) -> Result<String, String> {
+        control(action)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod win {
     use super::MediaNow;
     pub fn now() -> Option<MediaNow> {
