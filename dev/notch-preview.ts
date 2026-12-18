@@ -508,6 +508,14 @@ const answers: Record<string, (args: any) => unknown> = {
   },
   jarvis_ask: async ({ prompt }) => {
     await new Promise((r) => setTimeout(r, 900));
+    // ?longreply: an answer of several lines, for the notch's answer card.
+    if (params.has("longreply"))
+      return {
+        text: "Sua agenda de hoje:\n• 09:30 Reunião de planejamento com o time\n• 13:00 Almoço com a Carol\n• 15:30 Revisar a proposta do cliente\n• 19:00 Academia\nQuer que eu te lembre de alguma delas?",
+        providerUsed: "Gemini (Conta)",
+        actions: [],
+        pendingActions: [],
+      };
     return { text: `Pronto: ${prompt}.`, providerUsed: "Atalho", actions: [], pendingActions: [] };
   },
 };

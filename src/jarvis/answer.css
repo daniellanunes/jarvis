@@ -1,0 +1,261 @@
+/* The notch grows into a card with the answer while Jarvis says it, and into
+   "Qual deles?" when several WhatsApp contacts share the name said. Plus a
+   softer, more fluid opening for the pill, the bar and the panel. */
+
+/* ── The answer card ──────────────────────────────────────────────────────── */
+.notch-voice-bar.answer-card {
+  height: auto;
+  min-width: 420px;
+  width: min(560px, calc(100vw - 32px));
+  max-width: 560px;
+  padding: 7px 12px 13px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  border-radius: 0 0 22px 22px;
+}
+.answer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  min-width: 0;
+}
+.answer-head .notch-mochi-slot {
+  flex: none;
+}
+.answer-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.answer-head .answer-listen {
+  margin-left: 2px;
+}
+.answer-text {
+  padding: 2px 4px 0 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 210px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.answer-hint {
+  padding: 4px 4px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── "Qual deles?" ────────────────────────────────────────────────────────── */
+.answer-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.answer-text.pick-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong, var(--text));
+  padding-bottom: 2px;
+}
+.pick-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid rgb(var(--ink) / 0.08);
+  border-radius: 12px;
+  background: rgb(var(--ink) / 0.04);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
+}
+.answer-card.grow .pick-option {
+  animation: pickIn 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+  animation-delay: calc(0.12s + var(--i, 0) * 0.06s);
+}
+.pick-option:hover {
+  background: rgb(var(--ink) / 0.09);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  transform: translateX(2px);
+}
+.pick-option:active {
+  transform: scale(0.985);
+}
+.pick-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: rgb(var(--ink) / 0.1);
+}
+.pick-avatar.empty {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.pick-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick-num {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+@keyframes pickIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── The card growing out of the bar ──────────────────────────────────────── */
+.notch-voice-bar.answer-card.grow {
+  transform-origin: 50% 0;
+  animation: cardGrow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.notch-voice-bar.answer-card.grow > .answer-head {
+  animation: cardHead 0.36s ease-out both;
+}
+.notch-voice-bar.answer-card.grow > .answer-text,
+.notch-voice-bar.answer-card.grow > .answer-pick > .answer-text,
+.notch-voice-bar.answer-card.grow > .answer-pick > .answer-hint {
+  animation: cardText 0.42s cubic-bezier(0.2, 0.8, 0.3, 1) 0.1s both;
+}
+@keyframes cardGrow {
+  0% {
+    clip-path: inset(0 12% calc(100% - 46px) 12% round 0 0 19px 19px);
+    transform: scale(1, 0.98);
+  }
+  60% {
+    clip-path: inset(0 0 0 0 round 0 0 22px 22px);
+    transform: scale(0.996, 1.012);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 0 0 22px 22px);
+    transform: none;
+  }
+}
+@keyframes cardHead {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cardText {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* ── More fluid opening ───────────────────────────────────────────────────── */
+/* The pill and the bar drop in with a soft spring and come into focus. */
+.notch-pill.appear,
+.notch-voice-bar.appear {
+  transform-origin: 50% 0;
+  animation: pillDrop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes pillDrop {
+  0% {
+    transform: translateY(-100%) scale(0.92, 0.9);
+    opacity: 0;
+    filter: blur(4px);
+  }
+  60% {
+    transform: translateY(2%) scale(1.015, 1.02);
+    opacity: 1;
+    filter: none;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* The panel: its content arrives in a short cascade after the unfold —
+   the rail's icons from the top, the page from slightly below. */
+html:not(.edge-left):not(.edge-right) .notch-panel.opening .rail .nav-item {
+  animation: railIn 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+html:not(.edge-left):not(.edge-right) .notch-panel.opening .rail .nav-item:nth-child(n) {
+  animation-delay: calc(0.12s + var(--i, 0) * 0.025s);
+}
+html:not(.edge-left):not(.edge-right) .notch-panel.opening > main {
+  animation: pageIn 0.46s cubic-bezier(0.2, 0.85, 0.3, 1) 0.1s both;
+}
+@keyframes railIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-voice-bar.answer-card.grow,
+  .notch-voice-bar.answer-card.grow > *,
+  .notch-voice-bar.answer-card.grow .answer-text,
+  .pick-option,
+  .notch-pill.appear,
+  .notch-voice-bar.appear,
+  .notch-panel.opening .rail .nav-item,
+  .notch-panel.opening > main {
+    animation: none !important;
+  }
+}

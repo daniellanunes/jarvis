@@ -140,8 +140,8 @@ pub fn declarations() -> Vec<Value> {
             "description": "Manda uma mensagem de WhatsApp. A primeira chamada NÃO envia: ela prepara e você pergunta ao usuário se pode enviar. Só quando o usuário pediu para mandar mensagem.",
             "parameters": {"type": "OBJECT", "properties": {
                 "to": {"type": "STRING", "description": "Nome do contato ou grupo como o usuário falou, um número com DDD, ou \"eu\" quando é para o próprio usuário (\"manda pra mim\")."},
-                "message": {"type": "STRING"}
-            }, "required": ["to", "message"]}
+                "message": {"type": "STRING", "description": "O texto exatamente como o usuário ditou. Se ele não disse o texto, mande vazio — nunca invente (nada de \"olá\"): o Jarvis pergunta o que enviar."}
+            }, "required": ["to"]}
         }),
         json!({
             "name": "whatsapp_read",
@@ -468,10 +468,11 @@ pub async fn run(
                 Some(ms) => Ok(format!("Internet ok: ping {ms} ms.")),
             }
         }
-        "whatsapp_send" => match (s("to"), s("message")) {
+        "whatsapp_send" => match (s("to"), Some(s("message").unwrap_or_default())) {
             // Confirmed in the conversation, not with a button: the first call
-            // holds it and Jarvis asks "Posso enviar?" (whatsapp.rs).
-            (Some(to), Some(msg)) => match crate::whatsapp::prepare(&to, &msg) {
+            // holds it and Jarvis asks "Posso enviar?" (whatsapp.rs). No
+            // message: Jarvis asks what to send.
+            (Some(to), Some(msg)) => match crate::whatsapp::prepare_checked(&to, &msg).await {
                 crate::whatsapp::Prepared::Ask(say) => Ok(say),
                 crate::whatsapp::Prepared::Send(to, msg) => crate::whatsapp::send(&to, &msg).await,
             },
@@ -506,7 +507,7 @@ pub async fn run(
         "whatsapp_call" => match s("to") {
             Some(to) => Ok(format!(
                 "Ligação PREPARADA, ainda não feita. Responda ao usuário exatamente: {}",
-                crate::whatsapp::prepare_call(&to, args["video"].as_bool().unwrap_or(false))
+                crate::whatsapp::prepare_call_checked(&to, args["video"].as_bool().unwrap_or(false)).await
             )),
             None => Err("Para quem?".into()),
         },

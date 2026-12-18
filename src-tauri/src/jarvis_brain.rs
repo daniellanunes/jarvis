@@ -68,6 +68,50 @@ async fn groq_model(api_key: &str, refresh: bool) -> String {
     *GROQ_PICKED.lock().unwrap_or_else(|e| e.into_inner()) = Some(pick.clone());
     pick
 }
+static OPENAI_PICKED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The best chat model of the OpenAI account: one named "astra" when there
+/// is one, else the newest main GPT (not mini, nano, audio, image…). Cached.
+async fn openai_model(api_key: &str) -> String {
+    if let Some(m) = OPENAI_PICKED.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return m;
+    }
+    let listed: Vec<(String, i64)> = match http_client() {
+        Ok(c) => match c.get("https://api.openai.com/v1/models").bearer_auth(api_key).send().await {
+            Ok(r) => r
+                .json::<serde_json::Value>()
+                .await
+                .ok()
+                .and_then(|v| v["data"].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["created"].as_i64().unwrap_or(0))))
+                .collect(),
+            Err(_) => Vec::new(),
+        },
+        Err(_) => Vec::new(),
+    };
+    let pick = best_openai_model(&listed);
+    crate::log::line(format!("openai: usando o modelo {pick}"));
+    *OPENAI_PICKED.lock().unwrap_or_else(|e| e.into_inner()) = Some(pick.clone());
+    pick
+}
+
+fn best_openai_model(listed: &[(String, i64)]) -> String {
+    const NOT_CHAT: &[&str] = &[
+        "mini", "nano", "audio", "realtime", "transcribe", "tts", "image", "search", "embedding", "whisper", "dall", "moderation", "instruct", "codex", "preview",
+    ];
+    if let Some((id, _)) = listed.iter().filter(|(id, _)| id.contains("astra") && !NOT_CHAT.iter().any(|n| id.contains(n))).max_by_key(|(_, c)| *c) {
+        return id.clone();
+    }
+    listed
+        .iter()
+        .filter(|(id, _)| id.starts_with("gpt-") && !NOT_CHAT.iter().any(|n| id.contains(n)))
+        .max_by_key(|(_, c)| *c)
+        .map(|(id, _)| id.clone())
+        .unwrap_or_else(|| OPENAI_MODEL.to_string())
+}
+
 /// The full large-v3, not turbo: more accurate in Portuguese (turbo slipped
 /// into Spanish and missed names), and still well under a second on Groq.
 const GROQ_WHISPER_MODEL: &str = "whisper-large-v3";
@@ -123,12 +167,17 @@ fn drop_prompt_echo(text: &str) -> String {
 fn whisper_prompt() -> String {
     format!("Comandos de voz para o assistente {}, em português do Brasil. {}.", crate::jarvis_store::assistant_name(), stt_vocabulary())
 }
+/// Answers: Gemini 4 Neon, the newest (the user's choice); Flash only when
+/// Neon fails or is out of quota.
+const GEMINI_NEON: &str = "gemini-4-neon";
 const GEMINI_MODEL: &str = "gemini-3.8-flash";
-const GEMINI_MODELS: &[&str] = &[GEMINI_MODEL, "gemini-3.5-flash-lite"];
+const GEMINI_MODELS: &[&str] = &[GEMINI_NEON, GEMINI_MODEL, "gemini-3.5-flash-lite"];
+/// Transcription: a quick job, Flash is the right one.
+const GEMINI_STT_MODELS: &[&str] = &[GEMINI_MODEL, "gemini-3.5-flash-lite"];
 const OPENAI_CHAT_URL: &str = "https://api.openai.com/v1/chat/completions";
 const OPENAI_MODEL: &str = "gpt-4o-mini";
 const ANTHROPIC_MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
-const CLAUDE_MODEL: &str = "claude-sonnet-5-5";
+const CLAUDE_MODEL: &str = "claude-opus-5-5";
 
 /// Total time the agentic loop may spend on one request (all model calls and
 /// tools), so a voice command never hangs for minutes.
@@ -658,14 +707,18 @@ pub async fn probe_account(provider: &str, token: &str, oauth: bool) -> Result<(
             let model = groq_model(token, false).await;
             client.post(GROQ_CHAT_URL).bearer_auth(token).json(&json!({ "model": model, "messages": hi, "max_tokens": 1 }))
         }
-        "openai" => client.post(OPENAI_CHAT_URL).bearer_auth(token).json(&json!({ "model": OPENAI_MODEL, "messages": hi, "max_tokens": 1 })),
+        "openai" => {
+            let model = openai_model(token).await;
+            let limit = if model.starts_with("gpt-4") || model.starts_with("gpt-3") { "max_tokens" } else { "max_completion_tokens" };
+            client.post(OPENAI_CHAT_URL).bearer_auth(token).json(&json!({ "model": model, "messages": hi, limit: 16 }))
+        }
         "claude" => {
             let r = client.post(ANTHROPIC_MESSAGES_URL).header("anthropic-version", "2023-06-01");
             let r = if token.starts_with("sk-ant-api") { r.header("x-api-key", token) } else { r.bearer_auth(token).header("anthropic-beta", "oauth-2025-04-20") };
             r.json(&json!({ "model": CLAUDE_MODEL, "max_tokens": 1, "messages": hi }))
         }
         "gemini" => {
-            let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent");
+            let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_NEON}:generateContent");
             let r = client.post(url);
             let r = if oauth { r.bearer_auth(token) } else { r.header("x-goog-api-key", token) };
             r.json(&json!({ "contents": [{ "role": "user", "parts": [{ "text": "oi" }] }], "generationConfig": { "maxOutputTokens": 16 } }))
@@ -764,10 +817,14 @@ async fn jarvis_ask_inner(
     image_base64: Option<String>,
     agent: Option<String>,
 ) -> Result<JarvisReply, String> {
-    let selected_agent = normalize_agent(agent);
+    // One fixed brain per AI (no specialist agents): faster and the same every time.
+    let _ = normalize_agent(agent);
+    let selected_agent: Option<String> = None;
+    let asked_at = Instant::now();
 
     // "Sim" / "não" to "Posso enviar?" (a WhatsApp message read back to the
     // user): answered here, at once, without the AI.
+    crate::whatsapp::set_last_said(&prompt);
     if let Some(text) = crate::whatsapp::answer_held(&prompt).await {
         return Ok(JarvisReply { text, provider_used: "WhatsApp".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
     }
@@ -796,7 +853,7 @@ async fn jarvis_ask_inner(
         return Ok(JarvisReply { text, provider_used: "Casa".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
     }
     // "Liga para X (no WhatsApp)": asked back at once, no AI round trip.
-    if let Some(text) = crate::whatsapp::quick_call(&prompt) {
+    if let Some(text) = crate::whatsapp::quick_call(&prompt).await {
         return Ok(JarvisReply { text, provider_used: "WhatsApp".to_string(), actions: Vec::new(), pending_actions: Vec::new() });
     }
     // A routine's name said ("modo trabalho"): it runs at once.
@@ -954,6 +1011,7 @@ async fn jarvis_ask_inner(
         }
     };
 
+    crate::log::line(format!("jarvis: contexto pronto em {} ms", asked_at.elapsed().as_millis()));
     let sa = selected_agent.as_deref();
     let mut errors: Vec<String> = Vec::new();
     for (i, (route, account)) in routes.iter().enumerate() {
@@ -1142,13 +1200,14 @@ fn plan_routes(
     gemini_cli: bool,
     order: &[String],
 ) -> Result<Vec<Route>, String> {
+    // The signed-in account first; an API key only when it fails or runs out.
     let gemini_routes = || {
         let mut v = Vec::new();
-        if let Some(k) = &c.gemini_key {
-            v.push(Route::GeminiKey(k.clone()));
-        }
         if let Some(t) = &c.gemini_oauth {
             v.push(Route::GeminiOAuth(t.clone()));
+        }
+        if let Some(k) = &c.gemini_key {
+            v.push(Route::GeminiKey(k.clone()));
         }
         v
     };
@@ -1188,12 +1247,19 @@ fn plan_routes(
             c.openai.clone().map(Route::OpenAi),
             "Conta OpenAI / ChatGPT não conectada. Clique em Entrar no ChatGPT em Configurações → Cérebro.",
         ),
-        // A key saved in the Jarvis, else the Claude plan through Claude Code.
-        "claude" | "claude-oauth" => match (&c.claude, claude_cli) {
-            (Some(t), _) => Ok(vec![Route::Claude(t.clone())]),
-            (None, true) => Ok(vec![Route::ClaudeCli]),
-            (None, false) => Err("Claude não conectado. Em Ajustes → IA & Voz → Contas, clique em Entrar com Claude Code.".to_string()),
-        },
+        // The Claude plan through Claude Code (signed in) first, then a key.
+        "claude" | "claude-oauth" => {
+            let mut v = Vec::new();
+            if claude_cli {
+                v.push(Route::ClaudeCli);
+            }
+            v.extend(c.claude.clone().map(Route::Claude));
+            if v.is_empty() {
+                Err("Claude não conectado. Em Ajustes → IA & Voz → Contas, clique em Entrar com Claude Code.".to_string())
+            } else {
+                Ok(v)
+            }
+        }
         "claude-cli" => Ok(vec![Route::ClaudeCli]),
         "gemini-cli" => Ok(vec![Route::GeminiCli]),
         "ollama" => Ok(vec![Route::Ollama(c.ollama_url.clone())]),
@@ -1206,10 +1272,10 @@ fn plan_routes(
                     "groq" => v.extend(c.groq.clone().map(Route::Groq)),
                     "openai" => v.extend(c.openai.clone().map(Route::OpenAi)),
                     _ => {
-                        v.extend(c.claude.clone().map(Route::Claude));
                         if claude_cli {
                             v.push(Route::ClaudeCli);
                         }
+                        v.extend(c.claude.clone().map(Route::Claude));
                     }
                 }
             }
@@ -1263,10 +1329,64 @@ async fn run_route(
         });
     }
 
-    // Providers without native function calling act through [[ACTION:…]] tags.
-    let tagged = format!("{system_prompt}\n{}", JARVIS_SYSTEM_PROMPT_TAGS.trim());
+    // Providers without native function calling: every tool the Gemini has
+    // (WhatsApp, agenda, e-mail, Trello, casa…) through [[TOOL:…]] tags, run
+    // here with the result sent back, plus the simple [[ACTION:…]] tags.
+    // Groq's free tier refuses big requests (413): the short list there.
+    let catalog = if matches!(route, Route::Groq(_)) { tool_catalog_short() } else { tool_catalog_prompt() };
+    let tagged = format!("{system_prompt}\n{}\n\n{}", JARVIS_SYSTEM_PROMPT_TAGS.trim(), catalog);
     let system_prompt = tagged.as_str();
-    let (raw, provider) = match route {
+    let mut actions: Vec<String> = Vec::new();
+    let mut pending_actions: Vec<PendingAction> = Vec::new();
+    let mut results: Vec<String> = Vec::new();
+    let mut raw = String::new();
+    let mut provider = "";
+    for step in 0..5 {
+        let turn = if results.is_empty() {
+            prompt.to_string()
+        } else {
+            format!(
+                "{prompt}\n\n[Ferramentas que você já chamou neste pedido e os resultados — o usuário não vê isto:]\n{}\n\nAgora responda ao usuário em poucas palavras com base nisso (ou chame outra ferramenta se ainda faltar algo). Se um resultado mandar responder \"exatamente assim\", responda exatamente aquilo.",
+                results.join("\n")
+            )
+        };
+        let (text, p) = call_text_route(route, system_prompt, &turn, history, if step == 0 { image } else { None }).await?;
+        raw = text;
+        provider = p;
+        let calls = parse_tool_tags(&raw);
+        if calls.is_empty() || step == 4 {
+            break;
+        }
+        for (name, args) in calls {
+            crate::log::line(format!("{provider}: ferramenta {name}"));
+            let (ok, out, label) = execute_native_tool(app, &name, &args, sa, &mut pending_actions).await;
+            if !label.is_empty() {
+                actions.push(label);
+            }
+            let out: String = out.chars().take(6000).collect();
+            results.push(format!("- {name}: {}{out}", if ok { "" } else { "ERRO: " }));
+        }
+    }
+    let raw = strip_tool_tags(&raw);
+    let (text, more, more_pending) = extract_and_run_actions(app, &raw, sa);
+    actions.extend(more);
+    pending_actions.extend(more_pending);
+    Ok(JarvisReply {
+        text,
+        provider_used: provider.to_string(),
+        actions,
+        pending_actions,
+    })
+}
+
+async fn call_text_route(
+    route: &Route,
+    system_prompt: &str,
+    prompt: &str,
+    history: &[BrainMessage],
+    image: Option<&str>,
+) -> Result<(String, &'static str), String> {
+    Ok(match route {
         Route::Groq(k) => (call_groq(k, system_prompt, prompt, history).await?, "Groq"),
         Route::OpenAi(k) => (
             call_openai(k, system_prompt, prompt, history, image).await?,
@@ -1276,15 +1396,107 @@ async fn run_route(
         Route::ClaudeCli => (call_claude_cli(system_prompt, prompt, history).await?, "Claude CLI (Conta)"),
         Route::GeminiCli => (call_gemini_cli(system_prompt, prompt, history).await?, "Gemini CLI (Conta)"),
         Route::Ollama(url) => (call_ollama(url, system_prompt, prompt, history).await?, "Ollama (Local)"),
-        Route::GeminiKey(_) | Route::GeminiOAuth(_) => unreachable!("handled above"),
-    };
-    let (text, actions, pending_actions) = extract_and_run_actions(app, &raw, sa);
-    Ok(JarvisReply {
-        text,
-        provider_used: provider.to_string(),
-        actions,
-        pending_actions,
+        Route::GeminiKey(_) | Route::GeminiOAuth(_) => unreachable!("handled by the Gemini loop"),
     })
+}
+
+/// The Gemini's tool list, written out for AIs that call tools by tag.
+fn tool_catalog_prompt() -> &'static str {
+    static CATALOG: LazyLock<String> = LazyLock::new(|| {
+        let decl = gemini_tool_declarations();
+        let mut out = String::from(
+            "FERRAMENTAS DO JARVIS — você tem todas elas. Para usar uma, escreva numa linha só a tag [[TOOL:nome {\"arg\": \"valor\"}]] (os argumentos em JSON) e nada mais nessa resposta; o Jarvis executa e te devolve o resultado para você responder ao usuário. Pode chamar várias de uma vez, uma tag por linha. Nunca diga que fez algo sem chamar a ferramenta, e nunca invente resultados.\n",
+        );
+        for t in decl[0]["functionDeclarations"].as_array().into_iter().flatten() {
+            let name = t["name"].as_str().unwrap_or("");
+            let desc = t["description"].as_str().unwrap_or("");
+            let required: Vec<&str> = t["parameters"]["required"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+            let params: Vec<String> = t["parameters"]["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, v)| {
+                    let ty = v["type"].as_str().unwrap_or("").to_lowercase();
+                    let opt = if required.contains(&k.as_str()) { "" } else { "?" };
+                    match v["description"].as_str() {
+                        Some(d) => format!("{k}{opt}: {ty} ({d})"),
+                        None => format!("{k}{opt}: {ty}"),
+                    }
+                })
+                .collect();
+            out.push_str(&format!("- {name}({}): {desc}\n", params.join("; ")));
+        }
+        out
+    });
+    CATALOG.as_str()
+}
+
+/// The same list in a few words a tool: names, arguments and the start of
+/// what each does.
+fn tool_catalog_short() -> &'static str {
+    static SHORT: LazyLock<String> = LazyLock::new(|| {
+        let decl = gemini_tool_declarations();
+        let mut out = String::from(
+            "FERRAMENTAS (todas suas): escreva [[TOOL:nome {\"arg\": \"valor\"}]] numa linha só; o Jarvis executa e devolve o resultado. Nunca diga que fez sem chamar. Argumentos com ? são opcionais.\n",
+        );
+        for t in decl[0]["functionDeclarations"].as_array().into_iter().flatten() {
+            let name = t["name"].as_str().unwrap_or("");
+            let desc: String = t["description"].as_str().unwrap_or("").split(['.', '(']).next().unwrap_or("").chars().take(70).collect();
+            let required: Vec<&str> = t["parameters"]["required"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+            let params: Vec<String> = t["parameters"]["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(k, _)| if required.contains(&k.as_str()) { k.clone() } else { format!("{k}?") })
+                .collect();
+            out.push_str(&format!("{name}({}): {}\n", params.join(","), desc.trim()));
+        }
+        out
+    });
+    SHORT.as_str()
+}
+
+/// [[TOOL:nome {json}]] tags in an answer, in order.
+fn parse_tool_tags(raw: &str) -> Vec<(String, serde_json::Value)> {
+    let mut out = Vec::new();
+    let mut rest = raw;
+    while let Some(start) = rest.find("[[TOOL:") {
+        let after = &rest[start + 7..];
+        let Some(end) = after.find("]]") else { break };
+        // A JSON value may itself hold "]]": take the end after the last "}".
+        let spec = match after[..].find('{') {
+            Some(b) if b < end => {
+                let close = after.match_indices("}]]").next().map(|(i, _)| i + 1).unwrap_or(end);
+                &after[..close]
+            }
+            _ => &after[..end],
+        };
+        let (name, json_part) = match spec.find(['{', ' ', '|']) {
+            Some(i) => (spec[..i].trim(), spec[i..].trim_start_matches(['|', ' '])),
+            None => (spec.trim(), ""),
+        };
+        let args = if json_part.trim().is_empty() { json!({}) } else { serde_json::from_str(json_part.trim()).unwrap_or_else(|_| json!({})) };
+        if !name.is_empty() {
+            out.push((name.to_string(), args));
+        }
+        let consumed = start + 7 + spec.len();
+        rest = &rest[consumed..];
+        rest = rest.strip_prefix("]]").unwrap_or(rest);
+    }
+    out
+}
+
+fn strip_tool_tags(raw: &str) -> String {
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(start) = rest.find("[[TOOL:") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start..];
+        let end = after.find("}]]").map(|i| i + 3).or_else(|| after.find("]]").map(|i| i + 2)).unwrap_or(after.len());
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out.trim().to_string()
 }
 
 
@@ -1404,6 +1616,11 @@ pub async fn transcribe_raw(audio_base64: String, mime_type: String) -> Result<S
 
     let mut errors: Vec<String> = Vec::new();
     let mut tried = 0;
+    let stt_at = Instant::now();
+    let done = |who: &str, text: String| -> Result<String, String> {
+        crate::log::line(format!("stt: {who} em {} ms ({} KB)", stt_at.elapsed().as_millis(), bytes.len() / 1024));
+        Ok(text)
+    };
 
     // Groq: every key, the active one first (legacy single key as a fallback).
     let mut groq: Vec<String> = jarvis_accounts::usable_accounts("groq").into_iter().map(|(_, t)| t).collect();
@@ -1419,11 +1636,12 @@ pub async fn transcribe_raw(audio_base64: String, mime_type: String) -> Result<S
         }
         tried += 1;
         match groq_transcribe(key, bytes.clone(), &mime).await {
-            Ok(text) => return Ok(text),
+            Ok(text) => return done("Groq", text),
             Err(e) => {
                 if is_quota(&e) {
                     stt_rest(&id, 60);
                 }
+                crate::log::line(format!("stt: falhou em {} ms: {}", stt_at.elapsed().as_millis(), e.chars().take(160).collect::<String>()));
                 errors.push(e);
             }
         }
@@ -1451,11 +1669,12 @@ pub async fn transcribe_raw(audio_base64: String, mime_type: String) -> Result<S
         }
         tried += 1;
         match call_gemini_transcribe(auth, trimmed_b64, &mime).await {
-            Ok(text) => return Ok(text),
+            Ok(text) => return done("Gemini", text),
             Err(e) => {
                 if is_quota(&e) {
                     stt_rest(&id, 300);
                 }
+                crate::log::line(format!("stt: falhou em {} ms: {}", stt_at.elapsed().as_millis(), e.chars().take(160).collect::<String>()));
                 errors.push(e);
             }
         }
@@ -1475,11 +1694,12 @@ pub async fn transcribe_raw(audio_base64: String, mime_type: String) -> Result<S
         }
         tried += 1;
         match openai_transcribe(key, bytes.clone(), &mime).await {
-            Ok(text) => return Ok(text),
+            Ok(text) => return done("OpenAI", text),
             Err(e) => {
                 if is_quota(&e) {
                     stt_rest(&id, 60);
                 }
+                crate::log::line(format!("stt: falhou em {} ms: {}", stt_at.elapsed().as_millis(), e.chars().take(160).collect::<String>()));
                 errors.push(e);
             }
         }
@@ -1853,15 +2073,17 @@ async fn call_openai(
     }
 
     let client = http_client()?;
+    let model = openai_model(api_key).await;
+    // The newer models take max_completion_tokens and only their own temperature.
+    let body = if model.starts_with("gpt-4") || model.starts_with("gpt-3") {
+        json!({ "model": model, "messages": messages, "temperature": 0.6, "max_tokens": 2048 })
+    } else {
+        json!({ "model": model, "messages": messages, "max_completion_tokens": 4096 })
+    };
     let res = client
         .post(OPENAI_CHAT_URL)
         .bearer_auth(api_key)
-        .json(&json!({
-            "model": OPENAI_MODEL,
-            "messages": messages,
-            "temperature": 0.6,
-            "max_tokens": 2048,
-        }))
+        .json(&body)
         .send()
         .await
         .map_err(|e| net_err("OpenAI", e))?;
@@ -1898,6 +2120,14 @@ async fn call_gemini_generate(
     auth: &GeminiAuth,
     payload: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    call_gemini_models(auth, payload, GEMINI_MODELS).await
+}
+
+async fn call_gemini_models(
+    auth: &GeminiAuth,
+    payload: &serde_json::Value,
+    models: &[&str],
+) -> Result<serde_json::Value, String> {
     let client = http_client()?;
     let mut active_oauth = match auth {
         GeminiAuth::OAuth(t) => t.clone(),
@@ -1911,12 +2141,15 @@ async fn call_gemini_generate(
     };
 
     let mut idx = 0usize;
-    while idx < GEMINI_MODELS.len() {
-        let model = GEMINI_MODELS[idx];
+    while idx < models.len() {
+        let model = models[idx];
+        let tried_at = Instant::now();
         let url = format!(
             "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         );
-        let req_timeout = if idx == 0 {
+        let req_timeout = if model == GEMINI_NEON {
+            Duration::from_secs(25)
+        } else if idx == 0 {
             Duration::from_secs(15)
         } else {
             Duration::from_secs(25)
@@ -1938,7 +2171,8 @@ async fn call_gemini_generate(
             Ok(r) => r,
             Err(e) => {
                 last_err = net_err(label, e);
-                if idx + 1 < GEMINI_MODELS.len() {
+                crate::log::line(format!("gemini: {model} sem resposta em {} ms ({last_err})", tried_at.elapsed().as_millis()));
+                if idx + 1 < models.len() {
                     idx += 1;
                     continue;
                 }
@@ -1947,6 +2181,7 @@ async fn call_gemini_generate(
         };
 
         let status = res.status();
+        crate::log::line(format!("gemini: {model} respondeu {} em {} ms", status.as_u16(), tried_at.elapsed().as_millis()));
         let headers = res.headers().clone();
         let body: serde_json::Value = res
             .json()
@@ -1988,7 +2223,7 @@ async fn call_gemini_generate(
         }
         last_err = format!("{label} ({status}): {msg}");
         let retryable = matches!(status.as_u16(), 429 | 500 | 502 | 503 | 504);
-        if !retryable || idx + 1 >= GEMINI_MODELS.len() {
+        if !retryable || idx + 1 >= models.len() {
             return Err(last_err);
         }
         idx += 1;
@@ -2026,7 +2261,7 @@ async fn call_gemini_transcribe(
             "maxOutputTokens": 256,
         }
     });
-    let body = call_gemini_generate(auth, &payload).await?;
+    let body = call_gemini_models(auth, &payload, GEMINI_STT_MODELS).await?;
     let text = body["candidates"][0]["content"]["parts"][0]["text"]
         .as_str()
         .unwrap_or("")
@@ -2827,7 +3062,8 @@ async fn call_gemini_agentic(
     // Set after an empty answer: the retry goes without the thinking config.
     let mut lean = false;
     let mut retried_empty = false;
-    for _step in 0..12 {
+    for step in 0..12 {
+        let step_at = Instant::now();
         let mut generation = json!({
             "temperature": 0.4,
             // Thinking tokens count against this limit: keep plenty of room,
@@ -2860,6 +3096,7 @@ async fn call_gemini_agentic(
                 Err(_) => Err(format!("tempo limite de {}s atingido", budget.as_secs())),
             }
         };
+        crate::log::line(format!("gemini: passo {} em {} ms", step + 1, step_at.elapsed().as_millis()));
         let body = match result {
             Ok(b) => b,
             Err(e) if executed_actions.is_empty() => return Err(e),
@@ -3254,7 +3491,7 @@ fn format_cli_prompt(system_prompt: &str, prompt: &str, history: &[BrainMessage]
 
 /// Claude Code's own system prompt makes it a coding agent; as the Jarvis's
 /// brain it gets this one (the Jarvis's instructions come in the message).
-const CLAUDE_CLI_SYSTEM: &str = "Você é o assistente de voz do PC do usuário (o seu nome está nas instruções). Siga as instruções de sistema que vêm na mensagem. Você não tem ferramentas: para agir no computador, responda com as tags [[ACTION:…]] descritas nessas instruções (o Jarvis executa) e diga em poucas palavras o que fez. Nunca diga que precisa de autorização para um comando: use a tag.";
+const CLAUDE_CLI_SYSTEM: &str = "Você é o assistente de voz do PC do usuário (o seu nome está nas instruções). Siga as instruções de sistema que vêm na mensagem. Você não tem ferramentas próprias: para agir, use as tags [[TOOL:…]] e [[ACTION:…]] descritas nessas instruções (o Jarvis executa as do Jarvis — WhatsApp, agenda, e-mail, casa e tudo mais — e te devolve o resultado) e diga em poucas palavras o que fez. Nunca diga que precisa de autorização para um comando: use a tag.";
 
 async fn call_claude_cli(
     system_prompt: &str,
@@ -3274,7 +3511,7 @@ async fn call_claude_cli(
         // command it ran itself would wait for a permission nobody can give in
         // the background), so it acts through the Jarvis's [[ACTION:…]] tags.
         // The instructions go on stdin (no command-line length limit).
-        cmd.args(["-p", "--tools", "", "--system-prompt", CLAUDE_CLI_SYSTEM, "--output-format", "text"])
+        cmd.args(["-p", "--model", CLAUDE_MODEL, "--tools", "", "--system-prompt", CLAUDE_CLI_SYSTEM, "--output-format", "text"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
@@ -3318,7 +3555,9 @@ async fn call_gemini_cli(
 
     tokio::task::spawn_blocking(move || -> Result<String, String> {
         let mut cmd = std::process::Command::new(&bin);
-        cmd.args(["-p", &full_prompt]);
+        // Neon, the newest; --skip-trust: a one-off prompt, no workspace to
+        // trust (without it the CLI refuses outside a trusted folder).
+        cmd.args(["--skip-trust", "-m", GEMINI_NEON, "-p", &full_prompt]);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -3822,6 +4061,42 @@ mod tests {
     }
 
     #[test]
+    fn every_ai_gets_every_tool_by_tag() {
+        let catalog = tool_catalog_prompt();
+        for t in ["whatsapp_send", "whatsapp_call", "calendar_list", "trello_create", "gmail_search"] {
+            assert!(catalog.contains(&format!("- {t}(")), "{t} missing");
+        }
+        let short = tool_catalog_short();
+        assert!(short.contains("whatsapp_send(to,message?)"), "{}", &short[..400.min(short.len())]);
+        assert!(short.len() * 3 < catalog.len(), "short {} vs full {}", short.len(), catalog.len());
+        let raw = "Vou ver.\n[[TOOL:whatsapp_send {\"to\": \"Daniel\", \"message\": \"chego às 8 [ok]\"}]]\n[[TOOL:calendar_list {}]]\n[[TOOL:daily_briefing]]";
+        let calls = parse_tool_tags(raw);
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0].0, "whatsapp_send");
+        assert_eq!(calls[0].1["message"], "chego às 8 [ok]");
+        assert_eq!(calls[1].0, "calendar_list");
+        assert_eq!(calls[2].0, "daily_briefing");
+        assert_eq!(strip_tool_tags(raw), "Vou ver.");
+    }
+
+    #[test]
+    fn the_best_openai_model_is_picked() {
+        let l = |ids: &[(&str, i64)]| ids.iter().map(|(i, c)| (i.to_string(), *c)).collect::<Vec<_>>();
+        let listed = l(&[("gpt-4o-mini", 1), ("gpt-5.5", 9), ("gpt-5.5-mini", 10), ("gpt-realtime", 11), ("gpt-5", 5), ("text-embedding-3", 12)]);
+        assert_eq!(best_openai_model(&listed), "gpt-5.5");
+        let with_astra = l(&[("gpt-5.5", 9), ("astra-1", 3)]);
+        assert_eq!(best_openai_model(&with_astra), "astra-1");
+        assert_eq!(best_openai_model(&[]), OPENAI_MODEL);
+    }
+
+    #[test]
+    fn the_signed_in_account_comes_before_an_api_key() {
+        let c = Creds { gemini_key: Some("k".into()), gemini_oauth: Some("t".into()), claude: Some("c".into()), ..creds() };
+        assert_eq!(plan_routes("gemini", &c, false, false, false, &[]).unwrap(), vec![Route::GeminiOAuth("t".into()), Route::GeminiKey("k".into())]);
+        assert_eq!(plan_routes("claude", &c, false, true, false, &[]).unwrap(), vec![Route::ClaudeCli, Route::Claude("c".into())]);
+    }
+
+    #[test]
     fn auto_mode_lists_every_connected_provider_in_order() {
         let c = Creds {
             gemini_key: Some("g".into()),
@@ -3837,8 +4112,8 @@ mod tests {
                 Route::GeminiKey("g".into()),
                 Route::Groq("q".into()),
                 Route::OpenAi("o".into()),
-                Route::Claude("c".into()),
                 Route::ClaudeCli,
+                Route::Claude("c".into()),
             ]
         );
     }

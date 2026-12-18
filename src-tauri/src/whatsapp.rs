@@ -1875,6 +1875,7 @@ pub enum Prepared {
 }
 
 pub fn prepare(to: &str, message: &str) -> Prepared {
+    close_pick();
     let to = resolve_contact(to);
     let to = to.as_str();
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
@@ -1987,19 +1988,286 @@ pub fn parse_call(said: &str) -> Option<(String, bool)> {
 
 /// Holds a call and returns what Jarvis asks ("Posso ligar?").
 pub fn prepare_call(to: &str, video: bool) -> String {
+    close_pick();
     let to = resolve_contact(to);
     let to = to.as_str();
     *HELD_CALL.lock().unwrap_or_else(|e| e.into_inner()) = Some((to.trim().to_string(), video, Instant::now()));
     format!("Vou fazer uma {} para {} no WhatsApp. Posso ligar?", if video { "chamada de vídeo" } else { "ligação" }, who(to))
 }
 
-/// A call request said straight to Jarvis: asked back at once, no AI needed.
-pub fn quick_call(said: &str) -> Option<String> {
+/// A call request said straight to Jarvis: asked back at once, no AI needed
+/// (or "Qual deles?" when several people have that name).
+pub async fn quick_call(said: &str) -> Option<String> {
     let (to, video) = parse_call(said)?;
-    Some(prepare_call(&to, video))
+    Some(prepare_call_checked(&to, video).await)
+}
+
+// ── Which one? ───────────────────────────────────────────────────────────────
+//
+// "Manda mensagem para o Gabriel" with three Gabriels in WhatsApp: Jarvis asks
+// which, the notch shows them (photo and name) and the answer — "o terceiro",
+// "o Venturim", or a click — carries on to the usual "Posso enviar?".
+
+#[derive(Clone)]
+enum PickThen {
+    Send(String),
+    Call(bool),
+}
+
+struct Pick {
+    options: Vec<WaChat>,
+    then: PickThen,
+    at: Instant,
+}
+
+static HELD_PICK: std::sync::Mutex<Option<Pick>> = std::sync::Mutex::new(None);
+
+/// The chats whose name has every word said (each at a word's start), when
+/// there are two or more. A nickname, or "eu mesmo", is never ambiguous.
+async fn ambiguous(name: &str) -> Option<Vec<WaChat>> {
+    let resolved = resolve_contact(name);
+    if fold(&resolved) != fold(name) || is_self(name) {
+        return None;
+    }
+    let list = tokio::time::timeout(Duration::from_secs(8), search_chats(name)).await.ok()?.ok()?;
+    let hits = matching_chats(name, list);
+    (hits.len() >= 2).then_some(hits)
+}
+
+fn title_words(title: &str) -> Vec<String> {
+    fold(title).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
+}
+
+fn matching_chats(name: &str, list: Vec<WaChat>) -> Vec<WaChat> {
+    let said: Vec<String> = title_words(name);
+    if said.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<WaChat> = Vec::new();
+    for c in list {
+        let words = title_words(&c.title);
+        let all = said.iter().all(|w| words.iter().any(|t| t.starts_with(w.as_str())));
+        if all && !out.iter().any(|o| fold(&o.title) == fold(&c.title)) {
+            out.push(c);
+        }
+    }
+    out.truncate(5);
+    out
+}
+
+fn pick_question(name: &str, options: &[WaChat]) -> String {
+    let names: Vec<&str> = options.iter().map(|o| o.title.as_str()).collect();
+    let list = match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} e {}", rest.join(", "), last),
+        _ => names.join(""),
+    };
+    format!("Encontrei {} contatos com o nome {}: {}. Qual deles?", options.len(), name.trim(), list)
+}
+
+/// Shows (or, with no options, takes away) the "Qual deles?" card on the notch.
+fn show_pick(question: Option<&str>, options: &[WaChat], call: bool) {
+    let Some(app) = APP.get() else { return };
+    let payload = match question {
+        Some(q) => json!({
+            "question": q,
+            "call": call,
+            "options": options.iter().map(|o| json!({ "title": o.title, "avatar": o.avatar })).collect::<Vec<_>>(),
+        }),
+        None => Value::Null,
+    };
+    let _ = tauri::Emitter::emit_to(app, crate::island::WINDOW_LABEL, "whatsapp-pick", payload);
+}
+
+/// The person is chosen (here or by the AI): the list leaves the notch.
+fn close_pick() {
+    if HELD_PICK.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
+        show_pick(None, &[], false);
+    }
+}
+
+fn hold_pick(name: &str, options: Vec<WaChat>, then: PickThen) -> String {
+    let q = pick_question(name, &options);
+    show_pick(Some(&q), &options, matches!(then, PickThen::Call(_)));
+    *HELD_PICK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pick { options, then, at: Instant::now() });
+    q
+}
+
+/// `whatsapp_send` from the brain: "Qual deles?" first when the name is
+/// shared by several people, else the usual hold and "Posso enviar?".
+pub async fn prepare_checked(to: &str, message: &str) -> Prepared {
+    let already = {
+        let held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        held.as_ref().is_some_and(|h| fold(&h.to) == fold(&resolve_contact(to)) && h.message.trim() == message.trim())
+    };
+    let message = if no_message(message) { "" } else { message.trim() };
+    if !already {
+        if let Some(options) = ambiguous(to).await {
+            let q = hold_pick(to, options, PickThen::Send(message.to_string()));
+            return Prepared::Ask(format!("Contato com mais de uma pessoa, nada preparado ainda. Responda ao usuário exatamente assim e nada mais: {q}"));
+        }
+    }
+    if message.is_empty() {
+        let q = ask_what_to_send(to);
+        return Prepared::Ask(format!("Nenhuma mensagem preparada ainda. Responda ao usuário exatamente assim e nada mais: {q}"));
+    }
+    prepare(to, message)
+}
+
+/// A WhatsApp call: "Qual deles?" first when needed, else "Posso ligar?".
+pub async fn prepare_call_checked(to: &str, video: bool) -> String {
+    if let Some(options) = ambiguous(to).await {
+        return hold_pick(to, options, PickThen::Call(video));
+    }
+    prepare_call(to, video)
+}
+
+/// Which option the user meant: a distinguishing word of its name ("o
+/// Venturim"), the whole name, or its place ("o terceiro", "o último").
+fn parse_choice(said: &str, options: &[WaChat]) -> Option<usize> {
+    let s = fold(said);
+    const STOP: &[&str] = &[
+        "o", "a", "os", "as", "esse", "essa", "este", "esta", "ai", "aí", "pro", "pra", "para", "manda", "mande", "liga", "ligue", "quero", "jarvis",
+        "e", "do", "da", "de", "dos", "das", "com", "no", "na", "um", "uma", "ele", "ela", "mesmo", "isso", "sim", "pode", "favor", "por",
+    ];
+    // The whole name, as said ("Daniel Levi." — the transcription's dot aside).
+    let named: Vec<String> = title_words(said).into_iter().filter(|w| !STOP.contains(&w.as_str())).collect();
+    if let Some(i) = options.iter().position(|o| !named.is_empty() && title_words(&o.title) == named) {
+        return Some(i);
+    }
+    let said_words: Vec<String> = title_words(said).into_iter().filter(|w| w.chars().count() >= 3 && !STOP.contains(&w.as_str())).collect();
+    // Words in every option's name ("Gabriel") tell nothing apart.
+    let common = |w: &str| options.iter().all(|o| title_words(&o.title).iter().any(|t| t.starts_with(w)));
+    let scores: Vec<usize> = options
+        .iter()
+        .map(|o| {
+            let words = title_words(&o.title);
+            said_words.iter().filter(|w| !common(w) && words.iter().any(|t| t.starts_with(w.as_str()))).count()
+        })
+        .collect();
+    let best = *scores.iter().max().unwrap_or(&0);
+    if best > 0 && scores.iter().filter(|&&x| x == best).count() == 1 {
+        return scores.iter().position(|&x| x == best);
+    }
+    let words: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.iter().any(|l| w.starts_with(l)));
+    let n = options.len();
+    let at = if has(&["ultim"]) {
+        n.checked_sub(1)
+    } else if has(&["primeir", "1"]) {
+        Some(0)
+    } else if has(&["segund", "2", "dois"]) {
+        Some(1)
+    } else if has(&["terceir", "3", "tres"]) {
+        Some(2)
+    } else if has(&["quart", "4", "quatro"]) {
+        Some(3)
+    } else if has(&["quint", "5", "cinco"]) {
+        Some(4)
+    } else {
+        None
+    };
+    at.filter(|&i| i < n)
+}
+
+/// The answer to "Qual deles?". None = no question pending, or the words do
+/// not name one of them (the request goes on as usual).
+fn answer_pick(said: &str) -> Option<String> {
+    let mut held = HELD_PICK.lock().unwrap_or_else(|e| e.into_inner());
+    let pick = held.as_ref()?;
+    if pick.at.elapsed() > HOLD_FOR {
+        *held = None;
+        return None;
+    }
+    let choice = parse_choice(said, &pick.options);
+    if choice.is_none() {
+        if answer_kind(said) == Answer::No {
+            *held = None;
+            drop(held);
+            show_pick(None, &[], false);
+            return Some("Ok, deixei pra lá.".into());
+        }
+        crate::log::line(format!("whatsapp: resposta ao \"Qual deles?\" não reconhecida ({} opções)", pick.options.len()));
+        return None;
+    }
+    let pick = held.take()?;
+    drop(held);
+    show_pick(None, &[], false);
+    let title = pick.options[choice?].title.clone();
+    Some(match pick.then {
+        PickThen::Send(message) if message.trim().is_empty() => ask_what_to_send(&title),
+        PickThen::Send(message) => {
+            let _ = prepare(&title, &message);
+            format!("Vou mandar para {}: \"{}\". Posso enviar?", who(&title), message)
+        }
+        PickThen::Call(video) => prepare_call(&title, video),
+    })
+}
+
+// ── "O que deseja enviar?" ───────────────────────────────────────────────────
+// "Manda mensagem para o Daniel" with no message: Jarvis asks for it and the
+// next thing said is the message (then the usual "Posso enviar?").
+
+static HELD_DICTATE: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
+
+fn ask_what_to_send(to: &str) -> String {
+    close_pick();
+    let to = resolve_contact(to);
+    *HELD_DICTATE.lock().unwrap_or_else(|e| e.into_inner()) = Some((to.trim().to_string(), Instant::now()));
+    format!("Tudo bem, vou enviar para {}. O que deseja enviar?", who(&to))
+}
+
+/// What the user said last (for `no_message`).
+static LAST_SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn set_last_said(said: &str) {
+    *LAST_SAID.lock().unwrap_or_else(|e| e.into_inner()) = fold(said);
+}
+
+/// No message, or a greeting the AI filled in by itself ("olá" when the user
+/// only said "manda mensagem para o Daniel").
+fn no_message(message: &str) -> bool {
+    let m = fold(message);
+    let m = m.trim().trim_matches(|c: char| !c.is_alphanumeric());
+    if m.is_empty() {
+        return true;
+    }
+    if !matches!(m, "ola" | "oi" | "mensagem") {
+        return false;
+    }
+    let said = LAST_SAID.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    !title_words(&said).iter().any(|w| w == m)
+}
+
+fn answer_dictation(said: &str) -> Option<String> {
+    let (to, at) = HELD_DICTATE.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    if at.elapsed() > HOLD_FOR {
+        return None;
+    }
+    let mut text = said.trim();
+    for lead in ["jarvis,", "jarvis", "fala que", "diz que"] {
+        if fold(text).starts_with(lead) {
+            text = text[text.char_indices().nth(lead.chars().count()).map(|(i, _)| i).unwrap_or(text.len())..].trim_start_matches([',', ' ', ':']);
+        }
+    }
+    if text.is_empty() {
+        return None;
+    }
+    if answer_kind(text) == Answer::No && text.split_whitespace().count() <= 4 {
+        return Some("Ok, deixei pra lá.".into());
+    }
+    let _ = prepare(&to, text);
+    Some(format!("Vou mandar para {}: \"{}\". Posso enviar?", who(&to), text))
 }
 
 pub async fn answer_held(said: &str) -> Option<String> {
+    // "Qual deles?" — the person, among several with that name.
+    if let Some(text) = answer_pick(said) {
+        return Some(text);
+    }
+    // "O que deseja enviar?" — the message itself.
+    if let Some(text) = answer_dictation(said) {
+        return Some(text);
+    }
     // "X te mandou mensagem, quer que eu leia?" and what follows.
     if let Some(text) = answer_incoming(said).await {
         return Some(text);
@@ -2121,6 +2389,42 @@ pub async fn whatsapp_send(chat: String, text: String) -> Result<String, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn chat(t: &str) -> WaChat {
+        WaChat { title: t.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn several_people_with_the_name_are_found_and_told_apart() {
+        let list = vec![chat("Gabriel"), chat("Gabriel Lucas Mercado Livre"), chat("Ana"), chat("Gabriel Venturim"), chat("Grupo da Gabi")];
+        let hits = matching_chats("Gabriel", list);
+        assert_eq!(hits.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["Gabriel", "Gabriel Lucas Mercado Livre", "Gabriel Venturim"]);
+        assert_eq!(parse_choice("esse terceiro aí", &hits), Some(2));
+        assert_eq!(parse_choice("o Venturim", &hits), Some(2));
+        assert_eq!(parse_choice("manda pro Gabriel Lucas", &hits), Some(1));
+        assert_eq!(parse_choice("o primeiro", &hits), Some(0));
+        assert_eq!(parse_choice("Gabriel", &hits), Some(0));
+        assert_eq!(parse_choice("o último", &hits), Some(2));
+        assert_eq!(parse_choice("qual é a previsão do tempo", &hits), None);
+        assert!(pick_question("Gabriel", &hits).ends_with("Gabriel, Gabriel Lucas Mercado Livre e Gabriel Venturim. Qual deles?"));
+        // The whole name, with the transcription's dot, even when a word is shared.
+        let levis = vec![chat("Daniel Levi"), chat("Daniel Levi Trabalho"), chat("Daniel Souza")];
+        assert_eq!(parse_choice("Daniel Levi.", &levis), Some(0));
+    }
+
+    #[test]
+    fn with_no_message_jarvis_asks_what_to_send() {
+        set_last_said("manda mensagem para o Daniel");
+        assert!(no_message(""));
+        assert!(no_message("Olá!"), "the AI's own greeting");
+        assert!(!no_message("chego às 8"));
+        set_last_said("manda um oi pro Daniel");
+        assert!(!no_message("Oi"), "the user's own greeting");
+        assert!(ask_what_to_send("Daniel Levi").ends_with("O que deseja enviar?"));
+        let reply = answer_dictation("Jarvis, fala que eu chego às 8").unwrap();
+        assert!(reply.contains("\"eu chego às 8\". Posso enviar?"), "{reply}");
+        HELD.lock().unwrap().take();
+    }
 
     #[test]
     fn a_run_of_messages_is_told_once_when_it_settles() {

@@ -9,13 +9,13 @@ import "./life.css";
 import "./layout.css";
 import "./rail.css";
 import "./notch_accent.css";
+import "./answer.css";
 import { lineIcon } from "./line_icons";
 import { SEASONS, SEASON_WHEN, activeSeason, nextSeason, seasonGreeting, seasonInfo, type SeasonId } from "./seasons";
 import { attachSeasonCanvas, seasonCountdown, seasonIcon, seasonStrip } from "./season_fx";
 import {
   Bridge,
   onEvent,
-  type AgentOption,
   type AiAccount,
   type AiProviderId,
   type AiUsage,
@@ -93,13 +93,6 @@ interface ChatTurn {
   pendingActions?: PendingActionItem[];
 }
 
-const DEFAULT_AGENTS: AgentOption[] = [
-  { id: "orquestrador", label: "Orquestrador", description: "Coordena demandas, planeja e delega entre especialistas" },
-  { id: "frontend-mobile", label: "Frontend & Mobile", description: "React, Next.js, TypeScript, Vite, Tailwind e React Native" },
-  { id: "backend-dados", label: "Backend & Dados", description: "APIs, Python, Node/TS, Rust, Supabase, PostgreSQL e SQLite" },
-  { id: "devops", label: "DevOps & Infra", description: "Docker, CI/CD, deploy, servidores, Git e automação" },
-  { id: "ui-ux", label: "UI/UX & Design", description: "Interface, usabilidade, CSS, animações e design system" },
-];
 
 interface ActiveTimer {
   id: string;
@@ -438,7 +431,6 @@ export async function startJarvisNotch(root: HTMLElement) {
     claudeCli = await Bridge.jarvisClaudeCliStatus().catch(() => null);
     render();
   };
-  let selectedAgent = localStorage.getItem("jarvis_selected_agent") || "orquestrador";
   let projectsViewMode: ProjectsViewMode = "list";
   let brainStatus: JarvisBrainStatus | null = null;
   let data: JarvisData = {
@@ -470,9 +462,44 @@ export async function startJarvisNotch(root: HTMLElement) {
     detail: "",
   };
   let toastReply = "";
+  /** The answer card (toastReply) stays while Jarvis speaks, then a moment more. */
+  const holdReply = (spoken: Promise<unknown>) => {
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = null;
+    const shownAt = Date.now();
+    void spoken.then(() => {
+      const wait = Math.max(4500, 8000 - (Date.now() - shownAt));
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => {
+        toastReply = "";
+        render();
+      }, wait);
+    });
+  };
+  /** The X: stop listening, drop the request on its way, stop talking. */
+  const cancelEverything = () => {
+    askGen++;
+    queuedVoice = null;
+    Voice.cancel();
+    toastReply = "";
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = null;
+    if (sending) {
+      sending = false;
+      liveStatus = { phase: "idle", title: "", detail: "" };
+      void Bridge.jarvisLog("notch: pedido cancelado pelo X");
+    }
+    render();
+  };
   /** A WhatsApp call in progress or ringing (the collapsed notch shows it). */
   let waCall: WaCall | null = null;
   let toastTimer: number | null = null;
+  /** "Qual deles?" (whatsapp.rs): the people with the name said, to pick one. */
+  let waPick: { question: string; call: boolean; options: { title: string; avatar: string }[] } | null = null;
+  /** What the answer card showed at the last render ("" = no card). */
+  let shownCardKey = "";
+  /** Bumped by the X on the notch: a reply still on its way is then dropped. */
+  let askGen = 0;
   let cleanupGraph: (() => void) | null = null;
   let lastClip = "";
 
@@ -1227,15 +1254,6 @@ export async function startJarvisNotch(root: HTMLElement) {
     );
   }
 
-  function getAgentsList(): AgentOption[] {
-    return brainStatus?.availableAgents?.length ? brainStatus.availableAgents : DEFAULT_AGENTS;
-  }
-
-  function setSelectedAgent(agentId: string) {
-    selectedAgent = agentId || "orquestrador";
-    localStorage.setItem("jarvis_selected_agent", selectedAgent);
-  }
-
   async function handleConfirmAction(item: PendingActionItem, approved: boolean) {
     if (item.status !== "pending") return;
     item.status = "running";
@@ -1304,6 +1322,7 @@ export async function startJarvisNotch(root: HTMLElement) {
     const q = prompt.trim();
     if (!q || sending) return;
     let answer: string | undefined;
+    const gen = ++askGen;
     sending = true;
     chatLog.push({ role: "user", content: withScreen ? `[Tela] ${q}` : q });
     render();
@@ -1311,7 +1330,12 @@ export async function startJarvisNotch(root: HTMLElement) {
     try {
       const img = withScreen ? await Bridge.jarvisCaptureScreen() : undefined;
       const history = chatLog.slice(-10).map((m) => ({ role: m.role, content: m.content }));
-      const reply = await Bridge.jarvisAsk(q, history, undefined, img, selectedAgent);
+      const reply = await Bridge.jarvisAsk(q, history, undefined, img, undefined);
+      if (gen !== askGen) {
+        // Cancelled with the X while it was on its way: not shown, not said.
+        void Bridge.jarvisLog(`resposta descartada (cancelada): "${forLog(reply.text.slice(0, 60))}"`);
+        return undefined;
+      }
       aiError = "";
       const actionsNote = reply.actions.length ? ` · ${reply.actions.join(", ")}` : "";
       const pendingItems: PendingActionItem[] = (reply.pendingActions ?? []).map((p) => ({
@@ -1333,6 +1357,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       // played where it came, "Quer responder?" at the end.
       const plan = await Bridge.whatsappTakeReadPlan().catch(() => null);
       const spoken = plan?.steps.length ? performReadPlan(plan) : Voice.speak(reply.text);
+      if (stayCompact && !expanded && !pendingItems.length) holdReply(spoken);
       void spoken.then(() => {
         if (followUp) listenForAnswer();
       });
@@ -1344,17 +1369,14 @@ export async function startJarvisNotch(root: HTMLElement) {
       if (pendingItems.length > 0 && !expanded) {
         setExpanded(true, "chat");
       } else if (stayCompact && !expanded) {
+        // The answer card: the whole reply on the notch while it is said.
         toastReply = reply.text;
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = window.setTimeout(() => {
-          toastReply = "";
-          render();
-        }, 7000);
       }
 
       const fresh = await Bridge.jarvisDataLoad();
       if (fresh) data = { ...data, ...fresh };
     } catch (err) {
+      if (gen !== askGen) return undefined;
       const msg = String(err).replace(/^Error:\s*/, "");
       void Bridge.jarvisLog(`erro no pedido "${forLog(q.slice(0, 80))}": ${msg.slice(0, 200)}`);
       // The brain did not answer: the sidebar status says so until one does.
@@ -1364,8 +1386,10 @@ export async function startJarvisNotch(root: HTMLElement) {
       if (stayCompact && !expanded) toastReply = msg;
       Sound.play("error");
     } finally {
-      sending = false;
-      liveStatus = { phase: "idle", title: "", detail: "" };
+      if (gen === askGen) {
+        sending = false;
+        liveStatus = { phase: "idle", title: "", detail: "" };
+      }
       render();
     }
     // A voice command that arrived meanwhile.
@@ -1789,26 +1813,6 @@ export async function startJarvisNotch(root: HTMLElement) {
     }
     if (sending) msgs.append(h("div", { class: "msg assistant", text: "Pensando…" }));
 
-    const agents = getAgentsList();
-    const agentSelect = h(
-      "select",
-      {
-        class: "agent-selector-select",
-        title: "Selecionar agente para executar a tarefa",
-        onchange: (e: Event) => {
-          setSelectedAgent((e.target as HTMLSelectElement).value);
-          render();
-        },
-      },
-      ...agents.map((ag) =>
-        h("option", {
-          value: ag.id,
-          text: ag.label,
-          selected: ag.id === selectedAgent,
-        }),
-      ),
-    ) as HTMLSelectElement;
-    agentSelect.value = selectedAgent;
 
     const { bar } = buildPromptBar("Mensagem para o Jarvis…");
 
@@ -1820,12 +1824,6 @@ export async function startJarvisNotch(root: HTMLElement) {
         h(
           "div",
           { class: "chat-header-right" },
-          h(
-            "label",
-            { class: "agent-selector", title: agents.find((a) => a.id === selectedAgent)?.description ?? "" },
-            h("span", { class: "agent-dot" }),
-            agentSelect,
-          ),
           h(
             "span",
             { class: "row", style: "font-size:11px;color:var(--muted);gap:6px" },
@@ -4452,7 +4450,6 @@ export async function startJarvisNotch(root: HTMLElement) {
     const openaiIn = h("input", { class: "input", type: "password", style: "width:155px", placeholder: openaiOk ? "Nova chave sk-..." : "sk-..." }) as HTMLInputElement;
     const claudeIn = h("input", { class: "input", type: "password", style: "width:155px", placeholder: claudeOk ? "Nova chave sk-ant-..." : "sk-ant-..." }) as HTMLInputElement;
     const testOut = h("span", { style: "font-size:11.5px;color:var(--muted)" });
-    const agents = getAgentsList();
 
     const PROVIDERS: { id: AiProviderId; avatar: string; name: string; desc: string }[] = [
       { id: "claude", avatar: "C", name: "Claude (Anthropic)", desc: "Conta Claude / Anthropic · não transcreve voz" },
@@ -4978,22 +4975,9 @@ export async function startJarvisNotch(root: HTMLElement) {
       h(
         "div",
         { class: "card row between" },
-        h("div", { style: "font-size:11.5px;font-weight:600;color:var(--text-strong)", text: "Agente padrão" }),
-        h(
-          "div",
-          { class: "agent-chip-group" },
-          ...agents.map((ag) =>
-            h("button", {
-              class: `agent-chip ${selectedAgent === ag.id ? "on" : ""}`,
-              title: ag.description,
-              text: ag.label,
-              onclick: () => {
-                setSelectedAgent(ag.id);
-                render();
-              },
-            }),
-          ),
-        ),
+        h("div", { style: "font-size:11.5px;font-weight:600;color:var(--text-strong)", text: "Modelo" }),
+        // One fixed model per AI, chosen for quick answers (jarvis_brain.rs).
+        h("div", { style: "font-size:11px;color:var(--muted);text-align:right", text: "Claude: Opus 5.5 · Gemini: 4 Neon · ChatGPT e Groq: o modelo mais forte da sua conta" }),
       ),
       h(
         "div",
@@ -5007,7 +4991,7 @@ export async function startJarvisNotch(root: HTMLElement) {
             onclick: async () => {
               testOut.textContent = "Consultando…";
               try {
-                const r = await Bridge.jarvisAsk("Me conta uma curiosidade rápida em 1 frase.", [], undefined, undefined, selectedAgent);
+                const r = await Bridge.jarvisAsk("Me conta uma curiosidade rápida em 1 frase.", [], undefined, undefined, undefined);
                 testOut.textContent = `[${r.providerUsed}] ${r.text}`;
               } catch (e) {
                 testOut.textContent = String(e);
@@ -5155,6 +5139,8 @@ export async function startJarvisNotch(root: HTMLElement) {
       });
     }
     clear(root);
+    const prevCardKey = shownCardKey;
+    shownCardKey = "";
 
     const aName = data.assistantName || "Jarvis";
     const mColor = data.mochiColor || "#f4f4f5";
@@ -5169,7 +5155,7 @@ export async function startJarvisNotch(root: HTMLElement) {
       const runningAction = hasRunningAction();
       const isExecuting = !isListening && (liveStatus.phase === "executing" || Boolean(runningAction));
       const isThinking = !isListening && !isExecuting && (liveStatus.phase === "thinking" || sending);
-      const busy = isListening || isExecuting || isThinking || Boolean(toastReply) || Boolean(waCall);
+      const busy = isListening || isExecuting || isThinking || Boolean(toastReply) || Boolean(waCall) || Boolean(waPick);
 
       // Hidden mode, nothing going on: only the invisible wake strip remains.
       // Recording a meeting: the notch stays in sight (REC), even when hidden.
@@ -5253,9 +5239,88 @@ export async function startJarvisNotch(root: HTMLElement) {
         return;
       }
 
+      // "Qual deles?" (also while it listens for the answer), or the answer
+      // itself: the bar grows into a card with what is being said.
+      const showPick = Boolean(waPick) && !isExecuting && !isThinking;
+      const showAnswer = !showPick && Boolean(toastReply) && !isListening && !isExecuting && !isThinking;
+      if (showPick || showAnswer) {
+        const botSlot = createDressedMochi(24, mColor, outfit, bState, false, {}, { role: "bar", onDouble: () => life.flip() });
+        const close = h(
+          "button",
+          {
+            class: "icon-action",
+            title: "Fechar",
+            onclick: (e: Event) => {
+              e.stopPropagation();
+              if (waPick) {
+                waPick = null;
+                void askJarvis("não", false, true, true);
+              }
+              cancelEverything();
+            },
+          },
+          svgIcon(ICONS.close, 12),
+        );
+        const head = h(
+          "div",
+          { class: "answer-head" },
+          h("div", { class: "notch-mochi-slot" }, botSlot),
+          h("span", { class: "answer-name", text: showPick ? (waPick!.call ? "Ligar no WhatsApp" : "WhatsApp") : aName }),
+          isListening ? h("span", { class: "wave voice-meter answer-listen", title: "Ouvindo" }, h("i"), h("i"), h("i"), h("i"), h("i")) : "",
+          h("span", { style: "flex:1" }),
+          close,
+          h(
+            "button",
+            { class: "icon-action", title: "Abrir a conversa", onclick: (e: Event) => { e.stopPropagation(); setExpanded(true, "chat"); } },
+            svgIcon(ICONS.external, 12),
+          ),
+        );
+        const body = showPick
+          ? h(
+              "div",
+              { class: "answer-pick" },
+              h("div", { class: "answer-text pick-title", text: "Qual deles?" }),
+              ...waPick!.options.map((o, i) =>
+                h(
+                  "button",
+                  {
+                    class: "pick-option",
+                    style: `--i:${i}`,
+                    onclick: (e: Event) => {
+                      e.stopPropagation();
+                      const title = o.title;
+                      waPick = null;
+                      Voice.stopSpeaking();
+                      void askJarvis(title, false, true, true);
+                    },
+                  },
+                  o.avatar ? h("img", { class: "pick-avatar", src: o.avatar, alt: "" }) : h("span", { class: "pick-avatar empty", text: o.title.slice(0, 1).toUpperCase() }),
+                  h("span", { class: "pick-name", text: o.title }),
+                  h("span", { class: "pick-num", text: String(i + 1) }),
+                ),
+              ),
+              h("div", { class: "answer-hint", text: isListening ? "Ouvindo… diga o nome ou \"o primeiro\", \"o segundo\"…" : "Toque em um contato ou diga qual." }),
+            )
+          : h("div", { class: "answer-text", text: toastReply });
+        const card = h("div", { class: `notch-voice-bar answer-card ${showPick ? "pick" : ""}` }, head, body);
+        if (animatePill) animatePill = false;
+        // Grows once, when it appears or its content changes: a redraw while it
+        // is up (the voice, the mascot…) must not replay it — that blinked.
+        const key = showPick ? `pick:${waPick!.question}` : `answer:${toastReply}`;
+        if (key !== prevCardKey) card.classList.add("grow");
+        shownCardKey = key;
+        card.append(h("span", { class: "notch-accent-line live" }));
+        root.append(card);
+        pruneDressedMochis();
+        pushRect(card);
+        window.setTimeout(() => {
+          if (card.isConnected) pushRect(card);
+        }, 420);
+        return;
+      }
+
       if (busy) {
         const botSlot = createDressedMochi(24, mColor, outfit, bState, false, {}, { role: "bar", onDouble: () => life.flip() });
-        const activeAgentName = getAgentsList().find((a) => a.id === selectedAgent)?.label ?? selectedAgent;
         const barText = isListening
           ? "Ouvindo…"
           : isExecuting
@@ -5270,7 +5335,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 : runningAction?.description || runningAction?.command || runningAction?.kind || ""
             )
           : isThinking
-            ? (liveStatus.detail || `Agente: ${activeAgentName}`)
+            ? liveStatus.detail
             : "";
         const barClass = isListening
           ? "notch-voice-bar"
@@ -5319,9 +5384,7 @@ export async function startJarvisNotch(root: HTMLElement) {
                 title: "Fechar",
                 onclick: (e: Event) => {
                   e.stopPropagation();
-                  if (isListening) Voice.stopRecording();
-                  toastReply = "";
-                  render();
+                  cancelEverything();
                 },
               },
               svgIcon(ICONS.close, 12),
@@ -5709,6 +5772,23 @@ export async function startJarvisNotch(root: HTMLElement) {
       void askJarvis(text, screen, !expanded, true);
     })();
   };
+
+  // "Qual deles?": several people with the name said (whatsapp.rs); null = answered.
+  await onEvent<{ question: string; call: boolean; options: { title: string; avatar: string }[] } | null>("whatsapp-pick", (p) => {
+    waPick = p && p.options?.length ? p : null;
+    if (waPick) {
+      life.notice();
+      // Unanswered: gone with the question (whatsapp.rs holds it 3 minutes).
+      const mine = waPick;
+      window.setTimeout(() => {
+        if (waPick === mine) {
+          waPick = null;
+          render();
+        }
+      }, 180_000);
+    }
+    if (!expanded) render();
+  });
 
   // Media of any app (YouTube, VLC…): the pill shows it when Spotify is quiet.
   await onEvent<MediaNow | null>("media-now", (m) => {

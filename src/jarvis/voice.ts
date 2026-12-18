@@ -173,7 +173,7 @@ export class JarvisVoice {
         return;
       }
       vlog(`comando: "${forLog(command.slice(0, 120))}"`);
-      this.onCommand?.(command);
+      this.emitCommand(command);
     });
   }
 
@@ -186,8 +186,59 @@ export class JarvisVoice {
   onStateChange?: (state: VoiceState, detail?: string) => void;
   onCommand?: (text: string) => void;
 
+  /** When the current listen began, and when the user last cancelled one (the
+   *  X on the notch): a command from a cancelled listen is dropped, wherever it
+   *  comes from (the microphone, the native wake word, the cloud listener). */
+  private turnStart = 0;
+  private cancelAt = -1;
+
+  private emitCommand(text: string) {
+    // Only what was still in flight when the X was pressed (a few seconds).
+    if (this.cancelAt >= this.turnStart && performance.now() - this.cancelAt < 12000) {
+      vlog(`cancelado pelo usuário: "${forLog(text.slice(0, 60))}"`);
+      return;
+    }
+    this.onCommand?.(text);
+  }
+
+  /** The X on the notch: stop listening, throw away what was heard, stop talking. */
+  cancel() {
+    this.cancelAt = performance.now();
+    this.endListening();
+    if (this.autoStopTimer !== null) {
+      clearTimeout(this.autoStopTimer);
+      this.autoStopTimer = null;
+    }
+    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+      this.mediaRecorder.ondataavailable = null;
+      this.mediaRecorder.onstop = null;
+      try {
+        this.mediaRecorder.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    this.chunks = [];
+    this.cleanupRecording();
+    this.stopSpeaking();
+    this.setState("idle");
+    this.syncWakeWord();
+    vlog("escuta cancelada pelo usuário");
+  }
+
+  /** Cuts off what Jarvis is saying (and anything still being prepared). */
+  stopSpeaking() {
+    this.speakGen++;
+    if (this.currentAudio) {
+      this.currentAudio.pause();
+      this.currentAudio = null;
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }
+
   private setState(next: VoiceState, detail?: string) {
     if (this.state === next) return;
+    if (next === "listening" || next === "recording") this.turnStart = performance.now();
     const prev = this.state;
     this.state = next;
     // Never trigger UI redraws for internal idle <-> wake transitions
@@ -519,7 +570,7 @@ export class JarvisVoice {
       vlog(`comando: "${forLog(command.slice(0, 120))}"`);
       this.endListening();
       Sound.play("pop");
-      this.onCommand?.(command);
+      this.emitCommand(command);
     } else {
       // Just "Jarvis": the next sentence (within 7 s) is the command — the
       // microphone stays open, so nothing said right after is lost.
@@ -556,7 +607,7 @@ export class JarvisVoice {
     }
     vlog(`comando: "${forLog(command.slice(0, 120))}"`);
     Sound.play("pop");
-    this.onCommand?.(command);
+    this.emitCommand(command);
   }
 
   private armListening(ms: number) {
@@ -725,7 +776,7 @@ export class JarvisVoice {
       this.syncWakeWord();
       if (text && !isNoise(text)) {
         vlog(`comando (microfone): "${forLog(text.slice(0, 120))}"`);
-        this.onCommand?.(text);
+        this.emitCommand(text);
       } else {
         vlog(`nada entendido (microfone)${text ? `: "${forLog(text.slice(0, 60))}"` : ""}`);
       }
