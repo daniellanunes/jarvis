@@ -314,12 +314,17 @@ impl EndOfSpeech {
 
 fn detector_config(threshold: f32) -> RustpotterConfig {
     let mut c = RustpotterConfig::default(); // 16 kHz mono f32 in
-    c.detector.threshold = threshold.clamp(0.3, 0.8);
-    c.detector.avg_threshold = (threshold * 0.4).clamp(0.12, 0.35);
+    // The lower of the two bars; `Spotter` asks for more in the middle of speech.
+    let low = (threshold - AFTER_PAUSE).clamp(0.3, 0.8);
+    c.detector.threshold = low;
+    c.detector.avg_threshold = (low * 0.4).clamp(0.12, 0.35);
     // A real "Jarvis" scores high across many 30 ms frames; a fleeting look-alike
     // (a word, a bit of music) in only one or two. More positive frames is the
     // main guard against the name firing on its own (Rustpotter's default is 5).
-    c.detector.min_scores = 6;
+    c.detector.min_scores = 10;
+    // Answer as soon as they are reached, not 0.6 s after the best one: the same
+    // calls are heard, and what is said right after the name is not lost.
+    c.detector.eager = true;
     c.filters.gain_normalizer.enabled = true;
     // Rustpotter's default max_gain is 1.0: it only ever attenuates a frame louder
     // than the enrollment and never boosts a quiet one, so a "Jarvis" said softly
@@ -329,11 +334,77 @@ fn detector_config(threshold: f32) -> RustpotterConfig {
     c
 }
 
-fn load_detector(threshold: f32) -> Result<Rustpotter, String> {
-    let mut d = Rustpotter::new(&detector_config(threshold))?;
-    let wake = WakewordRef::load_from_file(&model_path().to_string_lossy())?;
-    d.add_wakeword_ref("jarvis", wake)?;
-    Ok(d)
+/// How much lower the bar is for a name said after a pause (how one calls
+/// someone), and how much higher in the middle of other speech, where nearly
+/// all the false alarms were. Measured with real enrollments: one bar for both
+/// either missed one call in ten or fired all the time.
+const AFTER_PAUSE: f32 = 0.04;
+const MID_SPEECH: f32 = 0.03;
+
+/// The detector with what it needs to know of the sound around the name.
+struct Spotter {
+    detector: Rustpotter,
+    threshold: f32,
+    /// Level of the last 3 s, per 30 ms frame.
+    levels: VecDeque<f32>,
+    noise: u32,
+}
+
+impl Spotter {
+    const FRAMES: usize = 100;
+
+    fn new(wake: WakewordRef, threshold: f32) -> Result<Self, String> {
+        let mut detector = Rustpotter::new(&detector_config(threshold))?;
+        detector.add_wakeword_ref("jarvis", wake)?;
+        Ok(Self { detector, threshold, levels: VecDeque::new(), noise: 0x9E37_79B9 })
+    }
+
+    fn load(threshold: f32) -> Result<Self, String> {
+        Self::new(WakewordRef::load_from_file(&model_path().to_string_lossy())?, threshold)
+    }
+
+    fn reset(&mut self) {
+        self.detector.reset();
+        self.levels.clear();
+    }
+
+    /// Feed a frame. Some((score, average, accepted)) when it sounds like the name.
+    ///
+    /// Never reset this when a muted microphone comes back: the detector needs
+    /// over a second of sound before it works again, and microphones with a
+    /// noise gate are "muted" between any two sentences, so the name said right
+    /// then was lost (1.2.2: 5% heard, against 90% without the reset).
+    fn feed(&mut self, mut chunk: Vec<f32>, level: f32) -> Option<(f32, f32, bool)> {
+        self.levels.push_back(level);
+        if self.levels.len() > Self::FRAMES {
+            self.levels.pop_front();
+        }
+        // Digital silence has no spectrum to compare: a faint hiss (-70 dB)
+        // makes it the silence of any other microphone.
+        for s in chunk.iter_mut() {
+            self.noise ^= self.noise << 13;
+            self.noise ^= self.noise >> 17;
+            self.noise ^= self.noise << 5;
+            *s += (self.noise as f32 / u32::MAX as f32 * 2.0 - 1.0) * 0.0004;
+        }
+        let hit = self.detector.process_samples(chunk)?;
+        let ok = hit.score >= self.threshold + MID_SPEECH || after_pause(self.levels.make_contiguous());
+        Some((hit.score, hit.avg_score, ok))
+    }
+}
+
+/// Did the voice that just triggered start after a pause (a third of a second
+/// of quiet, 0.9 to 2.4 s ago)? `levels`: one per 30 ms, the newest last.
+fn after_pause(levels: &[f32]) -> bool {
+    const QUIET: usize = 11;
+    let peak = levels.iter().copied().fold(0.0f32, f32::max);
+    let quiet = (peak * 0.06).max(0.0012);
+    (30..80).any(|back| {
+        levels.len() >= back + QUIET && {
+            let start = levels.len() - back;
+            levels[start] >= quiet && levels[start - QUIET..start].iter().all(|l| *l < quiet)
+        }
+    })
 }
 
 /// Local detection is on when there is an enrollment and the setting allows it.
@@ -512,6 +583,13 @@ pub fn says_name(text: &str, name: &str) -> bool {
     // Any run of up to 4 words that joins into the name (one letter off in a
     // longer name: "sesta feira").
     let close = |run: String| run == key || (key.chars().count() >= 6 && crate::stt_learn::levenshtein(&run, &key) <= 1);
+    // The name alone, misheard ("Leitinho" for "Cletinho"): nothing else was
+    // said, so a little more difference is allowed if it ends the same.
+    let alone = words.concat();
+    let tail = |s: &str| s.chars().rev().take(4).collect::<String>();
+    if words.len() == 1 && key.chars().count() >= 8 && tail(&alone) == tail(&key) && crate::stt_learn::levenshtein(&alone, &key) <= 2 {
+        return true;
+    }
     (0..words.len()).any(|i| (1..=4).any(|n| i + n <= words.len() && close(words[i..i + n].concat())))
 }
 
@@ -573,18 +651,22 @@ fn run_session(app: &AppHandle, ctl: &Receiver<Ctl>) -> Result<(), String> {
     let (_stream, rate, mic) = open_mic(tx)?;
     let mut to16k = Resampler::new(rate);
     let threshold = crate::settings::load().jarvis_wake_threshold;
-    let mut detector = if model_path().exists() { Some(load_detector(threshold)?) } else { None };
+    let mut detector = if model_path().exists() { Some(Spotter::load(threshold)?) } else { None };
     let detect = detector.is_some() && wanted();
     ACTIVE.store(detect, Ordering::Relaxed);
     crate::log::line(format!("wakeword: microfone {mic} ({rate} Hz), detecção local {}", if detect { "ligada" } else { "desligada" }));
 
-    let frame = detector.as_ref().map(|d| d.get_samples_per_frame()).unwrap_or(RATE * 30 / 1000);
+    let frame = detector.as_ref().map(|d| d.detector.get_samples_per_frame()).unwrap_or(RATE * 30 / 1000);
     let mut pending: Vec<f32> = Vec::new();
     let mut floor = 0.004f32;
     let mut mode = Mode::Idle;
     let mut cooldown_until = Instant::now();
-    // The last ~2 s while spotting: what triggered, for the second opinion.
-    let mut recent: VecDeque<f32> = VecDeque::with_capacity(RATE * 2 + frame);
+    // The last ~2.6 s while spotting: what triggered, for the second opinion
+    // (a slow name is 1.3 s; with 2 s its first syllable was sometimes cut).
+    let keep = RATE * 26 / 10;
+    let mut recent: VecDeque<f32> = VecDeque::with_capacity(keep + frame);
+    // What was said while a false alarm was being checked: listened to again.
+    let mut again: Vec<f32> = Vec::new();
     let mut mute = MuteWatch::default();
     let mut last_block: Option<Instant> = None;
 
@@ -630,11 +712,6 @@ fn run_session(app: &AppHandle, ctl: &Receiver<Ctl>) -> Result<(), String> {
                 if was > 1500.0 {
                     crate::log::line(format!("wakeword: microfone voltou depois de {:.1} s mudo (primeiro som {:.0} dB)", was / 1000.0, dbfs(level)));
                 }
-                if matches!(mode, Mode::Idle) {
-                    if let Some(d) = detector.as_mut() {
-                        d.reset();
-                    }
-                }
             }
             if matches!(mode, Mode::Idle) {
                 // The room's level, from what is not a detection. A muted
@@ -643,24 +720,37 @@ fn run_session(app: &AppHandle, ctl: &Receiver<Ctl>) -> Result<(), String> {
                     floor = floor * 0.97 + level.min(0.05) * 0.03;
                 }
                 recent.extend(chunk.iter().copied());
-                while recent.len() > RATE * 2 {
+                while recent.len() > keep {
                     recent.pop_front();
                 }
                 if !detect || Instant::now() < cooldown_until {
                     continue;
                 }
                 if let Some(d) = detector.as_mut() {
-                    if let Some(hit) = d.process_samples(chunk) {
-                        crate::log::line(format!("voice: \"Jarvis\" local (score {:.2}, média {:.2})", hit.score, hit.avg_score));
+                    if let Some((score, avg, ok)) = d.feed(chunk, level) {
+                        crate::log::line(format!("voice: \"Jarvis\" local (score {score:.2}, média {avg:.2}){}", if ok { "" } else { " no meio de outra fala, ignorado" }));
+                        if !ok {
+                            continue;
+                        }
                         // Recording starts now, but "listening" shows in the
                         // notch only once the name is confirmed (step()).
-                        let verify = verify_wake(recent.drain(..).collect());
+                        let verify = verify_wake(prepare_command(recent.drain(..).collect(), 0.0));
                         mode = Mode::Command { audio: Vec::new(), end: EndOfSpeech::command(floor), verify: Some(verify) };
                     }
                 }
                 continue;
             }
-            if step(app, &mut mode, &chunk, level, ms, &mut floor) == Some(true) {
+            let done = step(app, &mut mode, &chunk, level, ms, &mut floor, &mut again);
+            if !again.is_empty() {
+                // A false alarm: no pause, and nothing said meanwhile is lost.
+                if let Some(d) = detector.as_mut() {
+                    d.reset();
+                }
+                let mut sound = std::mem::take(&mut again);
+                sound.drain(..sound.len().saturating_sub(RATE * 4));
+                sound.append(&mut pending);
+                pending = sound;
+            } else if done == Some(true) {
                 cooldown_until = Instant::now() + Duration::from_millis(1000);
                 if let Some(d) = detector.as_mut() {
                     d.reset();
@@ -745,7 +835,7 @@ fn run_on_demand(app: &AppHandle, first: Ctl, ctl: &Receiver<Ctl>) -> Result<(),
         while pending.len() >= frame {
             let chunk: Vec<f32> = pending.drain(..frame).collect();
             let level = rms(&chunk);
-            if let Some(done) = step(app, &mut mode, &chunk, level, 30.0, &mut floor) {
+            if let Some(done) = step(app, &mut mode, &chunk, level, 30.0, &mut floor, &mut Vec::new()) {
                 if done {
                     last_use = Instant::now();
                 }
@@ -755,8 +845,9 @@ fn run_on_demand(app: &AppHandle, first: Ctl, ctl: &Receiver<Ctl>) -> Result<(),
 }
 
 /// One frame for the Command / Sample modes (shared by both sessions).
-/// Returns Some(true) when a recording just finished.
-fn step(app: &AppHandle, mode: &mut Mode, chunk: &[f32], level: f32, ms: f32, floor: &mut f32) -> Option<bool> {
+/// Returns Some(true) when a recording just finished. `again` gets the sound
+/// recorded after something that turned out not to be the name.
+fn step(app: &AppHandle, mode: &mut Mode, chunk: &[f32], level: f32, ms: f32, floor: &mut f32, again: &mut Vec<f32>) -> Option<bool> {
     match mode {
         Mode::Idle => {
             *floor = *floor * 0.97 + level.min(0.05) * 0.03;
@@ -768,6 +859,8 @@ fn step(app: &AppHandle, mode: &mut Mode, chunk: &[f32], level: f32, ms: f32, fl
             if let Some(rx) = verify.as_mut() {
                 match rx.try_recv() {
                     Ok(false) => {
+                        *again = std::mem::take(audio);
+                        again.extend_from_slice(chunk);
                         *mode = Mode::Idle;
                         return Some(true);
                     }
@@ -1043,6 +1136,31 @@ mod tests {
     }
 
     #[test]
+    fn a_name_alone_may_be_a_little_misheard() {
+        assert!(says_name("Leitinho", "Cletinho"));
+        assert!(says_name("Cloudinha.", "Claudinho") || says_name("Laudinho.", "Claudinho"));
+        assert!(!says_name("Paulinho.", "Claudinho"));
+        assert!(!says_name("Bonitinho.", "Claudinho"));
+        assert!(!says_name("um leitinho quente", "Cletinho"));
+        assert!(!says_name("Obrigado.", "Claudinho"));
+    }
+
+    #[test]
+    fn a_name_after_a_pause_is_told_from_one_inside_speech() {
+        let speech = vec![0.1f32; 100];
+        assert!(!after_pause(&speech));
+        // Quiet, then 0.9 s of voice and a moment more.
+        let mut call = vec![0.0f32; 50];
+        call.extend(vec![0.1; 30]);
+        call.extend(vec![0.0; 20]);
+        assert!(after_pause(&call));
+        // Room noise instead of digital silence, and a quiet voice.
+        let call: Vec<f32> = call.iter().map(|l| l * 0.1 + 0.0005).collect();
+        assert!(after_pause(&call));
+        assert!(!after_pause(&[]));
+    }
+
+    #[test]
     fn a_name_of_the_users_own_is_heard_too() {
         for yes in ["Sexta-feira.", "Ei, sexta feira!", "SEXTAFEIRA abre o Spotify", "Jarvis", "sesta feira"] {
             assert!(says_name(yes, "Sexta-Feira"), "{yes}");
@@ -1101,21 +1219,47 @@ mod pipeline_probe {
         b[44..].chunks(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect()
     }
 
-    fn detections(d: &mut Rustpotter, audio: &[f32]) -> Vec<f32> {
-        let frame = d.get_samples_per_frame();
+    fn detections(d: &mut Spotter, audio: &[f32]) -> Vec<f32> {
+        let frame = d.detector.get_samples_per_frame();
         let mut hits = Vec::new();
         // A second of silence around, as in a real stream.
         let mut a = vec![0.0f32; RATE];
         a.extend_from_slice(audio);
-        a.extend(vec![0.0f32; RATE]);
+        a.extend(vec![0.0f32; RATE * 5 / 2]);
         for chunk in a.chunks(frame) {
             if chunk.len() == frame {
-                if let Some(h) = d.process_samples(chunk.to_vec()) {
-                    hits.push(h.score);
+                if let Some((score, _, true)) = d.feed(chunk.to_vec(), rms(chunk)) {
+                    hits.push(score);
                 }
             }
         }
         hits
+    }
+
+    /// This PC's own enrollment, each sample heard with a model made of the
+    /// others, through a microphone that is digital silence until the name
+    /// (`cargo test the_own_enrollment -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn the_own_enrollment_is_heard_after_digital_silence() {
+        let samples: Vec<Vec<f32>> = sample_files().iter().map(|f| read_wav(f)).collect();
+        assert!(samples.len() >= 3, "sem cadastro neste PC");
+        let (mut heard, mut tried) = (0, 0);
+        for i in 0..samples.len() {
+            let others = samples.iter().enumerate().filter(|(j, _)| *j != i).map(|(j, s)| (j.to_string(), wav_bytes(s))).collect();
+            let wake = WakewordRef::new_from_sample_buffers("jarvis".into(), None, None, others, 16).unwrap();
+            let mut d = Spotter::new(wake, 0.5).unwrap();
+            let start = samples[i].iter().position(|s| s.abs() > 0.02).unwrap_or(0);
+            for gain in [1.0, 0.25, 0.08] {
+                d.reset();
+                let mut a = vec![0.0f32; RATE];
+                a.extend(samples[i][start..].iter().map(|s| s * gain));
+                tried += 1;
+                heard += usize::from(!detections(&mut d, &a).is_empty());
+            }
+        }
+        println!("ouvidos {heard} de {tried}");
+        assert_eq!(heard, tried);
     }
 
     /// Enrollment from synthesized "Jarvis" samples, then a sentence with the
@@ -1131,8 +1275,7 @@ mod pipeline_probe {
             buffers.insert(format!("{i}"), wav_bytes(&trimmed));
         }
         let wake = WakewordRef::new_from_sample_buffers("jarvis".into(), None, None, buffers, 16).unwrap();
-        let mut d = Rustpotter::new(&detector_config(0.5)).unwrap();
-        d.add_wakeword_ref("jarvis", wake).unwrap();
+        let mut d = Spotter::new(wake, 0.5).unwrap();
         let pos = detections(&mut d, &read_wav(&dir.join("positive.wav")));
         d.reset();
         let neg = detections(&mut d, &read_wav(&dir.join("negative.wav")));
