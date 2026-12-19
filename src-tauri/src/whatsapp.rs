@@ -156,6 +156,8 @@ impl Tab {
     }
 
     async fn navigate(&mut self, url: &str) -> Result<(), String> {
+        // "Leave this page?" would wait for an answer nobody sees.
+        let _ = self.eval("window.addEventListener('beforeunload', e => e.stopImmediatePropagation(), true)").await;
         self.cdp("Page.navigate", json!({ "url": url })).await.map(|_| ())
     }
 }
@@ -491,7 +493,7 @@ fn header_is_js(title: &str) -> String {
   const fold = s => {{ const x = (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); return x.replace(/[^\p{{L}}\p{{N}}]+/gu, '') || x; }};
   const want = fold({want});
   const h = document.querySelector('#main header');
-  if (!h || !want || !document.querySelector('#main footer [contenteditable="true"]')) return false;
+  if (!h || !want) return false;
   return [...h.querySelectorAll('span, h1, h2, div[dir]')].some(e => fold(text(e)) === want);
 }})()"#,
         want = serde_json::to_string(title.trim()).unwrap_or_default()
@@ -545,14 +547,105 @@ const ROWS_JS: &str = r#"(() => {
   return items;
 })()"#;
 
+/// Where to click to open a chat: the first row that passes `is` (a JS function
+/// of its title and element; `fold` drops accents and case). Scrolls the list to find it.
+fn row_js(is: &str) -> String {
+    format!(
+        r#"(async () => {{
+  const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const is = {is};
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const pane = document.querySelector('#pane-side');
+  if (!pane) return null;
+  const find = () => {{
+    const top = pane.getBoundingClientRect().top;
+    for (const r of pane.querySelectorAll('[role="listitem"], [role="row"]')) {{
+      const t = r.querySelector('span[title]');
+      const b = r.getBoundingClientRect();
+      if (t && is(t.getAttribute('title') || '', r) && b.height > 20 && b.top >= top - 2 && b.bottom <= innerHeight + 2) return {{ x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }};
+    }}
+    return null;
+  }};
+  for (let i = 0; i < 9; i++) {{
+    const at = find();
+    if (at) {{
+      // Only once it stopped moving.
+      await sleep(i ? 120 : 40);
+      const now = find();
+      if (now && now.x === at.x && now.y === at.y) return now;
+      continue;
+    }}
+    if (i === 0 && pane.scrollTop > 0) pane.scrollTop = 0;
+    else {{
+      const was = pane.scrollTop;
+      pane.scrollTop += pane.clientHeight * 0.8;
+      if (pane.scrollTop === was) break;
+    }}
+    await sleep(160);
+  }}
+  return null;
+}})()"#
+    )
+}
+
+/// The user's own chat: WhatsApp writes "(você)" after their name, in an element
+/// of its own.
+const SELF_ROW: &str = r"(t, r) => [t, ...r.innerText.split('\n').slice(0, 2)].some(x => /\((voc[eê]|you)\)\s*$/i.test(x))";
+const SELF_OPEN_JS: &str = r#"[...document.querySelectorAll('#main header span, #main header h1, #main header h2, #main header div[dir]')].some(e => /\((voc[eê]|you)\)\s*$/i.test(e.textContent || ''))"#;
+
+/// Opens it from the list or the search (by address the whole page reloads).
+async fn open_self(tab: &mut Tab) -> bool {
+    if matches!(tab.eval(SELF_OPEN_JS).await, Ok(Value::Bool(true))) {
+        return true;
+    }
+    let row = row_js(SELF_ROW);
+    for search in [None, Some("você")] {
+        if let Some(text) = search {
+            let Some(at) = wait_for(tab, SEARCH_BOX_JS, 3_000).await else { return false };
+            if tab.click(&at).await.is_err() || !write_in(tab, SIDE_BOX, text).await {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+        }
+        let at = point(tab, &row).await;
+        let opened = match at {
+            Some(at) => tab.click(&at).await.is_ok() && wait_for(tab, SELF_OPEN_JS, 4_000).await.is_some(),
+            None => false,
+        };
+        if search.is_some() {
+            clear_search(tab).await;
+        }
+        if opened {
+            return true;
+        }
+    }
+    false
+}
+
 /// Opens the chat with `to` (a contact or group name, a number, or the user).
 /// Returns the chat's title as WhatsApp shows it.
 async fn open_chat(tab: &mut Tab, to: &str) -> Result<String, String> {
     let to = resolve_contact(to);
     let to = to.as_str();
     // Already open?
-    if !is_self(to) && phone_digits(to).is_none() && header_is(tab, to).await {
+    if !is_self(to) && header_is(tab, to).await {
         return Ok(to.trim().to_string());
+    }
+    // In the chat list (the usual case from the notch): a click. The rows out
+    // of view are not in the page, so the list is scrolled a little to find it.
+    clear_search(tab).await;
+    let direct = row_js(&format!("t => fold(t) === fold({})", serde_json::to_string(to.trim()).unwrap_or_default()));
+    // A number said or typed is not how the list writes it ("+55 …").
+    let listed = !is_self(to) && (phone_digits(to).is_none() || to.trim().starts_with('+'));
+    if let Some(at) = if listed { point(tab, &direct).await } else { None } {
+        tab.click(&at).await?;
+        if wait_for(tab, &header_is_js(to), 4_000).await.is_some() {
+            return Ok(to.trim().to_string());
+        }
+    }
+
+    if is_self(to) && open_self(tab).await {
+        return Ok("você mesmo".into());
     }
     let number = if is_self(to) {
         // The linked account's own number, as WhatsApp Web stores it.
@@ -572,29 +665,6 @@ async fn open_chat(tab: &mut Tab, to: &str) -> Result<String, String> {
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let title = wait_for(tab, TITLE_JS, 25_000).await.ok_or("Não consegui abrir essa conversa no WhatsApp (o número tem WhatsApp?).")?;
         return Ok(if is_self(to) { "você mesmo".into() } else { title.as_str().unwrap_or(to).to_string() });
-    }
-
-    // In the chat list already (the usual case from the notch): a click.
-    let direct = format!(
-        r#"(() => {{
-  const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const want = fold({want});
-  const pane = document.querySelector('#pane-side');
-  const top = pane ? pane.getBoundingClientRect().top : 0;
-  for (const r of document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')) {{
-    const t = r.querySelector('span[title]');
-    const b = r.getBoundingClientRect();
-    if (t && fold(t.getAttribute('title')) === want && b.height > 20 && b.top >= top && b.bottom <= innerHeight) return {{ x: b.left + b.width / 2, y: b.top + b.height / 2 }};
-  }}
-  return null;
-}})()"#,
-        want = serde_json::to_string(to.trim()).unwrap_or_default()
-    );
-    if let Some(at) = point(tab, &direct).await {
-        tab.click(&at).await?;
-        if wait_for(tab, &header_is_js(to), 4_000).await.is_some() {
-            return Ok(to.trim().to_string());
-        }
     }
 
     // By name: the search box of the chat list. The results arrive late and
@@ -628,7 +698,10 @@ async fn open_chat(tab: &mut Tab, to: &str) -> Result<String, String> {
             last = now;
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        let Some(row) = row else { break };
+        let Some(row) = row else {
+            clear_search(tab).await;
+            continue;
+        };
         let title = row["title"].as_str().unwrap_or(to).to_string();
         tab.click(&row).await?;
         let opened = wait_for(tab, &header_is_js(&title), 6_000).await.is_some();
@@ -659,9 +732,9 @@ pub struct WaChat {
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WaMessage {
-    /// Its handle for media actions while the chat is open ("m12").
+    /// WhatsApp's own id of the message: the same on every reading.
     id: String,
-    /// "text" | "audio" | "image" | "video" | "document" | "sticker"
+    /// "text" | "audio" | "image" | "video" | "document" | "sticker" | "call" | "system"
     kind: String,
     when: String,
     from: String,
@@ -678,6 +751,10 @@ pub struct WaThread {
     messages: Vec<WaMessage>,
     /// The chat's photo, from its header.
     avatar: String,
+    /// Nothing older is left to load.
+    start: bool,
+    /// … because the rest is only on the phone.
+    phone: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -735,45 +812,186 @@ const CHATS_JS: &str = r#"(() => {
   return out.sort((a, b) => a.top - b.top).map(({ top, ...c }) => c);
 })()"#;
 
-/// The last messages of the open chat, of every kind. Each one gets a
-/// `data-jv-msg` handle for the media actions (play, image).
-fn messages_js(n: usize) -> String {
-    format!(
-        r#"(() => {{
-  const isMine = {mine_js};
+/// Reads the open chat. WhatsApp keeps at most ~100 rows in the page and fills
+/// only those near the screen (the others are empty boxes with an id), so the
+/// rows not read yet (`__KNOWN__` = the ids already read) are brought into view
+/// one screen at a time. `__OLDER__`: also scroll up for about 30 older ones;
+/// otherwise the newest are read, from the bottom.
+/// Returns { order: ids on the page, msgs, start }.
+const THREAD_JS: &str = r#"(async () => {
+  const KNOWN = new Set(__KNOWN__), OLDER = __OLDER__;
+  const isMine = __MINE__;
+  const t0 = performance.now(), late = ms => performance.now() - t0 > ms;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
   const main = document.querySelector('#main');
-  if (!main) return [];
-  // One element per message: its row, else the text block itself.
-  let rows = [...main.querySelectorAll('[role="row"]')].filter(r => r.querySelector('[data-pre-plain-text], img, [data-icon], audio'));
-  if (!rows.length) rows = [...main.querySelectorAll('[data-pre-plain-text]')];
-  rows = rows.slice(-{n});
-  const hhmm = /^\d{{1,2}}:\d{{2}}$/;
-  return rows.map((r, i) => {{
-    const id = 'm' + i;
-    r.setAttribute('data-jv-msg', id);
+  if (!main) return null;
+  const rows = () => [...main.querySelectorAll('[role="row"]')].filter(r => idOf(r));
+  const idOf = r => (r.closest('[data-id]') || r.querySelector('[data-id]'))?.getAttribute('data-id') || '';
+  const full = r => !!((r.innerText || '').trim() || r.querySelector('img, svg'));
+  // The text as shown, emoji (images there) and line breaks included.
+  const textOf = e => [...e.childNodes].map(n => n.nodeType === 3 ? n.data
+    : n.nodeType !== 1 ? ''
+    : n.nodeName === 'IMG' ? (n.alt || '')
+    : n.nodeName === 'BR' ? '\n'
+    : /read-more/.test(n.getAttribute('data-testid') || '') ? ''
+    : textOf(n)).join('');
+  const parse = r => {
+    const has = re => [...r.querySelectorAll('[data-testid]')].some(e => re.test(e.getAttribute('data-testid')));
+    const label = re => [...r.querySelectorAll('[aria-label]')].some(e => re.test(e.getAttribute('aria-label')));
+    const glyph = re => [...r.querySelectorAll('svg title')].some(e => re.test(e.textContent)) || [...r.querySelectorAll('[data-icon]')].some(e => re.test(e.getAttribute('data-icon')));
     const pre = r.querySelector('[data-pre-plain-text]');
     const meta = pre ? (pre.getAttribute('data-pre-plain-text') || '').match(/^\[(.*?)\]\s*(.*?):\s*$/) : null;
-    const mine = isMine(pre || r);
-    const icon = n => r.querySelector('[data-icon*="' + n + '"]');
-    const label = re => [...r.querySelectorAll('[aria-label]')].some(e => re.test(e.getAttribute('aria-label')));
-    const bigImg = [...r.querySelectorAll('img')].find(im => {{ const b = im.getBoundingClientRect(); return b.width > 70 && b.height > 70 && !/emoji/i.test(im.className); }});
+    const bubble = r.querySelector('[data-testid="msg-container"]');
+    const lines = (r.innerText || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const times = lines.filter(x => /^\d{1,2}:\d{2}$/.test(x));
+    const bigImg = [...r.querySelectorAll('img')].some(im => { const b = im.getBoundingClientRect(); return b.width > 70 && b.height > 70; });
     let kind = 'text';
-    if (icon('audio-play') || icon('audio-pause') || icon('ptt') || label(/mensagem de voz|voice message|reproduzir áudio|play audio/i)) kind = 'audio';
-    else if (icon('media-play') || icon('video')) kind = 'video';
-    else if (bigImg && (bigImg.closest('[role="button"]') || r.querySelector('[data-icon*="media"]')) && !icon('sticker')) kind = 'image';
-    else if (icon('document') || icon('doc-') || label(/documento|document/i)) kind = 'document';
-    else if (icon('sticker') || (bigImg && !pre)) kind = 'sticker';
-    if (!pre && kind === 'text') kind = 'other';
-    const spans = [...r.querySelectorAll('span')].map(s => (s.innerText || '').trim());
-    const times = spans.filter(t => hhmm.test(t));
-    const when = meta ? meta[1] : (times[times.length - 1] || '');
-    const text = pre ? ((pre.querySelector('.selectable-text') || pre).innerText || '').trim() : '';
-    return {{ id, kind, when, from: mine ? 'Você' : (meta ? meta[2] : ''), text, mine, duration: kind === 'audio' ? (times[0] || '') : '' }};
-  }}).filter(m => m.kind !== 'other' || m.text);
-}})()"#,
-        n = n.clamp(1, 600),
-        mine_js = MINE_JS
-    )
+    if (has(/^call-log|_call$/)) kind = 'call';
+    else if (!bubble && (has(/notification|system/) || !pre)) kind = 'system';
+    else if (has(/^ptt|audio/) || label(/mensagem de voz|voice message|reproduzir áudio|play audio/i)) kind = 'audio';
+    else if (has(/^sticker-container/)) kind = 'sticker';
+    else if (has(/video|gif/) || glyph(/media-play|videocam|video|gif/i)) kind = 'video';
+    else if (has(/^image-thumb|^media-url/) || label(/^abrir (imagem|foto)|^open (picture|image|photo)/i)) kind = 'image';
+    else if (has(/document/) || glyph(/document|doc-/i) || label(/documento|document/i)) kind = 'document';
+    else if (!pre && bigImg) kind = 'image';
+    let text = '';
+    const quoted = e => !!e.closest('[data-testid*="quoted"]');
+    if (kind === 'system') text = lines.join(' ');
+    else if (kind === 'call') text = lines.filter(x => !times.includes(x)).join(' · ');
+    else {
+      const parts = [...(pre || r).querySelectorAll('[data-testid="selectable-text"], .selectable-text')].filter(e => !quoted(e) && !e.parentElement.closest('[data-testid="selectable-text"], .selectable-text'));
+      text = parts.map(textOf).filter(Boolean).join('\n').trim();
+      if (!text && kind === 'text') {
+        const author = r.querySelector('[data-testid="author"]')?.innerText.trim();
+        text = lines.filter(x => !times.includes(x) && x !== author).join('\n');
+      }
+    }
+    const mine = kind !== 'system' && isMine(bubble || pre || r);
+    const author = (r.querySelector('[data-testid="author"]') && textOf(r.querySelector('[data-testid="author"]')).trim()) || '';
+    return { id: idOf(r), kind, when: meta ? meta[1] : (times[times.length - 1] || ''), from: mine ? 'Você' : kind === 'system' ? '' : (meta ? meta[2] : author), text, mine, duration: kind === 'audio' ? (times.length > 1 ? times[0] : '') : '' };
+  };
+  const msgs = new Map();
+  let order = [];
+  const merge = now => {
+    const at = now.length ? order.indexOf(now[0]) : -1, end = now.length ? order.indexOf(now[now.length - 1]) : -1;
+    if (!order.length || (at < 0 && end < 0 && !now.some(i => order.includes(i)))) { order = OLDER ? [...now, ...order] : now; return; }
+    const set = new Set(now);
+    const first = order.findIndex(i => set.has(i)), last = order.length - 1 - [...order].reverse().findIndex(i => set.has(i));
+    order = [...order.slice(0, first), ...now, ...order.slice(last + 1)];
+  };
+  const collect = () => {
+    const rs = rows();
+    for (const r of rs) if (full(r)) {
+      const more = r.querySelector('[data-testid*="read-more"]');
+      if (more && !more.dataset.jv) { more.dataset.jv = '1'; more.click(); }
+      try { msgs.set(idOf(r), parse(r)); } catch {}
+    }
+    merge(rs.map(idOf));
+  };
+  // Rows come in a burst right after the chat opens.
+  for (let n = -1, calm = 0; calm < 3 && !late(3000); await sleep(120)) { const k = rows().length; calm = k && k === n ? calm + 1 : 0; n = k; }
+  const all = rows();
+  if (!all.length) return { order: [], msgs: [], start: OLDER };
+  const scroller = () => { let b = rows()[0]; while (b && !(b.scrollHeight > b.clientHeight + 10 && /(auto|scroll)/.test(getComputedStyle(b).overflowY))) b = b.parentElement; return b; };
+  let box = scroller();
+  if (!box && OLDER) { await sleep(600); box = scroller(); }
+  const tried = new Set();
+  const fill = async limit => {
+    while (!late(limit)) {
+      const r = rows().reverse().find(x => !full(x) && !KNOWN.has(idOf(x)) && !msgs.has(idOf(x)) && !tried.has(idOf(x)));
+      if (!r) break;
+      tried.add(idOf(r));
+      r.scrollIntoView({ block: 'center' });
+      for (let i = 0; i < 12 && r.isConnected && !full(r); i++) await sleep(40);
+      collect();
+    }
+  };
+  const lastId = () => { const r = rows(); return r.length ? idOf(r[r.length - 1]) : ''; };
+  const bottom = async () => {
+    if (!box) return;
+    const at = () => box.scrollHeight - box.clientHeight - box.scrollTop < 5;
+    if (at() && !main.dataset.jvUp) return;
+    let same = 0;
+    for (let i = 0; i < 40 && same < 3 && !late(9000); i++) {
+      const before = lastId();
+      box.scrollTop = box.scrollHeight;
+      await sleep(150);
+      same = lastId() === before && at() ? same + 1 : 0;
+    }
+    delete main.dataset.jvUp;
+  };
+  let start = false, phone = false;
+  if (!OLDER) {
+    await bottom();
+    collect();
+    await fill(6000);
+    await bottom();
+    if (box) box.scrollTop = box.scrollHeight;
+    collect();
+  } else {
+    const fresh = () => order.filter(i => !KNOWN.has(i)).length;
+    collect();
+    await fill(10000);
+    let stuck = 0;
+    while (box && fresh() < 30 && !late(10000)) {
+      main.dataset.jvUp = '1';
+      const first = idOf(rows()[0]);
+      box.scrollTop = 0;
+      for (let i = 0; i < 12 && idOf(rows()[0]) === first; i++) await sleep(80);
+      if (idOf(rows()[0]) === first) {
+        if (++stuck < 2) continue;
+        // What is left may be only on the phone. WhatsApp offers to fetch it,
+        // but that needs the phone at hand and holds the page: not from here.
+        start = true;
+        phone = [...main.querySelectorAll('button, [role="button"]')].some(b => /mais antigas|older messages/i.test(b.innerText || ''));
+        break;
+      }
+      stuck = 0;
+      collect();
+      await fill(10000);
+    }
+    if (!box) start = true;
+  }
+  await sleep(60);
+  collect();
+  return { order, msgs: [...msgs.values()], start, phone };
+})()"#;
+
+/// The messages of a chat read so far, oldest first. In memory only.
+#[derive(Default, Clone)]
+struct Kept {
+    messages: Vec<WaMessage>,
+    start: bool,
+    phone: bool,
+    used: Option<Instant>,
+}
+
+static KEPT: std::sync::Mutex<std::collections::BTreeMap<String, Kept>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// Chats remembered, and messages of each.
+const KEPT_CHATS: usize = 30;
+const KEPT_MESSAGES: usize = 2000;
+
+/// Joins what is on the page now (`order`, with the `fresh` ones read) to what
+/// was known. The page is a window of the chat: what is before and after stays,
+/// and what is gone from inside it was deleted.
+fn merge_messages(known: &[WaMessage], order: &[String], fresh: Vec<WaMessage>) -> Vec<WaMessage> {
+    if order.is_empty() {
+        return known.to_vec();
+    }
+    let on_page: std::collections::HashSet<&str> = order.iter().map(String::as_str).collect();
+    let mut by_id: std::collections::HashMap<String, WaMessage> = known.iter().filter(|m| on_page.contains(m.id.as_str())).map(|m| (m.id.clone(), m.clone())).collect();
+    by_id.extend(fresh.into_iter().map(|m| (m.id.clone(), m)));
+    let first = known.iter().position(|m| on_page.contains(m.id.as_str()));
+    let last = known.iter().rposition(|m| on_page.contains(m.id.as_str()));
+    let window = order.iter().filter_map(|id| by_id.get(id).cloned());
+    let mut out: Vec<WaMessage> = match (first, last) {
+        (Some(a), Some(b)) => known[..a].iter().cloned().chain(window).chain(known[b + 1..].iter().cloned()).collect(),
+        // Nothing in common: a gap nobody read. Only what is on the page is sure.
+        _ => window.collect(),
+    };
+    let extra = out.len().saturating_sub(KEPT_MESSAGES);
+    out.drain(..extra);
+    out
 }
 
 /// The chat list, top first (what WhatsApp has loaded, ~20 chats).
@@ -875,16 +1093,51 @@ async fn point(tab: &mut Tab, js: &str) -> Option<Value> {
     tab.eval(js).await.ok().filter(|v| v.get("x").is_some())
 }
 
+/// `inner` run on the row (`r`) of a message.
 fn in_msg(id: &str, inner: &str) -> String {
     format!(
         r#"(() => {{
-  const r = document.querySelector('#main [data-jv-msg="{id}"]');
-  if (!r) return null;
+  const e = document.querySelector('#main [data-id="{id}"]');
+  if (!e) return null;
+  const r = e.closest('[role="row"]') || e;
   {inner}
 }})()"#,
-        id = id.replace(['"', '\'', '\\'], "")
+        id = clean_id(id)
     )
 }
+
+fn clean_id(id: &str) -> String {
+    id.replace(['"', '\'', '\\'], "")
+}
+
+/// Brings a message of the open chat into view, filled in (scrolling up when
+/// it already left the page).
+async fn reveal(tab: &mut Tab, id: &str) -> bool {
+    let js = format!(
+        r#"(async () => {{
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const main = document.querySelector('#main');
+  const find = () => main?.querySelector('[data-id="{id}"]');
+  let e = find();
+  if (!e && main) {{
+    let box = main.querySelector('[role="row"]');
+    while (box && !(box.scrollHeight > box.clientHeight + 10 && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    for (let i = 0; box && !e && i < 14; i++) {{ main.dataset.jvUp = '1'; box.scrollTop = 0; await sleep(450); e = find(); }}
+  }}
+  if (!e) return false;
+  const r = e.closest('[role="row"]') || e;
+  r.scrollIntoView({{ block: 'center' }});
+  for (let i = 0; i < 30 && !((r.innerText || '').trim() || r.querySelector('img, svg')); i++) await sleep(50);
+  await sleep(80);
+  return true;
+}})()"#,
+        id = clean_id(id)
+    );
+    matches!(tab.eval(&js).await, Ok(Value::Bool(true)))
+}
+
+/// In a message row: is its voice note playing?
+const PLAYING_JS: &str = r#"return (r.querySelector('[data-icon*="audio-pause"], button[aria-label*="ausar" i], button[aria-label^="pause" i]') || [...r.querySelectorAll('svg title')].some(t => /pause/i.test(t.textContent))) ? 'playing' : 'paused';"#;
 
 const CENTER: &str = "const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 };";
 
@@ -894,6 +1147,9 @@ pub async fn play_audio(chat: &str, id: &str) -> Result<String, String> {
     let _busy = BUSY.lock().await;
     let mut tab = ready_tab().await?;
     open_chat(&mut tab, chat).await?;
+    if !reveal(&mut tab, id).await {
+        return Err("Não achei esse áudio na conversa.".into());
+    }
     let js = in_msg(
         id,
         &format!(
@@ -908,7 +1164,7 @@ pub async fn play_audio(chat: &str, id: &str) -> Result<String, String> {
     tab.click(&at).await?;
     tokio::time::sleep(Duration::from_millis(400)).await;
     let state = tab
-        .eval(&in_msg(id, r#"return r.querySelector('[data-icon*="audio-pause"]') ? 'playing' : 'paused';"#))
+        .eval(&in_msg(id, PLAYING_JS))
         .await
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
@@ -922,33 +1178,37 @@ pub async fn image(chat: &str, id: &str) -> Result<String, String> {
     let _busy = BUSY.lock().await;
     let mut tab = ready_tab().await?;
     open_chat(&mut tab, chat).await?;
-    // Not downloaded yet: its download button first.
-    let dl = in_msg(
-        id,
-        &format!(
-            r#"const el = r.querySelector('[data-icon*="download"]')?.closest('button,[role="button"],span');
-  if (!el) return null;
-  el.scrollIntoView({{ block: 'center' }});
-  {CENTER}"#
-        ),
-    );
-    if let Some(at) = point(&mut tab, &dl).await {
-        tab.click(&at).await?;
-        tokio::time::sleep(Duration::from_millis(2500)).await;
+    if !reveal(&mut tab, id).await {
+        return Err("Não achei essa imagem na conversa.".into());
     }
+    // The picture itself is a blob:; a data: one is only its blurred preview.
     let grab = in_msg(
         id,
-        r#"const im = [...r.querySelectorAll('img')].filter(im => im.getBoundingClientRect().width > 70).sort((a, b) => (b.naturalWidth || 0) - (a.naturalWidth || 0))[0];
+        r#"const im = [...r.querySelectorAll('img')].filter(im => /^blob:/.test(im.src) && im.getBoundingClientRect().width > 70).sort((a, b) => (b.naturalWidth || 0) - (a.naturalWidth || 0))[0];
   if (!im) return null;
   return fetch(im.src).then(res => res.blob()).then(b => new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); }));"#,
     );
-    for _ in 0..8 {
+    // Not downloaded yet: its download button.
+    let dl = in_msg(
+        id,
+        &format!(
+            r#"const el = r.querySelector('[data-icon*="download"], button[aria-label*="baixar" i], button[aria-label*="download" i], [role="button"][aria-label*="baixar" i]')?.closest('button,[role="button"],span');
+  if (!el) return null;
+  {CENTER}"#
+        ),
+    );
+    for i in 0..10 {
         if let Ok(Value::String(url)) = tab.eval(&grab).await {
             if url.starts_with("data:image") && url.len() > 2000 {
                 return Ok(url);
             }
         }
-        tokio::time::sleep(Duration::from_millis(700)).await;
+        if i == 1 {
+            if let Some(at) = point(&mut tab, &dl).await {
+                tab.click(&at).await?;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
     }
     Err("Não consegui carregar essa imagem.".into())
 }
@@ -976,7 +1236,8 @@ pub async fn voice_note(chat: &str, action: &str) -> Result<String, String> {
     let find = |sel: &str| {
         format!(
             r#"(() => {{
-  const el = [...document.querySelectorAll('#main footer {sel}, #main {sel}')].map(e => e.closest('button,[role="button"]') || e).find(e => e.getBoundingClientRect().width > 0);
+  const foot = document.querySelector('#main footer');
+  const el = foot && [...foot.querySelectorAll('{sel}')].map(e => e.closest('button,[role="button"]') || e).find(e => e.getBoundingClientRect().width > 0);
   if (!el) return null;
   {CENTER}
 }})()"#
@@ -994,7 +1255,7 @@ pub async fn voice_note(chat: &str, action: &str) -> Result<String, String> {
             tab.click(&at).await?;
             tokio::time::sleep(Duration::from_millis(700)).await;
             let recording = tab
-                .eval(r#"(() => !!document.querySelector('#main footer [data-icon*="send"], #main footer [data-icon*="delete"], #main footer [data-icon*="trash"]'))()"#)
+                .eval(r#"(() => !!document.querySelector('#main footer [data-icon*="delete"], #main footer [data-icon*="trash"], #main footer button[aria-label*="excluir" i], #main footer button[aria-label*="cancelar" i], #main footer button[aria-label*="descartar" i], #main footer button[aria-label*="delete" i], #main footer button[aria-label*="discard" i]'))()"#)
                 .await
                 .ok()
                 .and_then(|v| v.as_bool())
@@ -1007,13 +1268,13 @@ pub async fn voice_note(chat: &str, action: &str) -> Result<String, String> {
             }
         }
         "send" => {
-            let at = point(&mut tab, &find(r#"[data-icon*="send"]"#)).await.ok_or("Não achei o botão de enviar o áudio.")?;
+            let at = point(&mut tab, &find(r#"[data-icon*="send"], #main footer button[aria-label*="enviar" i], #main footer button[aria-label="send" i]"#)).await.ok_or("Não achei o botão de enviar o áudio.")?;
             tab.click(&at).await?;
             crate::log::line("whatsapp: áudio enviado");
             Ok("sent".into())
         }
         _ => {
-            if let Some(at) = point(&mut tab, &find(r#"[data-icon*="delete"], [data-icon*="trash"], [data-icon*="bin"]"#)).await {
+            if let Some(at) = point(&mut tab, &find(r#"[data-icon*="delete"], #main footer [data-icon*="trash"], #main footer button[aria-label*="excluir" i], #main footer button[aria-label*="cancelar" i], #main footer button[aria-label*="descartar" i], #main footer button[aria-label*="delete" i], #main footer button[aria-label*="discard" i]"#)).await {
                 tab.click(&at).await?;
             }
             Ok("cancelled".into())
@@ -1021,54 +1282,68 @@ pub async fn voice_note(chat: &str, action: &str) -> Result<String, String> {
     }
 }
 
-/// Opens a chat and returns its last `count` messages, oldest first.
+/// Opens a chat and returns its last `count` messages, oldest first (fewer only
+/// when the chat has fewer).
 pub async fn thread(chat: &str, count: usize) -> Result<WaThread, String> {
-    let started = Instant::now();
-    let r = thread_inner(chat, count).await;
-    let ms = started.elapsed().as_millis();
-    if ms > 1500 {
-        crate::log::line(format!("whatsapp: conversa aberta em {ms} ms"));
+    let mut t = thread_page(chat, false).await?;
+    for _ in 0..3 {
+        if t.messages.len() >= count || t.start {
+            break;
+        }
+        t = thread_page(chat, true).await?;
     }
-    r
+    let extra = t.messages.len().saturating_sub(count);
+    t.messages.drain(..extra);
+    Ok(t)
 }
 
-async fn thread_inner(chat: &str, count: usize) -> Result<WaThread, String> {
+/// Opens a chat and returns everything read of it so far, the newest messages
+/// checked now. `older`: with about 30 more from before.
+pub async fn thread_page(chat: &str, older: bool) -> Result<WaThread, String> {
     let _busy = BUSY.lock().await;
+    let started = Instant::now();
     let mut tab = ready_tab().await?;
     let title = open_chat(&mut tab, chat).await?;
-    let _ = wait_for(&mut tab, r#"document.querySelectorAll('#main [role="row"], #main [data-pre-plain-text]').length > 0"#, 2_500).await;
-    if count > 30 {
-        // Older messages: WhatsApp loads them when its list reaches the top.
-        let _ = tab.eval(&OLDER_JS.replace("__WANT__", &count.to_string())).await;
+    let opened = started.elapsed().as_millis();
+    let key = fold(&title);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned().unwrap_or_default();
+    let known: Vec<&str> = kept.messages.iter().map(|m| m.id.as_str()).collect();
+    let js = THREAD_JS
+        .replace("__KNOWN__", &serde_json::to_string(&known).unwrap_or_else(|_| "[]".into()))
+        .replace("__OLDER__", if older { "true" } else { "false" })
+        .replace("__MINE__", MINE_JS);
+    let v = tab.eval(&js).await?;
+    // Another chat came up meanwhile (a call, a click in the window): not its messages.
+    if !is_self(chat) && !header_is(&mut tab, &title).await {
+        return Err("A conversa mudou enquanto eu lia. Abra de novo.".into());
     }
-    let v = tab.eval(&messages_js(count)).await?;
-    log_structure(&mut tab).await;
+    let order: Vec<String> = serde_json::from_value(v["order"].clone()).unwrap_or_default();
+    let fresh: Vec<WaMessage> = serde_json::from_value(v["msgs"].clone()).unwrap_or_default();
+    let before = kept.messages.len();
+    kept.messages = merge_messages(&kept.messages, &order, fresh);
+    kept.start = v["start"].as_bool().unwrap_or(false) || (kept.start && kept.messages.len() >= before);
+    kept.phone = v["phone"].as_bool().unwrap_or(false) || (kept.start && kept.phone);
+    kept.used = Some(Instant::now());
     let avatar = tab
         .eval(r#"(() => { const im = document.querySelector('#main header img'); return im && /^https:/.test(im.src) ? im.src : ''; })()"#)
         .await
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_default();
-    Ok(WaThread { title, messages: serde_json::from_value(v).unwrap_or_default(), avatar })
+    {
+        let mut all = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        all.insert(key, kept.clone());
+        while all.len() > KEPT_CHATS {
+            let Some(oldest) = all.iter().min_by_key(|(_, k)| k.used).map(|(k, _)| k.clone()) else { break };
+            all.remove(&oldest);
+        }
+    }
+    let ms = started.elapsed().as_millis();
+    if ms > 1500 || older {
+        crate::log::line(format!("whatsapp: conversa lida em {ms} ms (aberta em {opened}; {} mensagens, {} na página{})", kept.messages.len(), order.len(), if older { ", buscando antigas" } else { "" }));
+    }
+    Ok(WaThread { title, messages: kept.messages, avatar, start: kept.start, phone: kept.phone })
 }
-
-/// Scrolls the open chat up until about `__WANT__` messages are loaded (or
-/// nothing more comes). Returns how many there are.
-const OLDER_JS: &str = r#"(async () => {
-  const WANT = __WANT__;
-  const count = () => document.querySelectorAll('#main [role="row"]').length || document.querySelectorAll('#main [data-pre-plain-text]').length;
-  let box = document.querySelector('#main [role="row"], #main [data-pre-plain-text]');
-  while (box && !(box.scrollHeight > box.clientHeight + 10 && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-  if (!box) return count();
-  let stall = 0;
-  while (count() < WANT && stall < 4) {
-    const before = count();
-    box.scrollTop = 0;
-    await new Promise(r => setTimeout(r, 500));
-    stall = count() === before ? stall + 1 : 0;
-  }
-  return count();
-})()"#;
 
 /// Calls `chat` (voice or video) from WhatsApp Web. The call screen is
 /// WhatsApp's own, so its window comes up for the call; closing it hides it.
@@ -1683,7 +1958,7 @@ fn read_steps(title: &str, msgs: &[&WaMessage], skipped: usize) -> Vec<ReadStep>
 /// (`whatsapp_take_read_plan`) and plays each note where it came.
 async fn read_new(contact: &str, count: u32) -> Result<String, String> {
     let t = thread(contact, 40).await?;
-    let theirs: Vec<&WaMessage> = t.messages.iter().filter(|m| !m.mine).collect();
+    let theirs: Vec<&WaMessage> = t.messages.iter().filter(|m| !m.mine && m.kind != "system" && m.kind != "call").collect();
     let want = (count.max(1) as usize).min(theirs.len());
     if want == 0 {
         return Ok(format!("Abri a conversa com {}, mas não achei a mensagem.", t.title));
@@ -1709,7 +1984,7 @@ async fn audio_playing(id: &str) -> bool {
     let _busy = BUSY.lock().await;
     let Ok(mut tab) = ready_tab().await else { return false };
     matches!(
-        tab.eval(&in_msg(id, r#"return r.querySelector('[data-icon*="audio-pause"]') ? 'playing' : 'paused';"#)).await,
+        tab.eval(&in_msg(id, PLAYING_JS)).await,
         Ok(Value::String(s)) if s == "playing"
     )
 }
@@ -2554,8 +2829,8 @@ pub async fn whatsapp_voice(chat: String, action: String) -> Result<String, Stri
 }
 
 #[tauri::command]
-pub async fn whatsapp_thread(chat: String, count: Option<usize>) -> Result<WaThread, String> {
-    thread(&chat, count.unwrap_or(30)).await
+pub async fn whatsapp_thread(chat: String, older: Option<bool>) -> Result<WaThread, String> {
+    thread_page(&chat, older.unwrap_or(false)).await
 }
 
 #[tauri::command]
@@ -2613,6 +2888,27 @@ mod tests {
         assert!(choose_title("Marina Souza", &list).is_err());
         assert!(choose_title("", &list).is_err());
         assert_eq!(choose_title("Gabriel", &t(&["Gabriel Lucas", "Gabriel"])), Ok(1));
+    }
+
+    #[test]
+    fn the_page_is_a_window_of_the_chat() {
+        let m = |id: &str| WaMessage { id: id.into(), text: id.into(), ..Default::default() };
+        let ids = |v: &[WaMessage]| v.iter().map(|m| m.id.as_str()).collect::<Vec<_>>().join("");
+        let o = |s: &str| s.chars().map(|c| c.to_string()).collect::<Vec<_>>();
+        let known: Vec<_> = ["c", "d", "e", "f"].map(m).into();
+        // New ones at the end; the others, not filled in now, stay.
+        assert_eq!(ids(&merge_messages(&known, &o("efg"), vec![m("g")])), "cdefg");
+        // Older ones, with the newest already out of the page.
+        assert_eq!(ids(&merge_messages(&known, &o("abcd"), vec![m("a"), m("b")])), "abcdef");
+        // Deleted from the middle; a box that did not fill in is left out.
+        assert_eq!(ids(&merge_messages(&known, &o("cef"), vec![])), "cef");
+        assert_eq!(ids(&merge_messages(&known, &o("fgh"), vec![m("h")])), "cdefh");
+        // Nothing in common: no invented order.
+        assert_eq!(ids(&merge_messages(&known, &o("xy"), vec![m("x"), m("y")])), "xy");
+        assert_eq!(ids(&merge_messages(&known, &[], vec![])), "cdef");
+        // Edited: the newest reading wins.
+        let edited = merge_messages(&known, &o("ef"), vec![WaMessage { text: "novo".into(), ..m("e") }]);
+        assert_eq!(edited[2].text, "novo");
     }
 
     #[test]

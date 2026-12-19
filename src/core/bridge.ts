@@ -418,7 +418,8 @@ export const Bridge = {
   /** Voice note with WhatsApp's recorder: "start" | "send" | "cancel". */
   whatsappVoice: (chat: string, action: "start" | "send" | "cancel") => callOrThrow<string>("whatsapp_voice", { chat, action }),
   /** A chat's last `count` messages (more than 30 loads older ones). */
-  whatsappThread: (chat: string, count?: number) => callOrThrow<WaThread>("whatsapp_thread", { chat, count }),
+  /** Everything read of a chat so far, its newest messages checked now; `older`: with about 30 more from before. */
+  whatsappThread: (chat: string, older = false) => callOrThrow<WaThread>("whatsapp_thread", { chat, older }),
   /** Calls the chat from WhatsApp Web; its window comes up for the call. */
   whatsappCall: (chat: string, video: boolean) => callOrThrow<string>("whatsapp_call", { chat, video }),
   whatsappSend: (chat: string, text: string) => callOrThrow<string>("whatsapp_send", { chat, text }),
@@ -526,9 +527,9 @@ export interface WaCall {
 }
 
 export interface WaMessage {
-  /** Handle for media actions while the chat is open. */
+  /** WhatsApp's own id of the message: the same on every reading. */
   id: string;
-  kind: "text" | "audio" | "image" | "video" | "document" | "sticker" | "other";
+  kind: "text" | "audio" | "image" | "video" | "document" | "sticker" | "call" | "system";
   when: string;
   from: string;
   text: string;
@@ -541,6 +542,10 @@ export interface WaThread {
   title: string;
   messages: WaMessage[];
   avatar: string;
+  /** Nothing older is left to load. */
+  start: boolean;
+  /** … because the rest is only on the phone. */
+  phone?: boolean;
 }
 
 export interface UpdateInfo {

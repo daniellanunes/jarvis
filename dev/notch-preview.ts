@@ -398,24 +398,50 @@ const answers: Record<string, (args: any) => unknown> = {
     ],
   }),
   whatsapp_search: () => [{ title: "Ana Souza", last: "Combinado, chego às 8!", time: "14:02", unread: 0, avatar: "" }],
-  whatsapp_thread: ({ chat }) => ({
-    title: chat,
-    avatar: "",
-    messages: [
-      { id: "m0", kind: "text", when: "13:50", from: chat, text: "Oi! Vamos jantar hoje?", mine: false, duration: "" },
-      { id: "m1", kind: "text", when: "13:58", from: "Você", text: "Bora! Que horas?", mine: true, duration: "" },
-      { id: "m2", kind: "audio", when: "14:00", from: chat, text: "", mine: false, duration: "0:14" },
-      { id: "m3", kind: "image", when: "14:01", from: chat, text: "Olha o lugar", mine: false, duration: "" },
-      { id: "m4", kind: "text", when: "14:02", from: chat, text: "Combinado, chego às 8!", mine: false, duration: "" },
-    ],
-  }),
+  whatsapp_thread: async ({ chat, older }) => {
+    const W = window as any;
+    const all = (W.__waThreads ??= {});
+    const t = (all[chat] ??= {
+      from: 80,
+      messages: [
+        ...Array.from({ length: 120 }, (_, i) => ({
+          id: `m${i}`,
+          kind: "text",
+          when: `${String(8 + Math.floor(i / 10)).padStart(2, "0")}:${String((i * 7) % 60).padStart(2, "0")}, ${i < 100 ? "18" : "19"}/12/2026`,
+          from: i % 3 ? chat : "Você",
+          text: i % 5 ? `Mensagem ${i}` : `Mensagem ${i}: ${"um texto mais comprido ".repeat(4)}`,
+          mine: i % 3 === 0,
+          duration: "",
+        })),
+        { id: "s1", kind: "system", when: "", from: "", text: "As mensagens temporárias foram ativadas.", mine: false, duration: "" },
+        { id: "a1", kind: "audio", when: "20:00", from: chat, text: "", mine: false, duration: "0:14" },
+        { id: "i1", kind: "image", when: "20:01", from: chat, text: "Olha o lugar", mine: false, duration: "" },
+        { id: "c1", kind: "call", when: "20:02", from: chat, text: "Ligação de voz · 2 min", mine: false, duration: "" },
+        { id: "z1", kind: "text", when: "20:03, 19/12/2026", from: chat, text: "Combinado, chego às 8!", mine: false, duration: "" },
+      ],
+    });
+    if (older) {
+      await new Promise((r) => setTimeout(r, 400));
+      t.from = Math.max(0, t.from - 30);
+    } else if (params.has("walive")) {
+      const n = t.messages.length;
+      t.messages.push({ id: `n${n}`, kind: "text", when: "20:04, 19/12/2026", from: chat, text: `Chegou agora ${n}`, mine: false, duration: "" });
+    }
+    return { title: chat, avatar: "", start: t.from === 0, messages: t.messages.slice(t.from) };
+  },
   whatsapp_play: () => "playing",
   whatsapp_image: () =>
     "data:image/svg+xml;base64," +
     btoa('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59e0b"/><stop offset="1" stop-color="#be185d"/></linearGradient></defs><rect width="320" height="200" fill="url(#g)"/><text x="160" y="110" font-size="22" text-anchor="middle" fill="white" font-family="sans-serif">Restaurante</text></svg>'),
   whatsapp_save_image: () => "C:\Users\voce\Downloads\WhatsApp (Jarvis)\Ana Souza.jpg",
   whatsapp_voice: ({ action }) => (action === "start" ? "recording" : "sent"),
-  whatsapp_send: () => "Mensagem enviada.",
+  whatsapp_send: async ({ chat, text }) => {
+    await new Promise((r) => setTimeout(r, 1200));
+    if (text === "falha") throw "Não consegui enviar.";
+    const t = (window as any).__waThreads?.[chat];
+    t?.messages.push({ id: `e${t.messages.length}`, kind: "text", when: "20:05, 19/12/2026", from: "Você", text, mine: true, duration: "" });
+    return "Mensagem enviada.";
+  },
   gmail_list: () => [
     { id: "m1", threadId: "t1", from: "Ana Souza <ana@exemplo.com>", subject: "Proposta do projeto — versão final", date: new Date().toUTCString(), snippet: "Oi! Segue a versão final da proposta com os ajustes que conversamos…", unread: true },
     { id: "m2", threadId: "t2", from: "GitHub <noreply@github.com>", subject: "[jarvis] CI falhou no main", date: new Date(Date.now() - 864e5).toUTCString(), snippet: "Run failed: build (windows-latest)", unread: false },
