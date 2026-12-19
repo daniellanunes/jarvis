@@ -193,7 +193,7 @@ Clique no notch para abrir o painel.
 - **Usa os programas do PC**: abre a Calculadora e faz a conta, escreve no Bloco de Notas, clica em botões pelo nome, usa atalhos e lê o que aparece na janela; também lê e edita arquivos de texto (sempre guardando a versão anterior).
 - **Voz natural em qualquer PC**: vozes neurais da Microsoft (Antonio, Francisca, Thalita e outras), escolhidas em Ajustes — sem instalar nada. Um **som alto** avisa quando ele começa a te ouvir, para quando você está longe do PC.
 - **Contatos do seu jeito**: apelidos (“Bia” → Beatriz Souza) e aviso quando um contato escolhido manda mensagem — ele pergunta se pode ler e o que responder.
-- **WhatsApp dentro do notch**, com o jeito do WhatsApp: conversas com fotos, busca e filtros, mensagens com áudio (▶) e imagens, gravação de áudio, mensagens antigas e ligações. Por voz ele manda, lê, diz o que chegou e liga — só quando você pede, confirmando antes.
+- **WhatsApp dentro do notch** (só no Windows), com o jeito do WhatsApp: conversas com fotos, busca e filtros, mensagens com áudio (▶) e imagens, gravação de áudio, mensagens antigas e ligações. Por voz ele manda, lê, diz o que chegou e liga — só quando você pede, confirmando antes.
 - **Executa de verdade**: toca a música exata, abre sites e clica neles num navegador próprio, controla volume e mídia, cria eventos, procura arquivos, anota no Obsidian…
 - **Atalhos instantâneos** para pedidos simples (“pausa”, “volume 30”, “bom dia”, “muda pro fone”) — respondem na hora, sem esperar a IA.
 - **“O que tem na minha tela?”** — ela olha a tela e explica (Ctrl+Alt+J).
@@ -356,9 +356,9 @@ O app fica em `target/release/bundle/macos/Jarvis.app` e a imagem de disco em `t
 
 #### O que funciona no Mac
 
-O notch e o mascote (inclusive o mascote solto na área de trabalho), aprovar pedidos do Claude Code pelo notch, chat e voz com todas as IAs, Agenda, Gmail, WhatsApp, Trello, Notion, Microsoft 365, casa inteligente, Spotify e Música, volume e mudo, CPU/RAM/disco e ping no notch, abrir apps e sites, comandos de terminal (zsh), captura de tela, área de transferência, abrir o projeto no editor e "Abrir terminal" de uma sessão.
+O notch e o mascote (inclusive o mascote solto na área de trabalho), aprovar pedidos do Claude Code pelo notch, chat e voz com todas as IAs, Agenda, Gmail, Trello, Notion, Microsoft 365, casa inteligente, Spotify e Música, volume e mudo, CPU/RAM/disco e ping no notch, abrir apps e sites, comandos de terminal (zsh), captura de tela, área de transferência, abrir o projeto no editor e "Abrir terminal" de uma sessão.
 
-**Só no Windows (por enquanto):** atualização automática, medidor de FPS e temperaturas, uso da GPU, troca da saída de som pelo Jarvis, controle de outros programas por UI Automation (clicar/digitar dentro de janelas de outros apps), mídia de qualquer app (no Mac: Spotify e Música) e as funções que dependem do PowerShell.
+**Só no Windows (por enquanto):** WhatsApp (conversas, envio e ligações), atualização automática, medidor de FPS e temperaturas, uso da GPU, troca da saída de som pelo Jarvis, controle de outros programas por UI Automation (clicar/digitar dentro de janelas de outros apps), mídia de qualquer app (no Mac: Spotify e Música) e as funções que dependem do PowerShell.
 
 ---
 
@@ -585,6 +585,8 @@ Ajustes → **Notch**:
 **Temperatura de CPU/GPU:** o Windows não tem um jeito próprio de ler esses sensores. Abra o [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (deixe rodando) e a temperatura aparece ao passar o mouse nos medidores.
 
 ### 7. WhatsApp
+
+> Só no Windows: no Mac, esta aba ainda não funciona.
 
 O WhatsApp fica **dentro do Jarvis**, numa aba do notch com o jeito do WhatsApp — sem navegador por fora. Ele carrega junto com o Jarvis.
 
@@ -1077,7 +1079,8 @@ As imagens deste README saem dela: `python scripts/readme_shots.py` (precisa de 
 src/                        front-end (TypeScript, sem framework)
   jarvis/notch_app.ts       notch + painel (abas, ajustes)
   jarvis/notch_widgets.ts   clima, círculos do PC, FPS, ping
-  jarvis/tool_tabs.ts       abas E-mail e WhatsApp, áudio
+  jarvis/tool_tabs.ts       abas E-mail, áudio…
+  jarvis/whatsapp_tab.ts    aba WhatsApp
   jarvis/voice.ts           voz: escuta, comando, resposta falada (sem markdown)
   jarvis/identity.css       identidade visual: tokens claro/escuro, cores de destaque, planos de fundo
   jarvis/seasons.css, season_fx.ts  temas da época (cor, faixa e emblema em linha, partículas do dia especial)
