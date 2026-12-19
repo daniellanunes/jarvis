@@ -181,8 +181,65 @@ pub fn trim_voice(samples: &[f32], threshold: f32) -> Option<&[f32]> {
     Some(&samples[start..end])
 }
 
+/// Of the silence that ended a command, how much goes to the transcription:
+/// enough for a soft last syllable. The rest only makes Whisper invent words
+/// ("Obrigado.").
+const TAIL_MS: f32 = 700.0;
+
+/// A command ready for the transcription: the closing silence cut, and a quiet
+/// microphone brought up to a normal level (up to 6×; never turned down).
+pub fn prepare_command(mut audio: Vec<f32>, quiet_ms: f32) -> Vec<f32> {
+    let cut = ((quiet_ms - TAIL_MS).max(0.0) * RATE as f32 / 1000.0) as usize;
+    audio.truncate(audio.len().saturating_sub(cut));
+    let peak = audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    if peak > 0.001 {
+        let gain = (0.7 / peak).clamp(1.0, 6.0);
+        audio.iter_mut().for_each(|s| *s *= gain);
+    }
+    audio
+}
+
+/// Level in dB of full scale, for the log.
+fn dbfs(level: f32) -> f32 {
+    20.0 * level.max(1e-5).log10()
+}
+
+/// Below this (-80 dB) the microphone gives nothing at all: its own mute button.
+const MUTED: f32 = 0.0001;
+/// Muted at least this long before the click of coming back is expected.
+const MUTED_MS: f32 = 300.0;
+/// How long that click may last: it is not the user's voice.
+const CLICK_MS: f32 = 240.0;
+
+/// The microphone's physical mute button, seen from its sound.
+#[derive(Default)]
+struct MuteWatch {
+    silent_ms: f32,
+}
+
+impl MuteWatch {
+    /// Feed a frame. Some(ms) on the first sound after a mute of that long.
+    fn feed(&mut self, level: f32, ms: f32) -> Option<f32> {
+        if level < MUTED {
+            self.silent_ms += ms;
+            return None;
+        }
+        let was = std::mem::take(&mut self.silent_ms);
+        (was >= MUTED_MS).then_some(was)
+    }
+
+    fn silent(&self) -> bool {
+        self.silent_ms > 0.0
+    }
+}
+
 /// When the user stopped talking: tracks their voice level and the room's.
 pub struct EndOfSpeech {
+    mute: MuteWatch,
+    /** What is left of the click of an unmute. */
+    click_ms: f32,
+    /** The two levels before this one: a voice lasts, a click does not. */
+    before: [f32; 2],
     floor: f32,
     peak: f32,
     heard: bool,
@@ -207,7 +264,7 @@ pub enum Speech {
 impl EndOfSpeech {
     /// For a single word (the enrollment samples): ends 0.7 s after it.
     pub fn new(room_floor: f32) -> Self {
-        Self { floor: room_floor.max(0.002), peak: 0.0, heard: false, quiet_ms: 0.0, elapsed_ms: 0.0, pause_ms: 700.0, max_ms: 12000.0 }
+        Self { mute: MuteWatch::default(), click_ms: 0.0, before: [0.0; 2], floor: room_floor.max(0.002), peak: 0.0, heard: false, quiet_ms: 0.0, elapsed_ms: 0.0, pause_ms: 700.0, max_ms: 12000.0 }
     }
 
     /// For a command: a breath or a moment to think in the middle of the
@@ -220,12 +277,20 @@ impl EndOfSpeech {
     pub fn feed(&mut self, level: f32, ms: f32) -> Speech {
         self.elapsed_ms += ms;
         let base = (self.floor * 2.2 + 0.003).max(0.006);
-        if level > base {
-            self.peak = (self.peak * 0.995).max(level);
+        // The button of the microphone clicks, often louder than the voice. Taken
+        // for the voice, it made everything said after it look like silence.
+        if self.mute.feed(level, ms).is_some() {
+            self.click_ms = CLICK_MS;
+        }
+        let lasting = if self.click_ms > 0.0 { 0.0 } else { level.min(self.before[0]).min(self.before[1]) };
+        self.before = if self.click_ms > 0.0 { [0.0; 2] } else { [level, self.before[0]] };
+        self.click_ms = (self.click_ms - ms).max(0.0);
+        if lasting > base {
+            self.peak = (self.peak * 0.995).max(lasting);
         }
         // After the user spoke, "quiet" is well below *their* voice, so the room
         // talking behind them does not keep the recording open.
-        let speaking = level > base.max(if self.heard { self.peak * 0.3 } else { 0.0 });
+        let speaking = if self.heard { level > base.max(self.peak * 0.3) } else { lasting > base };
         if speaking {
             self.heard = true;
             self.quiet_ms = 0.0;
@@ -489,7 +554,7 @@ fn verify_wake(audio: Vec<f32>) -> oneshot::Receiver<bool> {
     rx
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
     for c in bytes.chunks(3) {
@@ -520,6 +585,8 @@ fn run_session(app: &AppHandle, ctl: &Receiver<Ctl>) -> Result<(), String> {
     let mut cooldown_until = Instant::now();
     // The last ~2 s while spotting: what triggered, for the second opinion.
     let mut recent: VecDeque<f32> = VecDeque::with_capacity(RATE * 2 + frame);
+    let mut mute = MuteWatch::default();
+    let mut last_block: Option<Instant> = None;
 
     loop {
         // Requests first.
@@ -537,18 +604,44 @@ fn run_session(app: &AppHandle, ctl: &Receiver<Ctl>) -> Result<(), String> {
         }
         let block = match audio_rx.recv_timeout(Duration::from_millis(200)) {
             Ok(b) => b,
-            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // It was working and went quiet for good (some buttons cut the
+                // device itself): open it again.
+                if last_block.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
+                    crate::log::line("wakeword: o microfone parou de mandar som; reabrindo");
+                    if !matches!(mode, Mode::Idle) {
+                        emit_state(app, "idle");
+                    }
+                    return Ok(());
+                }
+                continue;
+            }
             Err(mpsc::RecvTimeoutError::Disconnected) => return Err("O microfone parou.".into()),
         };
+        last_block = Some(Instant::now());
         pending.extend(to16k.process(&block));
 
         while pending.len() >= frame {
             let chunk: Vec<f32> = pending.drain(..frame).collect();
             let level = rms(&chunk);
             let ms = frame as f32 * 1000.0 / RATE as f32;
+            if let Some(was) = mute.feed(level, ms) {
+                // A real mute, not the short gaps of a noise gate.
+                if was > 1500.0 {
+                    crate::log::line(format!("wakeword: microfone voltou depois de {:.1} s mudo (primeiro som {:.0} dB)", was / 1000.0, dbfs(level)));
+                }
+                if matches!(mode, Mode::Idle) {
+                    if let Some(d) = detector.as_mut() {
+                        d.reset();
+                    }
+                }
+            }
             if matches!(mode, Mode::Idle) {
-                // The room's level, from what is not a detection.
-                floor = floor * 0.97 + level.min(0.05) * 0.03;
+                // The room's level, from what is not a detection. A muted
+                // microphone says nothing about the room.
+                if !mute.silent() {
+                    floor = floor * 0.97 + level.min(0.05) * 0.03;
+                }
                 recent.extend(chunk.iter().copied());
                 while recent.len() > RATE * 2 {
                     recent.pop_front();
@@ -696,8 +789,13 @@ fn step(app: &AppHandle, mode: &mut Mode, chunk: &[f32], level: f32, ms: f32, fl
                 }
                 Speech::Done | Speech::Limit => {
                     let recorded = std::mem::take(audio);
-                    crate::log::line(format!("voice: comando gravado localmente: {:.1} s", recorded.len() as f32 / RATE as f32));
-                    transcribe_and_emit(app, recorded, verify.take());
+                    crate::log::line(format!(
+                        "voice: comando gravado localmente: {:.1} s (voz {:.0} dB, sala {:.0} dB)",
+                        recorded.len() as f32 / RATE as f32,
+                        dbfs(end.peak),
+                        dbfs(end.floor)
+                    ));
+                    transcribe_and_emit(app, prepare_command(recorded, end.quiet_ms), verify.take());
                     *mode = Mode::Idle;
                     Some(true)
                 }
@@ -859,6 +957,45 @@ mod tests {
         assert_eq!(&w[0..4], b"RIFF");
         assert_eq!(&w[8..16], b"WAVEfmt ");
         assert_eq!(w.len(), 44 + 6);
+    }
+
+    #[test]
+    fn the_click_of_the_mute_button_is_not_the_voice() {
+        // Muted, a loud click, the room, then a normal voice for 2 s.
+        let mut end = EndOfSpeech::command(0.004);
+        let mut feed = |level: f32, frames: usize| {
+            for _ in 0..frames {
+                if !matches!(end.feed(level, 30.0), Speech::Going) {
+                    return false;
+                }
+            }
+            true
+        };
+        assert!(feed(0.0, 30));
+        assert!(feed(0.6, 5));
+        assert!(feed(0.01, 20));
+        assert!(feed(0.12, 70), "cut while the user was talking");
+        assert!(!feed(0.005, 70), "ends after the user went quiet");
+        assert!(end.peak < 0.2, "peak {}", end.peak);
+        // A click with no mute before it (90 ms or less).
+        let mut end = EndOfSpeech::command(0.004);
+        for l in [0.6, 0.6, 0.01, 0.01] {
+            end.feed(l, 30.0);
+        }
+        assert!(!end.heard && end.peak == 0.0);
+    }
+
+    #[test]
+    fn a_quiet_command_is_raised_and_its_closing_silence_cut() {
+        let mut a = vec![0.14f32; 16_000];
+        a.extend(vec![0.0; 16_000 * 18 / 10]);
+        let out = prepare_command(a, 1800.0);
+        assert_eq!(out.len(), 16_000 + 16_000 * 7 / 10);
+        assert!((out[100] - 0.7).abs() < 0.01, "{}", out[100]);
+        // A loud voice is left alone, noise is not blown up, nothing is fine.
+        assert_eq!(prepare_command(vec![0.9; 10], 0.0), vec![0.9; 10]);
+        assert!(prepare_command(vec![0.01; 10], 0.0)[0] < 0.07);
+        assert!(prepare_command(Vec::new(), 1800.0).is_empty());
     }
 
     #[test]

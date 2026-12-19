@@ -122,6 +122,19 @@ impl Tab {
         self.cdp("Input.insertText", json!({ "text": text })).await.map(|_| ())
     }
 
+    /// Ctrl+A and Backspace in the focused field, as real keys.
+    async fn select_all_and_delete(&mut self) -> Result<(), String> {
+        for (key, code, vk, modifiers, commands) in [("a", "KeyA", 65, 2, json!(["selectAll"])), ("Backspace", "Backspace", 8, 0, json!([]))] {
+            self.cdp(
+                "Input.dispatchKeyEvent",
+                json!({ "type": "rawKeyDown", "key": key, "code": code, "windowsVirtualKeyCode": vk, "modifiers": modifiers, "commands": commands }),
+            )
+            .await?;
+            self.cdp("Input.dispatchKeyEvent", json!({ "type": "keyUp", "key": key, "code": code, "windowsVirtualKeyCode": vk, "modifiers": modifiers })).await?;
+        }
+        Ok(())
+    }
+
     async fn enter(&mut self) -> Result<(), String> {
         let down = json!({ "type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" });
         self.cdp("Input.dispatchKeyEvent", down).await?;
@@ -376,13 +389,81 @@ const SEARCH_BOX_JS: &str = r#"(() => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 })()"#;
 
-const CLEAR_FOCUSED_JS: &str = r#"(() => {
-  const a = document.activeElement;
-  if (!a) return false;
-  if (a.isContentEditable) { document.execCommand('selectAll', false); document.execCommand('delete', false); }
-  else if ('value' in a) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(a, ''); a.dispatchEvent(new Event('input', { bubbles: true })); }
-  return true;
-})()"#;
+const SIDE_BOX: &str = r#"#side [contenteditable="true"], #side input"#;
+const MESSAGE_BOX: &str = r#"#main footer [contenteditable="true"]"#;
+
+/// What a box holds (emoji, images there, included); null when it is missing.
+fn box_text_js(selector: &str) -> String {
+    format!(
+        r#"(() => {{
+  const b = document.querySelector({sel});
+  if (!b) return null;
+  const text = e => [...e.childNodes].map(n => n.nodeType === 3 ? n.data : n.nodeName === 'IMG' ? (n.alt || '') : n.nodeType === 1 ? text(n) : '').join('');
+  return ('value' in b ? b.value : text(b)).replace(/[\u200b\ufeff]/g, '').trim();
+}})()"#,
+        sel = serde_json::to_string(selector).unwrap_or_default()
+    )
+}
+
+async fn box_text(tab: &mut Tab, selector: &str) -> Option<String> {
+    tab.eval(&box_text_js(selector)).await.ok().and_then(|v| v.as_str().map(str::to_string))
+}
+
+/// Puts the cursor in that box and nowhere else. The text goes to whatever has
+/// the focus, so a click that missed would write a search in a conversation.
+async fn focus_box(tab: &mut Tab, selector: &str) -> bool {
+    let js = format!(
+        "(() => {{ const b = document.querySelector({sel}); if (!b) return false; if (!b.contains(document.activeElement)) b.focus(); return b.contains(document.activeElement); }})()",
+        sel = serde_json::to_string(selector).unwrap_or_default()
+    );
+    matches!(tab.eval(&js).await, Ok(Value::Bool(true)))
+}
+
+/// Empties a box and makes sure it is empty (WhatsApp's editor keeps its own
+/// copy of the text and may ignore or undo a script's delete).
+async fn empty_box(tab: &mut Tab, selector: &str) -> bool {
+    for _ in 0..4 {
+        match box_text(tab, selector).await {
+            None => return false,
+            Some(t) if t.is_empty() => return true,
+            _ => {}
+        }
+        if !focus_box(tab, selector).await || tab.select_all_and_delete().await.is_err() {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    box_text(tab, selector).await.is_some_and(|t| t.is_empty())
+}
+
+/// The same text, spacing and punctuation aside? Emoji may read differently in
+/// the page, so letters and digits decide whenever there are any.
+fn same_text(a: &str, b: &str) -> bool {
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let (x, y) = (letters(a), letters(b));
+    if x.is_empty() && y.is_empty() {
+        return a.trim().is_empty() == b.trim().is_empty();
+    }
+    x == y
+}
+
+/// Writes `text` in a box: only that text, in that box. False = it did not work
+/// out, and the box was left empty.
+async fn write_in(tab: &mut Tab, selector: &str, text: &str) -> bool {
+    for _ in 0..2 {
+        if !empty_box(tab, selector).await || !focus_box(tab, selector).await || tab.insert_text(text).await.is_err() {
+            return false;
+        }
+        for _ in 0..6 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if box_text(tab, selector).await.is_some_and(|t| same_text(&t, text)) {
+                return true;
+            }
+        }
+    }
+    empty_box(tab, selector).await;
+    false
+}
 
 /// Leaves the chat list as it was (no search text left behind).
 async fn clear_search(tab: &mut Tab) {
@@ -401,16 +482,77 @@ async fn clear_search(tab: &mut Tab) {
         .await;
 }
 
+/// Is the open chat the one called `title`? Reads the header itself, emoji
+/// (images there) included; only letters and digits count when there are any.
+fn header_is_js(title: &str) -> String {
+    format!(
+        r#"(() => {{
+  const text = e => [...e.childNodes].map(n => n.nodeType === 3 ? n.data : n.nodeName === 'IMG' ? (n.alt || '') : n.nodeType === 1 ? text(n) : '').join('');
+  const fold = s => {{ const x = (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); return x.replace(/[^\p{{L}}\p{{N}}]+/gu, '') || x; }};
+  const want = fold({want});
+  const h = document.querySelector('#main header');
+  if (!h || !want || !document.querySelector('#main footer [contenteditable="true"]')) return false;
+  return [...h.querySelectorAll('span, h1, h2, div[dir]')].some(e => fold(text(e)) === want);
+}})()"#,
+        want = serde_json::to_string(title.trim()).unwrap_or_default()
+    )
+}
+
+async fn header_is(tab: &mut Tab, title: &str) -> bool {
+    matches!(tab.eval(&header_is_js(title)).await, Ok(Value::Bool(true)))
+}
+
+/// Which of the rows on screen is `want`: the exact name, or the only one that
+/// has every word said ("Marina" → "Marina Lopes"). Never a guess: several,
+/// or only something alike, is an error the user hears.
+fn choose_title(want: &str, titles: &[String]) -> Result<usize, String> {
+    if let Some(i) = titles.iter().position(|t| fold(t) == fold(want)) {
+        return Ok(i);
+    }
+    let said = title_words(want);
+    let hits: Vec<usize> = titles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| {
+            let words = title_words(t);
+            !said.is_empty() && said.iter().all(|w| words.iter().any(|x| x.starts_with(w.as_str())))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    match hits.as_slice() {
+        [one] => Ok(*one),
+        [] => Err(format!("Não achei \"{want}\" nas conversas nem nos contatos do WhatsApp.")),
+        many => Err(format!(
+            "Há mais de uma conversa com o nome \"{want}\": {}. Diga o nome completo.",
+            many.iter().take(5).map(|&i| titles[i].as_str()).collect::<Vec<_>>().join(", ")
+        )),
+    }
+}
+
+/// The rows of the chat list (or of the search), with where to click.
+const ROWS_JS: &str = r#"(() => {
+  const items = [];
+  const pane = document.querySelector('#pane-side');
+  const top = pane ? pane.getBoundingClientRect().top : 0;
+  for (const r of document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')) {
+    const t = r.querySelector('span[title]');
+    const b = r.getBoundingClientRect();
+    if (!t || b.height < 20 || b.top < top - 2 || b.bottom > innerHeight + 2) continue;
+    const title = t.getAttribute('title');
+    if (items.some(i => i.title === title)) continue;
+    items.push({ title, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) });
+  }
+  return items;
+})()"#;
+
 /// Opens the chat with `to` (a contact or group name, a number, or the user).
 /// Returns the chat's title as WhatsApp shows it.
 async fn open_chat(tab: &mut Tab, to: &str) -> Result<String, String> {
     let to = resolve_contact(to);
     let to = to.as_str();
     // Already open?
-    if let Ok(Value::String(t)) = tab.eval(TITLE_JS).await {
-        if !t.is_empty() && fold(&t) == fold(to) {
-            return Ok(t);
-        }
+    if !is_self(to) && phone_digits(to).is_none() && header_is(tab, to).await {
+        return Ok(to.trim().to_string());
     }
     let number = if is_self(to) {
         // The linked account's own number, as WhatsApp Web stores it.
@@ -450,62 +592,55 @@ async fn open_chat(tab: &mut Tab, to: &str) -> Result<String, String> {
     );
     if let Some(at) = point(tab, &direct).await {
         tab.click(&at).await?;
-        if let Some(Value::String(t)) = wait_for(tab, TITLE_JS, 4_000).await {
-            if fold(&t) == fold(to) {
-                return Ok(t);
+        if wait_for(tab, &header_is_js(to), 4_000).await.is_some() {
+            return Ok(to.trim().to_string());
+        }
+    }
+
+    // By name: the search box of the chat list. The results arrive late and
+    // slide into place, so a row is clicked only once it has stopped moving,
+    // and the chat counts as open only when its own header says so.
+    let mut problem = String::new();
+    for _ in 0..2 {
+        let at = wait_for(tab, SEARCH_BOX_JS, 5_000).await.ok_or("Não achei a busca de conversas do WhatsApp.")?;
+        tab.click(&at).await?;
+        if !write_in(tab, SIDE_BOX, to.trim()).await {
+            return Err("Não consegui usar a busca do WhatsApp agora. Tente de novo.".into());
+        }
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let mut last = Value::Null;
+        let mut row = None;
+        for _ in 0..16 {
+            let rows = tab.eval(ROWS_JS).await?;
+            let list = rows.as_array().cloned().unwrap_or_default();
+            let titles: Vec<String> = list.iter().map(|r| r["title"].as_str().unwrap_or("").to_string()).collect();
+            let now = match choose_title(to, &titles) {
+                Ok(i) => list[i].clone(),
+                Err(e) => {
+                    problem = e;
+                    Value::Null
+                }
+            };
+            if !now.is_null() && now == last {
+                row = Some(now);
+                break;
             }
+            last = now;
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
-    }
-
-    // By name: the search box of the chat list.
-    let at = wait_for(tab, SEARCH_BOX_JS, 5_000).await.ok_or("Não achei a busca de conversas do WhatsApp.")?;
-    tab.click(&at).await?;
-    tab.eval(CLEAR_FOCUSED_JS).await?;
-    tab.insert_text(to.trim()).await?;
-
-    let pick_js = format!(
-        r#"(() => {{
-  const fold = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-  const want = fold({want});
-  const items = [];
-  for (const r of document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')) {{
-    const t = r.querySelector('span[title]');
-    const rect = r.getBoundingClientRect();
-    if (!t || rect.height < 20) continue;
-    const title = t.getAttribute('title');
-    if (items.some(i => i.title === title)) continue;
-    items.push({{ title, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }});
-  }}
-  const f = i => fold(i.title);
-  const pick = items.find(i => f(i) === want) || items.find(i => f(i).startsWith(want)) || items.find(i => f(i).includes(want))
-    || items.find(i => want.split(' ').every(w => f(i).includes(w)));
-  return {{ pick: pick || null, titles: items.map(i => i.title).slice(0, 8) }};
-}})()"#,
-        want = serde_json::to_string(to.trim()).unwrap_or_default()
-    );
-    // The results show up within a second or so: no fixed wait.
-    let mut found = Value::Null;
-    for _ in 0..12 {
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        found = tab.eval(&pick_js).await?;
-        if found.get("pick").is_some_and(|p| !p.is_null()) {
-            break;
-        }
-    }
-    let Some(pick) = found.get("pick").filter(|p| !p.is_null()) else {
+        let Some(row) = row else { break };
+        let title = row["title"].as_str().unwrap_or(to).to_string();
+        tab.click(&row).await?;
+        let opened = wait_for(tab, &header_is_js(&title), 6_000).await.is_some();
         clear_search(tab).await;
-        let seen: Vec<String> = found["titles"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect()).unwrap_or_default();
-        return Err(if seen.is_empty() {
-            format!("Não achei \"{to}\" nas conversas nem nos contatos do WhatsApp.")
-        } else {
-            format!("Não achei \"{to}\" exatamente. Parecidos: {}.", seen.join(", "))
-        });
-    };
-    let pick = pick.clone();
-    tab.click(&pick).await?;
-    let title = wait_for(tab, TITLE_JS, 8_000).await.ok_or("Não consegui abrir a conversa.")?;
+        if opened {
+            return Ok(title);
+        }
+        crate::log::line("whatsapp: a conversa aberta não é a pedida; tentando de novo");
+        problem = format!("Não consegui abrir a conversa de {title} com certeza, então não fiz nada.");
+    }
     clear_search(tab).await;
-    Ok(title.as_str().unwrap_or(to).to_string())
+    Err(if problem.is_empty() { format!("Não achei \"{to}\" no WhatsApp.") } else { problem })
 }
 
 // ── What the notch and the brain use ─────────────────────────────────────────
@@ -700,8 +835,9 @@ pub async fn search_chats(query: &str) -> Result<Vec<WaChat>, String> {
     let mut tab = ready_tab().await?;
     let at = wait_for(&mut tab, SEARCH_BOX_JS, 5_000).await.ok_or("Não achei a busca de conversas do WhatsApp.")?;
     tab.click(&at).await?;
-    tab.eval(CLEAR_FOCUSED_JS).await?;
-    tab.insert_text(query.trim()).await?;
+    if !write_in(&mut tab, SIDE_BOX, query.trim()).await {
+        return Err("Não consegui usar a busca do WhatsApp agora. Tente de novo.".into());
+    }
     tokio::time::sleep(Duration::from_millis(1300)).await;
     let v = tab.eval(CHATS_JS).await?;
     clear_search(&mut tab).await;
@@ -1712,9 +1848,18 @@ pub async fn send(to: &str, message: &str) -> Result<String, String> {
         return Err("Não achei a caixa de mensagem da conversa.".into());
     }
     tab.click(&compose).await?;
-    tab.eval(CLEAR_FOCUSED_JS).await?;
-    tab.insert_text(&text).await?;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // Only the message, with nothing left over from before in the box.
+    if !write_in(&mut tab, MESSAGE_BOX, &text).await {
+        crate::log::line("whatsapp: envio cancelado: a caixa de mensagem não ficou só com o texto pedido");
+        return Err(format!("Não consegui escrever a mensagem para {chat} direito, então não enviei nada."));
+    }
+    // Last look before Enter: still that person's chat? (The user's own chat
+    // is opened by number; its header shows their name.)
+    if !is_self(to) && !header_is(&mut tab, &chat).await {
+        empty_box(&mut tab, MESSAGE_BOX).await;
+        crate::log::line("whatsapp: envio cancelado: a conversa aberta mudou");
+        return Err(format!("A conversa aberta não era a de {chat}, então não enviei nada."));
+    }
     tab.enter().await?;
 
     // Sent = the box emptied and the text is now at the end of the chat. Not
@@ -1830,7 +1975,7 @@ fn who(to: &str) -> String {
     }
 }
 
-/// "Carol" → "Carolina Braga" when the user gave that nickname (Organizar →
+/// "Mari" → "Marina Lopes" when the user gave that nickname (Organizar →
 /// Apelidos, or by voice); anything else as it is.
 pub fn resolve_contact(name: &str) -> String {
     let n = name.trim();
@@ -1882,7 +2027,8 @@ pub fn prepare(to: &str, message: &str) -> Prepared {
     if let Some(h) = held.as_ref() {
         let same = fold(&h.to) == fold(to) && h.message.trim() == message.trim();
         let later_turn = h.at.elapsed() > Duration::from_secs(3) && h.at.elapsed() < HOLD_FOR;
-        if same && later_turn {
+        // The AI calling again is not a yes by itself: the user's words are.
+        if same && later_turn && clear_yes(&LAST_SAID.lock().unwrap_or_else(|e| e.into_inner())) {
             let h = held.take().unwrap();
             return Prepared::Send(h.to, h.message);
         }
@@ -1901,6 +2047,14 @@ pub enum Answer {
     No,
     /// Not an answer to the question (a correction, another request…).
     Other,
+}
+
+/// A yes inside a longer sentence ("pode sim mandar essa mensagem para ela").
+fn clear_yes(said: &str) -> bool {
+    let words = title_words(said);
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
+    has(&["sim", "pode", "confirmo", "confirma", "confirmado", "isso", "ok", "claro", "beleza", "certo", "perfeito"])
+        && !has(&["nao", "cancela", "cancelar", "cancele", "esquece", "deixa", "espera", "errado", "errada"])
 }
 
 /// "sim", "pode mandar", "manda aí" / "não", "cancela", "deixa pra lá".
@@ -1926,6 +2080,8 @@ pub fn answer_kind(said: &str) -> Answer {
     let yes = [
         "sim", "pode", "manda", "mande", "envia", "envie", "enviar", "mandar", "confirmo", "confirma", "confirmado", "isso", "ok", "okay",
         "claro", "beleza", "positivo", "certo", "perfeito", "bora", "vai", "s", "aham", "uhum", "exato",
+        // "Sim" as the transcription sometimes writes it.
+        "si", "yes",
     ];
     if has(&yes) {
         Answer::Yes
@@ -2022,16 +2178,39 @@ struct Pick {
 
 static HELD_PICK: std::sync::Mutex<Option<Pick>> = std::sync::Mutex::new(None);
 
-/// The chats whose name has every word said (each at a word's start), when
-/// there are two or more. A nickname, or "eu mesmo", is never ambiguous.
-async fn ambiguous(name: &str) -> Option<Vec<WaChat>> {
+enum Found {
+    /// Use this name: a nickname, the user, a number, or the only match.
+    One(String),
+    Many(Vec<WaChat>),
+    /// WhatsApp answered and nobody has that name.
+    Nobody,
+}
+
+/// Who `name` is in WhatsApp, so the question says the real chat's name
+/// ("Marina" → "Marina Lopes"). When WhatsApp does not answer in time the
+/// name stays as said (open_chat is strict anyway).
+async fn find_person(name: &str) -> Found {
     let resolved = resolve_contact(name);
-    if fold(&resolved) != fold(name) || is_self(name) {
-        return None;
+    if fold(&resolved) != fold(name) || is_self(name) || phone_digits(name).is_some() {
+        return Found::One(resolved);
     }
-    let list = tokio::time::timeout(Duration::from_secs(8), search_chats(name)).await.ok()?.ok()?;
-    let hits = matching_chats(name, list);
-    (hits.len() >= 2).then_some(hits)
+    // Twice: the results of the first search may not have arrived yet.
+    for _ in 0..2 {
+        let Ok(Ok(list)) = tokio::time::timeout(Duration::from_secs(8), search_chats(name)).await else {
+            return Found::One(resolved);
+        };
+        let hits = matching_chats(name, list);
+        match hits.len() {
+            0 => continue,
+            1 => return Found::One(hits[0].title.clone()),
+            _ => return Found::Many(hits),
+        }
+    }
+    Found::Nobody
+}
+
+fn nobody_text(name: &str) -> String {
+    format!("Não encontrei {} no WhatsApp. Qual é o nome do contato?", name.trim())
 }
 
 fn title_words(title: &str) -> Vec<String> {
@@ -2100,12 +2279,20 @@ pub async fn prepare_checked(to: &str, message: &str) -> Prepared {
         held.as_ref().is_some_and(|h| fold(&h.to) == fold(&resolve_contact(to)) && h.message.trim() == message.trim())
     };
     let message = if no_message(message) { "" } else { message.trim() };
+    let mut to = to.to_string();
     if !already {
-        if let Some(options) = ambiguous(to).await {
-            let q = hold_pick(to, options, PickThen::Send(message.to_string()));
-            return Prepared::Ask(format!("Contato com mais de uma pessoa, nada preparado ainda. Responda ao usuário exatamente assim e nada mais: {q}"));
+        match find_person(&to).await {
+            Found::One(title) => to = title,
+            Found::Many(options) => {
+                let q = hold_pick(&to, options, PickThen::Send(message.to_string()));
+                return Prepared::Ask(format!("Contato com mais de uma pessoa, nada preparado ainda. Responda ao usuário exatamente assim e nada mais: {q}"));
+            }
+            Found::Nobody => {
+                return Prepared::Ask(format!("Nada preparado. Responda ao usuário exatamente assim e nada mais: {}", nobody_text(&to)));
+            }
         }
     }
+    let to = to.as_str();
     if message.is_empty() {
         let q = ask_what_to_send(to);
         return Prepared::Ask(format!("Nenhuma mensagem preparada ainda. Responda ao usuário exatamente assim e nada mais: {q}"));
@@ -2115,10 +2302,11 @@ pub async fn prepare_checked(to: &str, message: &str) -> Prepared {
 
 /// A WhatsApp call: "Qual deles?" first when needed, else "Posso ligar?".
 pub async fn prepare_call_checked(to: &str, video: bool) -> String {
-    if let Some(options) = ambiguous(to).await {
-        return hold_pick(to, options, PickThen::Call(video));
+    match find_person(to).await {
+        Found::One(title) => prepare_call(&title, video),
+        Found::Many(options) => hold_pick(to, options, PickThen::Call(video)),
+        Found::Nobody => nobody_text(to),
     }
-    prepare_call(to, video)
 }
 
 /// Which option the user meant: a distinguishing word of its name ("o
@@ -2413,7 +2601,41 @@ mod tests {
     }
 
     #[test]
+    fn only_the_person_asked_for_is_opened() {
+        let t = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let list = t(&["Grupo do Clube", "Marina Lopes", "Pedro do Clube"]);
+        assert_eq!(choose_title("Marina", &list), Ok(1));
+        assert_eq!(choose_title("marina lopes", &list), Ok(1));
+        assert_eq!(choose_title("grupo do", &list), Ok(0));
+        assert!(choose_title("clube", &list).unwrap_err().contains("mais de uma"));
+        // Alike, or only part of a word inside: not a match.
+        assert!(choose_title("Ana", &t(&["Mariana", "Banana"])).is_err());
+        assert!(choose_title("Marina Souza", &list).is_err());
+        assert!(choose_title("", &list).is_err());
+        assert_eq!(choose_title("Gabriel", &t(&["Gabriel Lucas", "Gabriel"])), Ok(1));
+    }
+
+    #[test]
+    fn leftover_text_in_the_box_is_noticed() {
+        assert!(same_text("Boa noite.", "Boa noite."));
+        assert!(same_text("Boa  noite 😀", "Boa noite"));
+        assert!(!same_text("Grupo do ClubeBoa noite.", "Boa noite."));
+        assert!(!same_text("", "Boa noite."));
+        assert!(!same_text("", "😀"));
+    }
+
+    #[test]
+    fn only_a_clear_yes_sends() {
+        assert!(clear_yes("pode sim mandar essa mensagem para ela por favor"));
+        for said in ["quê", "boa", "para a marina", "não pode", "espera, isso está errado", ""] {
+            assert!(!clear_yes(&fold(said)), "{said}");
+        }
+        assert_eq!(answer_kind("Si."), Answer::Yes);
+    }
+
+    #[test]
     fn with_no_message_jarvis_asks_what_to_send() {
+        let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         set_last_said("manda mensagem para o Daniel");
         assert!(no_message(""));
         assert!(no_message("Olá!"), "the AI's own greeting");
@@ -2543,6 +2765,11 @@ mod tests {
         assert!(matches!(prepare("Ana", "oi"), Prepared::Ask(_)));
         // Pretend the question was asked a while ago.
         HELD.lock().unwrap().as_mut().unwrap().at = Instant::now() - Duration::from_secs(10);
+        // The AI calls again, but what the user said was no yes: ask again.
+        set_last_said("quê");
+        assert!(matches!(prepare("ana", "oi"), Prepared::Ask(_)));
+        HELD.lock().unwrap().as_mut().unwrap().at = Instant::now() - Duration::from_secs(10);
+        set_last_said("pode sim mandar essa mensagem agora para a Ana");
         assert!(matches!(prepare("ana", "oi"), Prepared::Send(..)));
         assert!(HELD.lock().unwrap().is_none());
     }
@@ -2567,7 +2794,7 @@ mod tests {
 
     #[test]
     fn call_requests_are_understood() {
-        assert_eq!(parse_call("Ligar para Carolina Braga no WhatsApp."), Some(("Carolina Braga".into(), false)));
+        assert_eq!(parse_call("Ligar para Marina Lopes no WhatsApp."), Some(("Marina Lopes".into(), false)));
         assert_eq!(parse_call("Jarvis, liga pra Ana"), Some(("Ana".into(), false)));
         assert_eq!(parse_call("faz uma chamada de vídeo com o Pedro"), Some(("Pedro".into(), true)));
         // A time or "me" is a reminder/scheduled call: the brain decides.

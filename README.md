@@ -231,7 +231,7 @@ O Jarvis também roda no Mac (macOS 11 ou mais novo). O build publicado é para 
 
 #### 1. Instalar
 
-1. Baixe `Jarvis_1.2.0_macOS_x64.dmg` na [página de releases](https://github.com/daniellanunes/jarvis/releases).
+1. Baixe `Jarvis_1.2.2_macOS_x64.dmg` na [página de releases](https://github.com/daniellanunes/jarvis/releases).
 2. Abra o `.dmg` e arraste o **Jarvis** para **Aplicativos**. Se já havia um Jarvis lá, escolha **Substituir**.
 3. **Libere o app.** Ele não é assinado com um certificado da Apple, então o macOS bloqueia a primeira abertura ("não pode ser aberto" ou "está danificado"). Rode uma vez no Terminal:
 

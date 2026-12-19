@@ -1,0 +1,53 @@
+# The macOS disk image (.dmg), built on GitHub's Intel Mac: Tauri cannot
+# cross-compile it from Windows.
+#
+# Run by hand: Actions -> macOS -> Run workflow. The .dmg is in the run's
+# "jarvis-macos" artifact; nothing is published by itself.
+name: macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Intel: the same build runs on Apple Silicon through Rosetta.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - run: npm ci
+
+      - name: Build the app and the .dmg
+        run: npx tauri build --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Check the result
+        run: |
+          V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          APP=target/release/bundle/macos/Jarvis.app
+          test "$(defaults read "$PWD/$APP/Contents/Info" CFBundleShortVersionString)" = "$V"
+          file "$APP"/Contents/MacOS/*
+          test -f "$APP/Contents/Resources/openjarvis-hook"
+          mkdir -p out
+          cp target/release/bundle/dmg/*.dmg "out/Jarvis_${V}_macOS_x64.dmg"
+          hdiutil verify "out/Jarvis_${V}_macOS_x64.dmg"
+          shasum -a 256 out/*.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-macos
+          path: out/*.dmg
+          if-no-files-found: error

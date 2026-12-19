@@ -1492,12 +1492,18 @@ async fn run_route(
     let mut results: Vec<String> = Vec::new();
     let mut raw = String::new();
     let mut provider = "";
-    for step in 0..5 {
+    let mut gave_up = false;
+    for step in 0..TOOL_STEPS {
         let turn = if results.is_empty() {
             prompt.to_string()
         } else {
+            let next = if step == TOOL_STEPS - 1 {
+                "NÃO chame mais ferramentas: diga agora ao usuário, em poucas palavras, o que conseguiu e o que não conseguiu."
+            } else {
+                "Agora responda ao usuário em poucas palavras com base nisso (ou chame outra ferramenta se ainda faltar algo)."
+            };
             format!(
-                "{prompt}\n\n[Ferramentas que você já chamou neste pedido e os resultados — o usuário não vê isto:]\n{}\n\nAgora responda ao usuário em poucas palavras com base nisso (ou chame outra ferramenta se ainda faltar algo). Se um resultado mandar responder \"exatamente assim\", responda exatamente aquilo.",
+                "{prompt}\n\n[Ferramentas que você já chamou neste pedido e os resultados — o usuário não vê isto:]\n{}\n\n{next} Se um resultado mandar responder \"exatamente assim\", responda exatamente aquilo.",
                 results.join("\n")
             )
         };
@@ -1505,7 +1511,8 @@ async fn run_route(
         raw = text;
         provider = p;
         let calls = parse_tool_tags(&raw);
-        if calls.is_empty() || step == 4 {
+        if calls.is_empty() || step == TOOL_STEPS - 1 {
+            gave_up = !calls.is_empty();
             break;
         }
         let single = calls.len() == 1;
@@ -1535,6 +1542,15 @@ async fn run_route(
     let (text, more, more_pending) = extract_and_run_actions(app, &raw, sa);
     actions.extend(more);
     pending_actions.extend(more_pending);
+    // Still asking for tools on the last step, or nothing but tags: never an
+    // empty answer, which looks as if Jarvis had not heard.
+    let text = if text.trim().is_empty() && actions.is_empty() && pending_actions.is_empty() {
+        "Ouvi o pedido, mas não consegui responder. Pode dizer de outro jeito?".to_string()
+    } else if text.trim().is_empty() && gave_up && pending_actions.is_empty() {
+        "Tentei algumas vezes e não consegui terminar esse pedido. Pode dizer de outro jeito?".to_string()
+    } else {
+        text
+    };
     Ok(JarvisReply {
         text,
         provider_used: provider.to_string(),
@@ -1542,6 +1558,9 @@ async fn run_route(
         pending_actions,
     })
 }
+
+/// Rounds of tools in one request; the last one must be the answer.
+const TOOL_STEPS: usize = 5;
 
 /// How a tool says what the reply must be, word for word (whatsapp.rs).
 const EXACT_REPLY: &str = "Responda ao usuário exatamente assim e nada mais:";
@@ -2432,7 +2451,29 @@ async fn call_gemini_transcribe(
             "maxOutputTokens": 256,
         }
     });
-    let body = call_gemini_models(auth, &payload, GEMINI_STT_MODELS).await?;
+    // The user is waiting: a model that fails or takes more than a few seconds
+    // rests for 10 minutes and the next one answers (a whole evening of 15 s
+    // waits on the first one, on every sentence).
+    let mut body = Err("Gemini sem resposta".to_string());
+    for (i, model) in GEMINI_STT_MODELS.iter().enumerate() {
+        let last = i + 1 == GEMINI_STT_MODELS.len();
+        let id = format!("modelo:{model}");
+        if !last && stt_resting(&id) {
+            continue;
+        }
+        let limit = std::time::Duration::from_secs(if last { 25 } else { 5 });
+        body = tokio::time::timeout(limit, call_gemini_models(auth, &payload, &[*model]))
+            .await
+            .unwrap_or_else(|_| Err(format!("{model} demorou demais")));
+        if body.is_ok() {
+            break;
+        }
+        if !last {
+            crate::log::line(format!("stt: {model} falhou; usando o seguinte por 10 min"));
+            stt_rest(&id, 600);
+        }
+    }
+    let body = body?;
     let text = body["candidates"][0]["content"]["parts"][0]["text"]
         .as_str()
         .unwrap_or("")
@@ -4276,6 +4317,24 @@ mod tests {
         assert_eq!(calls[1].0, "calendar_list");
         assert_eq!(calls[2].0, "daily_briefing");
         assert_eq!(strip_tool_tags(raw), "Vou ver.");
+    }
+
+    /// The real transcription, the way a command is sent. Give it 16 kHz mono
+    /// WAVs in JARVIS_STT_DIR: cargo test -- --ignored real_transcription --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn real_transcription() {
+        let dir = std::env::var("JARVIS_STT_DIR").expect("JARVIS_STT_DIR");
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+        files.sort();
+        for f in files {
+            let bytes = std::fs::read(&f).unwrap();
+            let audio: Vec<f32> = bytes[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+            let b64 = |a: &[f32]| crate::wakeword::base64(&crate::wakeword::wav_bytes(a));
+            let before = jarvis_transcribe(b64(&audio), "audio/wav".into()).await;
+            let after = jarvis_transcribe(b64(&crate::wakeword::prepare_command(audio, 1800.0)), "audio/wav".into()).await;
+            println!("{:?} antes={before:?} depois={after:?}", f.file_name().unwrap());
+        }
     }
 
     #[test]
