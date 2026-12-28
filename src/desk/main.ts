@@ -299,6 +299,9 @@ async function bar() {
   let img: Uint8Array = new Uint8Array();
   let pics: (HTMLCanvasElement | null)[] = [];
   let hover = -1;
+  /** Windows' scale on this monitor. The image and the rects come in real
+   *  pixels; everything drawn here is thought in pixels of 100%. */
+  const scale = () => window.devicePixelRatio || 1;
   await document.fonts.load('16px "Jarvis Pixel"');
 
   /** How different from the bar's own ground a pixel is, 0–255. */
@@ -340,9 +343,10 @@ async function bar() {
     return [["start", "app"], ["tray", "clock"]].flatMap((kinds) => {
       const of = state!.buttons.filter((b) => kinds.includes(b.kind));
       if (!of.length) return [];
-      const x = Math.max(2, Math.min(...of.map((b) => b.rect.x)) - 6);
-      const right = Math.min(state!.w - 2, Math.max(...of.map((b) => b.rect.x + b.rect.w)) + 6);
-      return [{ x, y: 2, w: right - x, h: state!.h - 5 }];
+      const k = scale();
+      const x = Math.max(2 * k, Math.min(...of.map((b) => b.rect.x)) - 6 * k);
+      const right = Math.min(state!.w - 2 * k, Math.max(...of.map((b) => b.rect.x + b.rect.w)) + 6 * k);
+      return [{ x, y: 2 * k, w: right - x, h: state!.h - 5 * k }];
     });
   }
   function ground(w: number, h: number) {
@@ -379,12 +383,14 @@ async function bar() {
 
   function draw() {
     if (!state?.w || img.length < state.w * state.h * 4) return;
-    const { w, h } = state;
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      place(canvas, { x: 0, y: 0, w, h });
+    const k = scale();
+    if (canvas.width !== state.w || canvas.height !== state.h) {
+      canvas.width = state.w;
+      canvas.height = state.h;
     }
+    place(canvas, { x: 0, y: 0, w: state.w, h: state.h });
+    const w = state.w / k, h = state.h / k;
+    g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, w, h);
     const px = state.theme === "pixel";
     g.imageSmoothingEnabled = !px;
@@ -394,9 +400,10 @@ async function bar() {
     const start = px ? handDrawn("start")! : state.theme === "glass" ? startGlass(light) : state.theme === "sumi" ? startInk(light) : startMark(state.theme, accent, light);
     docks.postMessage({ bar: String(index), rects: state.theme === "glass" ? groups().map((r) => ({ ...r, x: r.x + state!.x, y: r.y + state!.y })) : [] } satisfies Dock);
     state.buttons.forEach((b, n) => {
-      const r = b.rect;
+      const real = b.rect;
+      const r = { x: real.x / k, y: real.y / k, w: real.w / k, h: real.h / k };
       const mid = r.x + Math.floor(r.w / 2);
-      const over = hover >= r.x && hover < r.x + r.w;
+      const over = hover >= real.x && hover < real.x + real.w;
       if (over) {
         g.fillStyle = L.hover;
         if (px) g.fillRect(r.x + 4, 10, r.w - 8, h - 12), g.fillRect(r.x + 2, 12, r.w - 4, h - 16);
@@ -406,14 +413,14 @@ async function bar() {
         const pic = b.kind === "start" ? start : pics[n];
         const y = Math.round((h - L.icon) / 2) - (over ? 2 : 0) - (px ? 0 : 1);
         if (pic) g.drawImage(pic, mid - L.icon / 2, y, L.icon, L.icon);
-        else glyph(r, false);
+        else glyph(real, false);
         if (b.kind === "start") return;
         // The line under a button says: open (short), in front (long).
         let run = 0;
-        for (let yy = h - 7; yy < h - 1; yy++) {
+        for (let yy = Math.round(state!.h - 7 * k); yy < state!.h - k; yy++) {
           let c = 0;
-          for (let x = r.x + 6; x < r.x + r.w - 6; x++) if (diff(x, yy) > 70) c++;
-          run = Math.max(run, c);
+          for (let x = Math.round(real.x + 6 * k); x < real.x + real.w - 6 * k; x++) if (diff(x, yy) > 70) c++;
+          run = Math.max(run, c / k);
         }
         if (run > 2) {
           const lw = run > 9 ? 20 : px ? 8 : 5;
@@ -425,12 +432,12 @@ async function bar() {
         // A red count on the corner (unread messages).
         let red = 0;
         // Only above the 24 px icon: a red icon is not a warning.
-        for (let y2 = 3; y2 < (h - 24) / 2 - 1; y2++)
-          for (let x = mid + 2; x < r.x + r.w; x++) {
-            const i = (y2 * w + x) * 4;
+        for (let y2 = Math.round(3 * k); y2 < ((h - 24) / 2 - 1) * k; y2++)
+          for (let x = Math.round((mid + 2) * k); x < real.x + real.w; x++) {
+            const i = (y2 * state!.w + x) * 4;
             if (img[i + 2] > 170 && img[i + 1] < 110 && img[i] < 110) red++;
           }
-        if (red > 14) {
+        if (red > 14 * k * k) {
           g.fillStyle = L.gap || "transparent";
           if (px) g.fillRect(mid + 8, 4, 12, 12);
           else g.beginPath(), g.arc(mid + 14, 10, 6.5, 0, 7), g.fill();
@@ -444,14 +451,16 @@ async function bar() {
         g.globalAlpha = 0.85;
         text(d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }), r.x + r.w - 8, px ? 43 : 38);
         g.globalAlpha = 1;
-      } else glyph(r, true);
+      } else glyph(real, true);
     });
   }
 
   /** What Windows drew there, without the bar behind it, in coarse pixels. */
   function glyph(r: Rect, tint: boolean) {
     const s = state!;
-    const k = tint || s.theme !== "pixel" ? 1 : 2;
+    const k = tint || s.theme !== "pixel" ? 1 : Math.round(2 * scale());
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0); // straight from the image: real pixels
     for (let y = Math.max(0, r.y); y < Math.min(s.h, r.y + r.h) - k; y += k)
       for (let x = Math.max(0, r.x); x < Math.min(s.w, r.x + r.w) - k; x += k) {
         if (diff(x, y) < 60) continue;
@@ -461,6 +470,7 @@ async function bar() {
         g.fillStyle = tint && grey ? look().text : `rgb(${c.join(" ")})`;
         g.fillRect(x, y, k, k);
       }
+    g.restore();
   }
 
   async function update(s: BarState) {
