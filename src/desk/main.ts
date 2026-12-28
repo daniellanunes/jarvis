@@ -9,9 +9,10 @@ import { Bridge, IS_TAURI, onEvent, type WeatherNow } from "../core/bridge";
 import { Scene, daytimeIn, type Daytime } from "./scene";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import type { Settings } from "../core/state";
-import { glassIcon, handDrawn, inkIcon, orb, pixelate, sheetTile, startGlass, startInk, startMark } from "./icons";
+import { glassIcon, handDrawn, inkIcon, orb, pixelate, sheetTile, startGlass, startInk, startMark, startArena, arenaTile } from "./icons";
 import { Glass, type Pane } from "./glass";
 import { Sumi } from "./sumi";
+import { Arena } from "./arena";
 import { Orbit, Sheet, type Backdrop } from "./smooth";
 import { startMenu, type Menu } from "./start";
 
@@ -60,6 +61,16 @@ async function watchLook(changed: () => void) {
   take(IS_TAURI ? (await invoke<{ settings: Settings }>("boot")).settings : undefined);
 }
 
+/** An icon in the theme's own treatment. */
+function dressed(theme: string, raw: Uint8Array, side: number, cells: number): HTMLCanvasElement | null {
+  if (theme === "jarvis") return sheetTile(raw, side, accent, light);
+  if (theme === "orbita") return orb(raw, side, light);
+  if (theme === "glass") return glassIcon(raw, side, light);
+  if (theme === "sumi") return inkIcon(raw, side, light);
+  if (theme === "bordo") return arenaTile(raw, side);
+  return pixelate(raw, side, cells);
+}
+
 const arts = new Map<string, Promise<HTMLCanvasElement | null>>();
 function art(theme: string, key: string, cells: number): Promise<HTMLCanvasElement | null> {
   const id = `${theme}|${cells}|${key}`;
@@ -69,11 +80,7 @@ function art(theme: string, key: string, cells: number): Promise<HTMLCanvasEleme
       if (theme === "pixel" && /Windows\.Explorer$/.test(key)) return handDrawn("folder");
       if (theme === "pixel" && /645FF040-5081-101B-9F08-00AA002F954E/i.test(key)) return handDrawn("bin");
       const raw = new Uint8Array(await invoke<ArrayBuffer>("desk_icon_image", { key }));
-      if (theme === "jarvis") return sheetTile(raw, 48, accent, light);
-      if (theme === "orbita") return orb(raw, 48, light);
-      if (theme === "glass") return glassIcon(raw, 48, light);
-      if (theme === "sumi") return inkIcon(raw, 48, light);
-      return pixelate(raw, 48, cells);
+      return dressed(theme, raw, 48, cells);
     })().catch(() => null);
     arts.set(id, p);
   }
@@ -86,6 +93,7 @@ function backdrop(theme: string, canvas: HTMLCanvasElement, w: number, h: number
   if (theme === "orbita") return new Orbit(canvas, w, h, seed, light);
   if (theme === "glass") return new Glass(canvas, w, h, light, i * 1.9);
   if (theme === "sumi") return new Sumi(canvas, w, h, seed, light);
+  if (theme === "bordo") return new Arena(canvas, w, h, seed, light);
   return new Scene(canvas, w, h, seed, mascot);
 }
 
@@ -326,6 +334,7 @@ async function bar() {
     orbita: { font: `600 12.5px ${UI}`, text: "#e6ebff", hover: "rgb(190 205 255 / 0.16)", open: "#8f9fe0", front: "#ffcfa3", gap: "#121626", icon: 36 },
     glass: { font: `600 12.5px ${UI}`, text: "#ffffff", hover: "rgb(255 255 255 / 0.18)", open: "rgb(255 255 255 / 0.7)", front: "#ffffff", gap: "", icon: 33 },
     sumi: { font: '600 13px "Sitka Text", Georgia, serif', text: "#e6decb", hover: "rgb(230 222 203 / 0.12)", open: "#9a9284", front: "#e0563f", gap: "#17171c", icon: 38 },
+    bordo: { font: '600 14px Bahnschrift, "Segoe UI", sans-serif', text: "#ffffff", hover: "rgb(255 45 85 / 0.2)", open: "#8d3247", front: "#ec1c44", gap: "#0b0709", icon: 35 },
   };
   const LIGHT: { [K in keyof typeof LOOKS]: Partial<(typeof LOOKS)[K]> } = {
     pixel: { text: "#16302f", hover: "rgb(44 138 114 / 0.24)", open: "#2c8a72", front: "#d9622b", gap: "#f4f8e6" },
@@ -333,6 +342,7 @@ async function bar() {
     orbita: { text: "#1f2358", hover: "rgb(74 78 160 / 0.14)", open: "#7d7fc4", front: "#c2573a", gap: "#efeaff" },
     glass: { text: "#0b1433", hover: "rgb(255 255 255 / 0.4)", open: "rgb(11 20 51 / 0.5)", front: "#0b1433" },
     sumi: { text: "#262224", hover: "rgb(38 34 36 / 0.1)", open: "#6b6260", front: "#c0392b", gap: "#f5efe1" },
+    bordo: { text: "#16090d", hover: "rgb(168 14 46 / 0.14)", open: "#c08793", front: "#b0122f", gap: "#f4f1f2" },
   };
   const look = () => {
     const id = (state && state.theme in LOOKS ? state.theme : "pixel") as keyof typeof LOOKS;
@@ -359,6 +369,43 @@ async function bar() {
       g.fillStyle = light ? "rgb(17 21 26 / 0.3)" : "rgb(233 237 241 / 0.16)";
       g.fillRect(0, 0, w, 1);
       for (let x = 0; x < w; x += 12) g.fillRect(x, 0, 1, x % 120 ? (x % 60 ? 3 : 5) : 8);
+    } else if (state!.theme === "bordo") {
+      const red = light ? "#b0122f" : "#ec1c44";
+      const f = g.createLinearGradient(0, 0, 0, h);
+      f.addColorStop(0, light ? "rgb(236 231 233 / 0.95)" : "rgb(20 11 15 / 0.95)"), f.addColorStop(1, light ? "rgb(222 215 218 / 0.97)" : "rgb(7 4 6 / 0.97)");
+      g.fillStyle = f;
+      g.fillRect(0, 5, w, h);
+      // Two docks with cut corners rise from the bar, edged in light.
+      const k = scale();
+      let at = 0;
+      const top = new Path2D();
+      top.moveTo(-4, 6);
+      for (const r of groups()) {
+        const [x, right] = [r.x / k - 8, Math.min(w + 20, (r.x + r.w) / k + 8)];
+        top.lineTo(x - 5, 6), top.lineTo(x, 1), top.lineTo(right, 1), top.lineTo(right + 5, 6);
+        const dock = new Path2D();
+        dock.moveTo(x - 5, 6), dock.lineTo(x, 1), dock.lineTo(right, 1), dock.lineTo(right + 5, 6), dock.lineTo(right + 5, h), dock.lineTo(x - 5, h);
+        const d = g.createLinearGradient(0, 0, 0, h);
+        d.addColorStop(0, light ? "#ffffff" : "#331019"), d.addColorStop(1, light ? "#eee8ea" : "#12070b");
+        g.fillStyle = d;
+        g.fill(dock);
+        // Slashes on the way to it.
+        g.fillStyle = light ? "#16090d" : "#ffffff";
+        g.globalAlpha = 0.8;
+        for (let i = 0; i < 4; i++) {
+          const sx = x - 26 - i * 9;
+          if (sx > at) g.beginPath(), g.moveTo(sx, h - 14), g.lineTo(sx + 4, h - 14), g.lineTo(sx + 8, h - 21), g.lineTo(sx + 4, h - 21), g.fill();
+        }
+        g.globalAlpha = 1;
+        at = right + 12;
+      }
+      top.lineTo(w + 40, 6);
+      g.save();
+      g.strokeStyle = red;
+      g.lineWidth = 1.6;
+      if (!light) (g.shadowColor = red), (g.shadowBlur = 7 * k);
+      g.stroke(top);
+      g.restore();
     } else if (state!.theme === "orbita") {
       const f = g.createLinearGradient(0, 0, 0, h);
       f.addColorStop(0, light ? "rgb(255 255 255 / 0.5)" : "rgb(34 36 82 / 0.62)");
@@ -397,7 +444,7 @@ async function bar() {
     g.imageSmoothingQuality = "high";
     ground(w, h);
     const L = look();
-    const start = px ? handDrawn("start")! : state.theme === "glass" ? startGlass(light) : state.theme === "sumi" ? startInk(light) : startMark(state.theme, accent, light);
+    const start = px ? handDrawn("start")! : state.theme === "glass" ? startGlass(light) : state.theme === "sumi" ? startInk(light) : state.theme === "bordo" ? startArena() : startMark(state.theme, accent, light);
     docks.postMessage({ bar: String(index), rects: state.theme === "glass" ? groups().map((r) => ({ ...r, x: r.x + state!.x, y: r.y + state!.y })) : [] } satisfies Dock);
     state.buttons.forEach((b, n) => {
       const real = b.rect;
@@ -473,6 +520,49 @@ async function bar() {
     g.restore();
   }
 
+  /** Windows has no icon for some buttons (an open program that is not pinned):
+   *  cut it out of the bar itself, once, and dress it like the others. */
+  const cuts = new Map<string, HTMLCanvasElement | null>();
+  function cut(b: BarState["buttons"][number]): HTMLCanvasElement | null {
+    const s = state!;
+    const id = `${s.theme}|${accent}|${light}|${scale()}|${b.key}`;
+    const had = cuts.get(id);
+    if (had || !b.key) return had ?? null;
+    const side = Math.round(26 * scale());
+    const [x0, y0] = [Math.round(b.rect.x + (b.rect.w - side) / 2), Math.round((s.h - side) / 2)];
+    if (x0 < 0 || y0 < 0 || x0 + side > s.w || img.length < s.w * s.h * 4) return null;
+    // The ground is what the edges reach: a dark icon keeps its inside.
+    const out = new Uint8Array(side * side);
+    const todo: number[] = [];
+    const reach = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= side || y >= side || out[y * side + x] || diff(x0 + x, y0 + y) > 34) return;
+      out[y * side + x] = 1;
+      todo.push(x, y);
+    };
+    for (let i = 0; i < side; i++) reach(i, 0), reach(i, side - 1), reach(0, i), reach(side - 1, i);
+    while (todo.length) {
+      const [y, x] = [todo.pop()!, todo.pop()!];
+      reach(x + 1, y), reach(x - 1, y), reach(x, y + 1), reach(x, y - 1);
+    }
+    const raw = new Uint8Array(side * side * 4);
+    let solid = 0;
+    for (let y = 0; y < side; y++)
+      for (let x = 0; x < side; x++) {
+        const n = y * side + x;
+        if (out[n]) continue;
+        solid++;
+        const rim = !x || !y || x === side - 1 || y === side - 1 || out[n - 1] || out[n + 1] || out[n - side] || out[n + side];
+        const a = rim ? Math.min(1, diff(x0 + x, y0 + y) / 130) : 1;
+        const i = ((y0 + y) * s.w + x0 + x) * 4;
+        for (let c = 0; c < 3; c++) raw[n * 4 + c] = img[i + c] * a;
+        raw[n * 4 + 3] = a * 255;
+      }
+    // Nearly nothing: the button is still coming in. Try at the next image.
+    const pic = solid < side * side * 0.12 ? null : dressed(s.theme, raw, side, 16);
+    if (pic) cuts.set(id, pic);
+    return pic;
+  }
+
   async function update(s: BarState) {
     if (!s.w) return;
     const [raw, next] = await Promise.all([
@@ -481,7 +571,7 @@ async function bar() {
     ]);
     state = s;
     img = new Uint8Array(raw);
-    pics = next;
+    pics = next.map((p, n) => p ?? (s.buttons[n].kind === "app" ? cut(s.buttons[n]) : null));
     draw();
   }
   sayAlive(() => pics.length > 0);

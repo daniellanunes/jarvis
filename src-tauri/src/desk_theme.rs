@@ -26,6 +26,7 @@ pub fn known(theme: &str) -> &str {
         "orbita" => "orbita",
         "glass" => "glass",
         "sumi" => "sumi",
+        "bordo" => "bordo",
         _ => DEFAULT,
     }
 }
@@ -932,6 +933,7 @@ mod tests {
         assert_eq!(known("orbita"), "orbita");
         assert_eq!(known("glass"), "glass");
         assert_eq!(known("sumi"), "sumi");
+        assert_eq!(known("bordo"), "bordo");
         assert_eq!(known(""), DEFAULT);
         assert_eq!(known("<script>"), DEFAULT);
     }

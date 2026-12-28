@@ -83,7 +83,7 @@ html[data-desk="pixel"] .notch-panel :is(button, input, select, textarea, .tt-ca
 }
 
 /* Shared: the page behind the cards shows the panel's own picture. */
-html:is([data-desk="jarvis"], [data-desk="orbita"], [data-desk="glass"], [data-desk="sumi"]):not([data-bg]) .notch-panel .main {
+html:is([data-desk="jarvis"], [data-desk="orbita"], [data-desk="glass"], [data-desk="sumi"], [data-desk="bordo"]):not([data-bg]) .notch-panel .main {
   background: transparent;
 }
 
@@ -645,6 +645,181 @@ html[data-desk="sumi"] .page-title::after {
   border: 0;
   background: linear-gradient(90deg, rgb(var(--stroke)) 0 40%, rgb(var(--stroke) / 0.3) 80%, transparent);
   clip-path: polygon(0 30%, 40% 0, 100% 50%, 45% 100%);
+}
+/* ── Bordô: a gaming HUD ──────────────────────────────────────────────────── */
+html[data-desk="bordo"][data-scheme],
+html[data-desk="bordo"][data-scheme] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: dark;
+  --ink: 255 255 255;
+  --glow: 255 45 85;
+  --bg: #0d0709;
+  --sidebar: #0a0507;
+  --card: #1a0c11;
+  --card-2: #241118;
+  --well: #070405;
+  --text-strong: #ffffff;
+  --text: #f7eef0;
+  --text-2: #d9c3c8;
+  --text-3: #bd9fa6;
+  --muted: #bd9fa6;
+  --accent: #e01e46;
+  --accent-hover: #f23a5f;
+  --accent-fg: #ffffff;
+  --accent-text: #ff7d95;
+  --focus: #ff7d95;
+  --border: rgb(255 90 120 / 0.24);
+  --border-hi: rgb(255 90 120 / 0.5);
+  --font-ui: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --plaque: rgb(24 11 16 / 0.88);
+  --led: #ec1c44;
+  --slash: repeating-linear-gradient(118deg, var(--led) 0 4px, transparent 4.6px 7.4px);
+  --hexes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='96'%3E%3Cpath d='M28 0 56 16v32L28 64 0 48V16zM28 64v32' fill='none' stroke='%23ff2d55' stroke-opacity='.13'/%3E%3C/svg%3E");
+  --rig: var(--hexes), radial-gradient(60% 55% at 100% 100%, rgb(190 14 52 / 0.44), transparent), radial-gradient(50% 45% at 0 0, rgb(150 10 42 / 0.4), transparent), linear-gradient(160deg, #17090e, #0a0507);
+}
+html[data-desk="bordo"][data-scheme="light"],
+html[data-desk="bordo"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: light;
+  --ink: 22 9 13;
+  --glow: 176 18 47;
+  --bg: #f1edee;
+  --sidebar: #16090d;
+  --card: #ffffff;
+  --card-2: #ffffff;
+  --well: #e6dfe1;
+  --text-strong: #12060a;
+  --text: #221016;
+  --text-2: #4c323a;
+  --text-3: #674a52;
+  --muted: #674a52;
+  --accent: #b0122f;
+  --accent-hover: #8d0c24;
+  --accent-text: #a00f2a;
+  --focus: #b0122f;
+  --live: #0c7048;
+  --ok: #0c7048;
+  --border: rgb(22 9 13 / 0.18);
+  --border-hi: rgb(22 9 13 / 0.42);
+  --plaque: rgb(255 255 255 / 0.9);
+  --led: #b0122f;
+  --hexes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='96'%3E%3Cpath d='M28 0 56 16v32L28 64 0 48V16zM28 64v32' fill='none' stroke='%23b0122f' stroke-opacity='.1'/%3E%3C/svg%3E");
+  --rig: var(--hexes), radial-gradient(60% 55% at 100% 100%, rgb(176 18 47 / 0.2), transparent), linear-gradient(160deg, #ffffff, #ebe5e7);
+}
+/* Cut at the two lower corners; the light follows the cut. */
+html[data-desk="bordo"] :is(.notch-pill, .notch-voice-bar) {
+  --k: 13px;
+  background:
+    linear-gradient(225deg, transparent 43%, var(--led) 44%) 0 100% / var(--k) var(--k) no-repeat,
+    linear-gradient(135deg, transparent 43%, var(--led) 44%) 100% 100% / var(--k) var(--k) no-repeat,
+    linear-gradient(rgb(var(--glow) / 0.55) 0 0) 0 0 / 1px calc(100% - var(--k)) no-repeat,
+    linear-gradient(rgb(var(--glow) / 0.55) 0 0) 100% 0 / 1px calc(100% - var(--k)) no-repeat,
+    linear-gradient(0deg, rgb(var(--glow) / 0.3), transparent 60%),
+    var(--bg);
+  border: 0;
+  border-radius: 0 !important;
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, var(--k) 100%, 0 calc(100% - var(--k)));
+}
+/* Floating, or on a side: the upper corners too. */
+html[data-desk="bordo"]:is(.shape-isle, .edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar) {
+  --k: 10px;
+  background:
+    linear-gradient(225deg, transparent 43%, var(--led) 44%) 0 100% / var(--k) var(--k) no-repeat,
+    linear-gradient(135deg, transparent 43%, var(--led) 44%) 100% 100% / var(--k) var(--k) no-repeat,
+    linear-gradient(315deg, transparent 43%, var(--led) 44%) 0 0 / var(--k) var(--k) no-repeat,
+    linear-gradient(45deg, transparent 43%, var(--led) 44%) 100% 0 / var(--k) var(--k) no-repeat,
+    linear-gradient(rgb(var(--glow) / 0.55) 0 0) 0 50% / 1px calc(100% - 2 * var(--k)) no-repeat,
+    linear-gradient(rgb(var(--glow) / 0.55) 0 0) 100% 50% / 1px calc(100% - 2 * var(--k)) no-repeat,
+    linear-gradient(0deg, rgb(var(--glow) / 0.3), transparent 60%),
+    var(--bg);
+  clip-path: polygon(var(--k) 0, calc(100% - var(--k)) 0, 100% var(--k), 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, var(--k) 100%, 0 calc(100% - var(--k)), 0 var(--k));
+}
+html[data-desk="bordo"] .notch-pill:hover {
+  filter: brightness(1.12);
+}
+html[data-desk="bordo"] :is(.notch-pill, .notch-voice-bar) :is(.notch-pill-title, .notch-clock) {
+  font-family: Bahnschrift, "Segoe UI", sans-serif;
+}
+html[data-desk="bordo"] .notch-accent-line {
+  left: 13px;
+  right: 13px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 0;
+  background: var(--led);
+  opacity: 1;
+}
+html[data-desk="bordo"] .notch-panel {
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%);
+}
+html[data-desk="bordo"]:not([data-bg]) .notch-panel {
+  background:
+    linear-gradient(135deg, transparent 47%, var(--led) 48% 53%, transparent 54%) 100% 100% / 26px 26px no-repeat,
+    linear-gradient(var(--led) 0 0) 0 100% / calc(100% - 26px) 2px no-repeat,
+    linear-gradient(rgb(var(--glow) / 0.6) 0 0) 0 0 / 1px 100% no-repeat,
+    linear-gradient(rgb(var(--glow) / 0.6) 0 0) 100% 0 / 1px calc(100% - 26px) no-repeat,
+    var(--rig);
+}
+html[data-desk="bordo"] .notch-panel :is(.card, .tt-card, .brain-card, .prompt-bar, .nw-setting, .bg-option, .home-head-text) {
+  background-color: var(--plaque);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--led);
+  border-radius: 2px;
+  box-shadow: none;
+}
+html[data-desk="bordo"] .home-head-text::before {
+  display: none;
+}
+html[data-desk="bordo"] .notch-panel .bg-option.on {
+  border-color: var(--led);
+  box-shadow: 0 0 0 1px var(--led), 0 0 18px rgb(var(--glow) / 0.4);
+}
+html[data-desk="bordo"] .notch-panel :is(button, input, select, textarea, .bg-thumb, .appearance-seg, .spotify-cover) {
+  border-radius: 2px;
+}
+html[data-desk="bordo"] .notch-panel .filter-chip.on {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+html[data-desk="bordo"] .notch-panel .sidebar.rail {
+  border-radius: 0;
+  border-color: rgb(var(--glow) / 0.45);
+  background: linear-gradient(180deg, #1c0b11, #0a0507);
+}
+html[data-desk="bordo"] .rail .nav-item:not(.active),
+html[data-desk="bordo"] .rail .nav-item:not(.active) .nav-icon {
+  color: #e4cfd4;
+}
+html[data-desk="bordo"] .rail .nav-item.active,
+html[data-desk="bordo"] .rail .nav-item.active .nav-icon {
+  color: #fff;
+}
+html[data-desk="bordo"] .rail .nav-item.active {
+  background: linear-gradient(135deg, #ff3d63, #a80e2e);
+  box-shadow: 0 0 16px rgb(255 45 85 / 0.5);
+}
+html[data-desk="bordo"] .rail :is(.nav-badge, .nav-item.active .nav-badge) {
+  border-radius: 2px;
+  background: #fff;
+  color: #12060a;
+  box-shadow: 0 0 0 2px #0a0507;
+}
+html[data-desk="bordo"] .rail .brand::after {
+  background: #ff2d55;
+}
+html[data-desk="bordo"] .page-title {
+  font-family: Bahnschrift, "Segoe UI", sans-serif;
+  font-weight: 700;
+  font-size: 25px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+html[data-desk="bordo"] .page-title::after {
+  height: 6px;
+  border: 0;
+  border-radius: 0;
+  background: var(--slash);
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-desk="orbita"] .notch-accent-line::after {

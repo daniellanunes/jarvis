@@ -111,7 +111,7 @@ canvas {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 10px;
+  margin: 0 10px 0 2px;
   box-shadow: 0 0 0 2px #ffd275;
 }
 
@@ -407,4 +407,92 @@ html[data-desk="pixel"][data-scheme="light"] .w .meter i {
 html[data-desk="glass"][data-scheme="light"] .icon span {
   color: #0a1434;
   text-shadow: 0 0 3px #fff, 0 0 4px #fff, 0 0 8px #fff;
+}
+
+/* ── Bordô: a HUD. Cut corners, a red edge, meters in blocks ── */
+html[data-desk="bordo"] {
+  --hud: #ec1c44;
+  --hud-1: rgb(34 13 20 / 0.95);
+  --hud-2: rgb(9 5 7 / 0.95);
+  --hud-ink: 255 255 255;
+  --hud-soft: #d3b3ba;
+}
+html[data-desk="bordo"][data-scheme="light"] {
+  --hud: #b0122f;
+  --hud-1: rgb(255 255 255 / 0.97);
+  --hud-2: rgb(238 232 234 / 0.97);
+  --hud-ink: 22 9 13;
+  --hud-soft: #5e3f47;
+}
+html[data-desk="bordo"] canvas {
+  image-rendering: auto;
+}
+html[data-desk="bordo"] .widgets {
+  gap: 12px;
+  font: 400 14px/20px Bahnschrift, "Segoe UI", sans-serif;
+  filter: drop-shadow(0 0 9px rgb(255 30 75 / 0.34));
+}
+html[data-desk="bordo"][data-scheme="light"] .widgets {
+  filter: drop-shadow(0 6px 12px rgb(60 8 22 / 0.28));
+}
+html[data-desk="bordo"] .icon span {
+  font: 600 12.5px/15px Bahnschrift, "Segoe UI", sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 3px #000, 0 0 3px #000, 0 0 6px #000;
+}
+html[data-desk="bordo"][data-scheme="light"] .icon span {
+  color: #16090d;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff;
+}
+html[data-desk="bordo"] .icon.selected span {
+  background: rgb(255 45 85 / 0.32);
+}
+html[data-desk="bordo"] .w {
+  --c1: 16px;
+  padding: 14px 18px 14px 22px;
+  box-shadow: none;
+  color: rgb(var(--hud-ink));
+  clip-path: polygon(0 0, calc(100% - var(--c1)) 0, 100% var(--c1), 100% 100%, var(--c1) 100%, 0 calc(100% - var(--c1)));
+  background:
+    linear-gradient(45deg, transparent 45.5%, var(--hud) 46.5% 54%, transparent 55%) 100% 0 / 17px 17px no-repeat,
+    linear-gradient(45deg, transparent 45.5%, var(--hud) 46.5% 54%, transparent 55%) 0 100% / 17px 17px no-repeat,
+    linear-gradient(var(--hud) 0 0) 0 0 / 4px calc(100% - 16px) no-repeat,
+    linear-gradient(90deg, var(--hud), rgb(255 45 85 / 0.15)) 0 0 / calc(100% - 16px) 1.5px no-repeat,
+    linear-gradient(rgb(var(--hud-ink) / 0.34) 0 0) 100% 100% / calc(100% - 16px) 1px no-repeat,
+    linear-gradient(rgb(var(--hud-ink) / 0.22) 0 0) 100% 100% / 1px calc(100% - 16px) no-repeat,
+    linear-gradient(160deg, var(--hud-1), var(--hud-2));
+}
+html[data-desk="bordo"] .w h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: rgb(var(--hud-ink));
+}
+html[data-desk="bordo"] .w h2::before {
+  content: "";
+  width: 15px;
+  height: 10px;
+  background: repeating-linear-gradient(118deg, var(--hud) 0 3px, transparent 3.5px 5.5px);
+}
+html[data-desk="bordo"] .w .big {
+  font: 700 62px/60px Bahnschrift, "Segoe UI", sans-serif;
+  letter-spacing: -1px;
+  color: rgb(var(--hud-ink));
+}
+html[data-desk="bordo"] .w .dim {
+  color: var(--hud-soft);
+}
+html[data-desk="bordo"] .w .meter,
+html[data-desk="bordo"] .w .meter i {
+  height: 8px;
+  background: repeating-linear-gradient(110deg, rgb(var(--hud-ink) / 0.17) 0 6px, transparent 6.6px 9px);
+}
+html[data-desk="bordo"] .w .meter i {
+  background: repeating-linear-gradient(110deg, var(--hud) 0 6px, transparent 6.6px 9px);
+}
+html[data-desk="bordo"] .w .task::before {
+  box-shadow: 0 0 0 1.5px var(--hud);
 }

@@ -69,7 +69,7 @@ Uma pílula no topo da tela, com o mascote, a música tocando e as informações
 
 **Uma identidade só, em claro ou escuro.** O visual é o de uma folha técnica: linhas finas de 1 px, títulos pequenos em maiúsculas, números em fonte mono e luzes de status em vez de brilhos. Em Ajustes → **Aparência** você escolhe o **Modo** (**Sistema**, que segue o Windows, **Claro** ou **Escuro**), a **cor de destaque** (Lima, Ciano, Âmbar, Violeta ou Grafite) e o **plano de fundo** do painel. O notch em si fica sempre escuro, como a borda da tela. Três formatos: **Notch** (preso à borda), **Ilha** (uma cápsula flutuando, como a Ilha Dinâmica) ou **Aba** (cantos quase retos).
 
-**A área de trabalho no mesmo estilo (Windows).** Em Ajustes → **Área de trabalho**, um tema veste o fundo, os ícones, a barra de tarefas, o menu Iniciar e o notch: **Folha técnica**, **Órbita**, **Liquid Glass**, **Nanquim** ou **Pixel**, todos em claro e escuro. Os ícones e a barra continuam no lugar e com os mesmos cliques, e nada do Windows é alterado: com o tema **Padrão**, ou com o Jarvis fechado, tudo volta ao normal.
+**A área de trabalho no mesmo estilo (Windows).** Em Ajustes → **Área de trabalho**, um tema veste o fundo, os ícones, a barra de tarefas, o menu Iniciar e o notch: **Folha técnica**, **Órbita**, **Liquid Glass**, **Nanquim**, **Bordô** ou **Pixel**, todos em claro e escuro. Os ícones e a barra continuam no lugar e com os mesmos cliques, e nada do Windows é alterado: com o tema **Padrão**, ou com o Jarvis fechado, tudo volta ao normal.
 
 | Claro | Escuro |
 |---|---|
@@ -233,7 +233,7 @@ O Jarvis também roda no Mac (macOS 11 ou mais novo). O build publicado é para 
 
 #### 1. Instalar
 
-1. Baixe `Jarvis_1.3.1_macOS_x64.dmg` na [página de releases](https://github.com/daniellanunes/jarvis/releases).
+1. Baixe `Jarvis_1.4.0_macOS_x64.dmg` na [página de releases](https://github.com/daniellanunes/jarvis/releases).
 2. Abra o `.dmg` e arraste o **Jarvis** para **Aplicativos**. Se já havia um Jarvis lá, escolha **Substituir**.
 3. **Libere o app.** Ele não é assinado com um certificado da Apple, então o macOS bloqueia a primeira abertura ("não pode ser aberto" ou "está danificado"). Rode uma vez no Terminal:
 
@@ -570,7 +570,7 @@ Ajustes → **Notch**:
 | Opção | O que faz |
 |---|---|
 | **Aparência** | **Modo** (*Sistema*, *Claro* ou *Escuro*), **Cor de destaque** (Lima, Ciano, Âmbar, Violeta, Grafite), **Plano de fundo** (Liso, Grade, Pontos, Linhas, *Imagem própria* — JPG, PNG, WebP ou BMP até 15 MB — ou *Papel de parede* do Windows) e **Legibilidade** (o quanto a cor do painel cobre a imagem). Muda na hora, sem reiniciar. |
-| **Área de trabalho** (Windows) | **Tema** (*Padrão*, *Folha técnica*, *Órbita*, *Liquid Glass*, *Nanquim* ou *Pixel*), **Modo** (*Sistema*, *Claro* ou *Escuro*), **Ícones e barra de tarefas**, **Menu Iniciar** e **Widgets**, cada um com a sua chave. |
+| **Área de trabalho** (Windows) | **Tema** (*Padrão*, *Folha técnica*, *Órbita*, *Liquid Glass*, *Nanquim*, *Bordô* ou *Pixel*), **Modo** (*Sistema*, *Claro* ou *Escuro*), **Ícones e barra de tarefas**, **Menu Iniciar** e **Widgets**, cada um com a sua chave. |
 | **Formato do notch** | **Notch** (preso à borda de cima), **Ilha** (cápsula flutuante) ou **Aba** (cantos quase retos). |
 | **Temas da época** | Cartões com a prévia de cada época (o mascote já vestido). **Automático** (padrão): Natal (dezembro), Ano Novo, Carnaval, Páscoa, Festa Junina, Halloween e o seu aniversário (*Seu aniversário*: DD/MM) mudam o notch e o mascote sozinhos — a época dá a cor de destaque, a faixa no topo do painel e o emblema; no dia especial o mascote acena e caem partículas (neve, confete, estrelas). Também dá para escolher uma época na mão, ou **Desligado**. |
 | **Quando o notch aparece** | *Sempre visível* ou *Escondido* (aparece ao passar o mouse na borda de cima ou ao falar com o Jarvis). |

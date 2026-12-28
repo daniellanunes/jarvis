@@ -7,6 +7,7 @@ import { Orbit, Sheet } from "../desk/smooth";
 import { glassStill } from "../desk/glass";
 import { Scene } from "../desk/scene";
 import { Sumi } from "../desk/sumi";
+import { arenaStill } from "../desk/arena";
 import type { Settings } from "../core/state";
 import { h } from "../views/dom";
 
@@ -16,6 +17,7 @@ export const DESK_THEMES = [
   { id: "orbita", name: "Órbita", desc: "Um planeta e suas luas; ícones redondos e vidro escuro." },
   { id: "glass", name: "Liquid Glass", desc: "Vidro de verdade sobre seda, no estilo do macOS: a barra e os widgets dobram a luz." },
   { id: "sumi", name: "Nanquim", desc: "Pintura a tinta: montanhas, névoa e um sol vermelho. A barra some no papel." },
+  { id: "bordo", name: "Bordô", desc: "Setup gamer: placas hexagonais, LED vermelho e o mascote de visor, em preto e branco." },
   { id: "pixel", name: "Pixel", desc: "Um lago em pixel art que muda com a hora, com o seu mascote na fogueira." },
 ] as const;
 
@@ -45,6 +47,7 @@ function thumb(id: string, accent: string, light: boolean): HTMLElement {
     const [w, hgt] = [480, 270];
     if (id === "glass")
       c = glassStill(w, hgt, light, [{ x: 330, y: 22, w: 126, h: 62, radius: 20 }, { x: 330, y: 94, w: 126, h: 48, radius: 18 }, { x: 118, y: 226, w: 244, h: 32, radius: 16 }]);
+    else if (id === "bordo") c = arenaStill(w, hgt, light);
     else {
       c = document.createElement("canvas");
       const scene = id === "pixel" ? new Scene(c, w, hgt, 7) : id === "jarvis" ? new Sheet(c, w, hgt, accent, light) : id === "sumi" ? new Sumi(c, w, hgt, 7, light) : new Orbit(c, w, hgt, 7, light);

@@ -427,3 +427,44 @@ html[data-desk="pixel"] .pic canvas {
 :is(html[data-desk="jarvis"], html[data-desk="pixel"]) .pin .name {
   font-size: 11px;
 }
+
+/* ── Bordô ── */
+html[data-desk="bordo"] .start {
+  --r: 3px;
+  --hover: rgb(var(--glow) / 0.2);
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 30px 100%, 0 calc(100% - 30px));
+  background:
+    linear-gradient(45deg, transparent 47.5%, var(--accent) 48% 52%, transparent 52.5%) 100% 0 / 31px 31px no-repeat,
+    linear-gradient(45deg, transparent 47.5%, var(--accent) 48% 52%, transparent 52.5%) 0 100% / 31px 31px no-repeat,
+    linear-gradient(var(--accent) 0 0) 0 0 / 3px calc(100% - 30px) no-repeat,
+    linear-gradient(var(--accent) 0 0) 0 0 / calc(100% - 30px) 2px no-repeat,
+    linear-gradient(var(--border-hi) 0 0) 100% 100% / calc(100% - 30px) 1px no-repeat,
+    linear-gradient(var(--border-hi) 0 0) 100% 100% / 1px calc(100% - 30px) no-repeat,
+    var(--rig);
+}
+html[data-desk="bordo"] :is(.st-search, .st-btn, .st-power, .st-power button, .st-photo) {
+  border-radius: 3px;
+}
+html[data-desk="bordo"] .st-search {
+  margin-right: 44px;
+  box-shadow: inset 3px 0 var(--accent), inset 0 0 0 1px var(--border-hi);
+}
+html[data-desk="bordo"] .st-body h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+html[data-desk="bordo"] .st-body h2::before {
+  content: "";
+  width: 20px;
+  height: 11px;
+  background: var(--slash);
+}
+html[data-desk="bordo"] .st-foot {
+  padding-left: 40px;
+  border-color: rgb(var(--glow) / 0.5);
+}

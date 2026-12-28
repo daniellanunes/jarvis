@@ -374,3 +374,72 @@ export function startInk(light: boolean): HTMLCanvasElement {
   g.beginPath(), g.arc(48, 48, 10, 0, 7), g.fill();
   return c;
 }
+
+/** The Bordô key: black, two corners cut, lit in red along the bottom. */
+function keycap(S: number, hot: boolean): [HTMLCanvasElement, Path2D] {
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  const shape = (m: number, cut: number) => {
+    const p = new Path2D();
+    p.moveTo(m + cut, m), p.lineTo(S - m, m), p.lineTo(S - m, S - m - cut), p.lineTo(S - m - cut, S - m), p.lineTo(m, S - m), p.lineTo(m, m + cut);
+    p.closePath();
+    return p;
+  };
+  const f = g.createLinearGradient(0, 0, S * 0.35, S);
+  f.addColorStop(0, hot ? "#ff3d63" : "#3a2129"), f.addColorStop(0.5, hot ? "#cf1239" : "#1a0d12"), f.addColorStop(1, hot ? "#7d0a24" : "#0c0609");
+  g.fillStyle = f;
+  g.fillRect(0, 0, S, S);
+  if (!hot) {
+    const lit = g.createRadialGradient(S / 2, S * 1.05, 4, S / 2, S * 1.05, S * 0.75);
+    lit.addColorStop(0, "rgb(255 45 85 / 0.62)"), lit.addColorStop(1, "rgb(255 45 85 / 0)");
+    g.fillStyle = lit;
+    g.fillRect(0, 0, S, S);
+  }
+  const line = g.createLinearGradient(0, 0, 0, S);
+  line.addColorStop(0, hot ? "rgb(255 255 255 / 0.85)" : "rgb(255 255 255 / 0.4)"), line.addColorStop(0.5, hot ? "rgb(255 255 255 / 0.2)" : "rgb(255 45 85 / 0.55)"), line.addColorStop(1, hot ? "#ffffff" : "#ff2d55");
+  g.strokeStyle = line;
+  g.lineWidth = 5;
+  g.stroke(shape(8, 25));
+  return [c, shape(6, 26)];
+}
+
+/** Bordô: the icon through a gradient of black, red and white, on a lit key. */
+export function arenaTile(bgra: Uint8Array, side: number): HTMLCanvasElement | null {
+  const src = plain(bgra, side);
+  if (!src) return null;
+  const [S, P] = [128, 84];
+  const photo = document.createElement("canvas");
+  photo.width = photo.height = P;
+  const k = photo.getContext("2d", { willReadFrequently: true })!;
+  k.imageSmoothingQuality = "high";
+  k.drawImage(src, 0, 0, P, P);
+  const im = k.getImageData(0, 0, P, P);
+  const d = im.data;
+  const lum = (i: number) => (0.36 * d[i] + 0.52 * d[i + 1] + 0.12 * d[i + 2]) / 255;
+  let [lo, hi] = [1, 0];
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 160) (lo = Math.min(lo, lum(i))), (hi = Math.max(hi, lum(i)));
+  // One flat colour is a silhouette: white, so it stands out.
+  const flat = hi - lo < 0.14;
+  const stops = [[138, 14, 44], [232, 40, 80], [255, 255, 255]];
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    let v = flat ? 1 : Math.min(1, Math.max(0, (lum(i) - lo) / (hi - lo)));
+    v = v * v * (3 - 2 * v) * 2;
+    const [a, b] = v < 1 ? [stops[0], stops[1]] : [stops[1], stops[2]];
+    for (let n = 0; n < 3; n++) d[i + n] = a[n] + (b[n] - a[n]) * (v < 1 ? v : v - 1);
+  }
+  k.putImageData(im, 0, 0);
+  const [c, box] = keycap(S, false);
+  c.getContext("2d")!.drawImage(photo, (S - P) / 2, (S - P) / 2);
+  return cutOut(c, box);
+}
+
+/** Its Start button: the four panes leaning forward. */
+export function startArena(): HTMLCanvasElement {
+  const [c, box] = keycap(128, true);
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  for (const [x, y] of [[40, 38], [70, 38], [33, 67], [63, 67]]) g.beginPath(), g.moveTo(x + 6, y), g.lineTo(x + 30, y), g.lineTo(x + 24, y + 24), g.lineTo(x, y + 24), g.fill();
+  return cutOut(c, box);
+}
