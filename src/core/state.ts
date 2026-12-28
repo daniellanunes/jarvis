@@ -270,6 +270,11 @@ export interface Settings {
   jarvisBackground?: string;
   /** How much of the scheme's ground covers a picture background (20–90). */
   jarvisBackgroundDim?: number;
+  /** Área de trabalho: "default" (Windows as it is) | "pixel". */
+  jarvisDeskTheme?: string;
+  jarvisDeskWidgets?: boolean;
+  jarvisDeskIcons?: boolean;
+  jarvisDeskStart?: boolean;
   /** "local": the enrolled "Jarvis" spotted on the PC; "cloud": transcribed sentences. */
   jarvisWakeEngine?: "local" | "cloud";
   /** Local wake word: 0.35 (easier) – 0.7 (stricter). */
@@ -364,6 +369,10 @@ export const DEFAULT_SETTINGS: Settings = {
   jarvisAccent: "lime",
   jarvisBackground: "none",
   jarvisBackgroundDim: 62,
+  jarvisDeskTheme: "default",
+  jarvisDeskWidgets: true,
+  jarvisDeskIcons: true,
+  jarvisDeskStart: true,
   jarvisWakeEngine: "local",
   jarvisWakeThreshold: 0.45,
 };

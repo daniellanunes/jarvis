@@ -198,6 +198,7 @@ pub fn spawn(app: AppHandle) {
                     }
                 }
                 m.moved_for_game = crate::island::game_screen_active();
+                let _ = app.emit_to("desk", "pc-metrics", m.clone());
                 let _ = app.emit_to(crate::island::WINDOW_LABEL, "pc-metrics", m);
             }
             // macOS: CPU from the kernel's tick counters, RAM and disk from

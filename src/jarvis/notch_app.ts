@@ -16,6 +16,7 @@ import "./rail.css";
 import "./notch_accent.css";
 import "./answer.css";
 import "./island.css";
+import { deskTheme, dressGlass, renderDeskThemes } from "./desk_theme";
 import { lineIcon } from "./line_icons";
 import { SEASONS, SEASON_WHEN, activeSeason, nextSeason, seasonGreeting, seasonInfo, type SeasonId } from "./seasons";
 import { attachSeasonCanvas, seasonCountdown, seasonIcon, seasonStrip } from "./season_fx";
@@ -85,7 +86,7 @@ type TabId =
   | "settings";
 
 type OrganizeSubTab = "tasks" | "reminders" | "timers" | "habits" | "routines" | "nicknames" | "clipboard";
-type SettingsSubTab = "brain" | "customize" | "notch";
+type SettingsSubTab = "brain" | "customize" | "notch" | "desk";
 type ProjectsViewMode = "list" | "graph";
 
 interface PendingActionItem extends PendingAction {
@@ -178,7 +179,7 @@ function createDressedMochi(
   engine.bodyColor = hexToRGB(look.color || colorHex || "#f4f4f5");
   engine.bodyFinish = mochiFinish;
   engine.species = look.species ?? mochiSpecies;
-  engine.pixel = look.pixel ?? mochiPixel;
+  engine.pixel = look.pixel ?? (mochiPixel || mochiThemePixel);
   // Many at once (the picker): the light 3D body, at rest.
   engine.spriteLite = opts.lite ?? false;
   engine.setState(state, true);
@@ -269,7 +270,7 @@ function tickDressedMochis(dt: number, colorHex: string, outfit: Outfit, state: 
     m.engine.bodyColor = hexToRGB(m.ownColor || colorHex || "#f4f4f5");
     m.engine.bodyFinish = mochiFinish;
     m.engine.species = m.ownSpecies ?? mochiSpecies;
-    m.engine.pixel = m.ownPixel ?? mochiPixel;
+    m.engine.pixel = m.ownPixel ?? (mochiPixel || mochiThemePixel);
     m.engine.setOutfit(m.ownOutfit ?? outfit, true);
     m.engine.setState(m.pose ?? (m.ownOutfit ? "idle" : m.role ? lifeState : state));
     m.engine.update(dt);
@@ -377,6 +378,8 @@ let mochiFinish: BodyFinish = "solid";
 /** The character and style every dressed mascot is drawn as (data.mochiSpecies / mochiPixel). */
 let mochiSpecies: Species = "mochi";
 let mochiPixel = false;
+/** The Pixel desktop theme draws the mascot in pixels, whatever his own style. */
+let mochiThemePixel = false;
 /** Windows' light/dark preference ("Sistema" follows it). */
 const systemDark = typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: dark)") : undefined;
 /** The picture behind the panel (own image or Windows wallpaper), as a data: URL. */
@@ -1094,6 +1097,12 @@ export async function startJarvisNotch(root: HTMLElement) {
     if (bg === "none") delete html.dataset.bg;
     else html.dataset.bg = bg === "image" || bg === "wallpaper" ? "photo" : bg;
     void loadBackgroundImage();
+    // The desktop's theme dresses the notch too (Windows only).
+    const desk = IS_MAC ? "default" : deskTheme(State.settings);
+    if (desk === "default") delete html.dataset.desk;
+    else html.dataset.desk = desk;
+    dressGlass(desk, resolvedScheme() === "light");
+    mochiThemePixel = desk === "pixel";
     const cl = html.classList;
     const shape = State.settings.jarvisNotchShape || "notch";
     const edge = State.settings.jarvisNotchEdge || "top";
@@ -1122,6 +1131,8 @@ export async function startJarvisNotch(root: HTMLElement) {
     return systemDark && !systemDark.matches ? "light" : "dark";
   }
   function backgroundKind(): string {
+    // A desktop theme brings its own panel; a photo under it would dull it.
+    if (!IS_MAC && deskTheme(State.settings) !== "default") return "none";
     return State.settings.jarvisBackground || "none";
   }
   async function loadBackgroundImage(force = false) {
@@ -1166,7 +1177,8 @@ export async function startJarvisNotch(root: HTMLElement) {
   function renderAppearance(): HTMLElement {
     const scheme = State.settings.jarvisScheme ?? "system";
     const accent = State.settings.jarvisAccent || "lime";
-    const kind = backgroundKind();
+    const kind = State.settings.jarvisBackground || "none";
+    const themed = !IS_MAC && deskTheme(State.settings) !== "default";
     const set = async (patch: Partial<Settings>) => {
       await saveSettings({ ...State.settings, ...patch });
       applyTheme();
@@ -1251,6 +1263,7 @@ export async function startJarvisNotch(root: HTMLElement) {
         "div",
         {},
         h("div", { class: "tt-card-title", text: "Plano de fundo" }),
+        themed ? h("div", { class: "tt-hint", style: "margin:0 0 8px", text: "O tema da área de trabalho usa o próprio fundo. Este volta com o tema Padrão." }) : "",
         h(
           "div",
           { class: "bg-grid" },
@@ -4260,11 +4273,33 @@ export async function startJarvisNotch(root: HTMLElement) {
         text: "Mascote",
         onclick: () => { settingsSubTab = "customize"; render(); },
       }),
+      IS_MAC
+        ? ""
+        : h("button", {
+            class: `filter-chip ${settingsSubTab === "desk" ? "on" : ""}`,
+            text: "Área de trabalho",
+            onclick: () => { settingsSubTab = "desk"; render(); },
+          }),
     );
 
     if (settingsSubTab === "notch") {
       main.append(h("div", { class: "row between" }, h("div", { class: "page-title", text: "Ajustes" }), subNav), renderUpdateCard());
       renderNotchSettings(main);
+      return;
+    }
+
+    if (settingsSubTab === "desk") {
+      const accent = ACCENTS.find((a) => a.id === (State.settings.jarvisAccent || "lime")) ?? ACCENTS[0];
+      main.append(
+        h("div", { class: "row between" }, h("div", { class: "page-title", text: "Ajustes" }), subNav),
+        renderUpdateCard(),
+        sectionHead("Tema da área de trabalho"),
+        ...renderDeskThemes(State.settings, resolvedScheme() === "light" ? accent.light : accent.dark, resolvedScheme() === "light", async (patch) => {
+          await saveSettings({ ...State.settings, ...patch });
+          applyTheme();
+          render();
+        }),
+      );
       return;
     }
 
@@ -5563,7 +5598,7 @@ export async function startJarvisNotch(root: HTMLElement) {
           trackLabel
             ? h("span", {
                 class: "notch-pill-title",
-                style: "max-width:200px;font-size:11px;color:#d1d5db",
+                style: "max-width:200px;font-size:11px;color:var(--pill-song,#d1d5db)",
                 text: trackLabel,
               })
             : "",

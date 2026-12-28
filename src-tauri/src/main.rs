@@ -167,6 +167,14 @@ fn main() {
             openjarvis_lib::elevation::on_uninstall();
             std::process::exit(0);
         }
+        // The themed desktop's helper: puts Windows' icons and taskbar back when
+        // the app (its pid) ends, then exits.
+        if let Some(i) = args.iter().position(|a| a == openjarvis_lib::desk_theme::RESTORE_ARG) {
+            if let Some(pid) = args.get(i + 1).and_then(|p| p.parse().ok()) {
+                openjarvis_lib::desk_theme::restore_after(pid);
+            }
+            std::process::exit(0);
+        }
         ensure_uac_elevation();
     }
     openjarvis_lib::run()

@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What OpenJarvis's windows are allowed to do. Everything that touches the OS goes through OpenJarvis's own commands.",
-  "windows": ["island", "settings", "mochi"],
+  "windows": ["island", "settings", "mochi", "desk", "deskbar-*", "deskstart"],
   "permissions": ["core:default", "autostart:default"]
 }

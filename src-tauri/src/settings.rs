@@ -208,6 +208,14 @@ pub struct Settings {
     pub jarvis_background: String,
     /// How much of the scheme's ground covers a picture background (20–90 %).
     pub jarvis_background_dim: u32,
+    /// Ajustes → Área de trabalho: "default" (Windows as it is) | "pixel".
+    pub jarvis_desk_theme: String,
+    /// The theme's widgets on the desktop.
+    pub jarvis_desk_widgets: bool,
+    /// The theme's own icons, on the desktop and the taskbar.
+    pub jarvis_desk_icons: bool,
+    /// The theme's own Start menu in place of Windows'.
+    pub jarvis_desk_start: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -328,6 +336,10 @@ impl Default for Settings {
             jarvis_accent: "lime".into(),
             jarvis_background: "none".into(),
             jarvis_background_dim: 62,
+            jarvis_desk_theme: "default".into(),
+            jarvis_desk_widgets: true,
+            jarvis_desk_icons: true,
+            jarvis_desk_start: true,
         }
     }
 }
@@ -722,7 +734,11 @@ mod tests {
   "jarvisScheme": "light",
   "jarvisAccent": "cyan",
   "jarvisBackground": "grid",
-  "jarvisBackgroundDim": 40
+  "jarvisBackgroundDim": 40,
+  "jarvisDeskTheme": "pixel",
+  "jarvisDeskWidgets": false,
+  "jarvisDeskIcons": false,
+  "jarvisDeskStart": false
 }"##;
 
     fn custom() -> Value {
@@ -1192,6 +1208,10 @@ mod tests {
                 "jarvisAccent",
                 "jarvisBackground",
                 "jarvisBackgroundDim",
+                "jarvisDeskTheme",
+                "jarvisDeskWidgets",
+                "jarvisDeskIcons",
+                "jarvisDeskStart",
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);

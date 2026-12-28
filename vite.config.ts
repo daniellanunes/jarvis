@@ -65,6 +65,7 @@ export default defineConfig({
         dashboard: resolve(__dirname, "dashboard.html"),
         settings: resolve(__dirname, "settings.html"),
         mochi: resolve(__dirname, "mochi.html"),
+        desk: resolve(__dirname, "desk.html"),
       },
     },
   },

@@ -1,0 +1,881 @@
+/* The notch and the panel dressed as the desktop theme (Ajustes → Área de
+   trabalho): html[data-desk]. Loaded last. "Padrão" sets nothing. */
+
+@font-face {
+  font-family: "Jarvis Pixel";
+  src: url("../desk/jarvis-pixel.ttf") format("truetype");
+}
+
+/* ── Pixel ────────────────────────────────────────────────────────────────── */
+html[data-desk="pixel"][data-scheme],
+html[data-desk="pixel"][data-scheme] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: dark;
+  --ink: 214 240 232;
+  --bg: #0e1428;
+  --sidebar: #0b1020;
+  --card: #151e38;
+  --card-2: #1b2746;
+  --well: #0a0f1e;
+  --text-strong: #fff8e0;
+  --text: #e9f3e4;
+  --text-2: #b9cfcb;
+  --text-3: #8fa9ab;
+  --muted: #8fa9ab;
+  --accent: #7df0c4;
+  --accent-hover: #a5f7d8;
+  --accent-fg: #0e1428;
+  --accent-text: #7df0c4;
+  --focus: #7df0c4;
+  --border: rgb(125 240 196 / 0.2);
+  --border-hi: rgb(125 240 196 / 0.42);
+  --font-ui: "Cascadia Mono", Consolas, monospace;
+}
+html[data-desk="pixel"] :is(.notch-pill, .notch-voice-bar) {
+  --p: 3px;
+  background: #0e1428 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 calc(-1 * var(--p)) #2c8a72, inset var(--p) 0 #43c79b, inset calc(-1 * var(--p)) 0 #2c8a72 !important;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - var(--p)) 100%, var(--p) 100%, var(--p) calc(100% - var(--p)), 0 calc(100% - var(--p)));
+}
+/* Floating, or on a side: a frame all around. */
+html[data-desk="pixel"]:is(.shape-isle, .edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar) {
+  box-shadow: inset 0 var(--p) #43c79b, inset 0 calc(-1 * var(--p)) #2c8a72, inset var(--p) 0 #43c79b, inset calc(-1 * var(--p)) 0 #2c8a72 !important;
+  clip-path: polygon(var(--p) 0, calc(100% - var(--p)) 0, calc(100% - var(--p)) var(--p), 100% var(--p), 100% calc(100% - var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - var(--p)) 100%, var(--p) 100%, var(--p) calc(100% - var(--p)), 0 calc(100% - var(--p)), 0 var(--p), var(--p) var(--p));
+}
+html[data-desk="pixel"] .notch-pill:hover {
+  background: #16203c !important;
+}
+html[data-desk="pixel"] :is(.notch-pill, .notch-voice-bar) :is(.notch-pill-title, .notch-clock, .notch-pill-right) {
+  font-family: "Jarvis Pixel", monospace;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* The wide letters must not push the clock out. */
+html[data-desk="pixel"] .notch-pill :is(.nw-net, .nw-rain, .nw-weather, .nw-meter-k, .nw-meter-v) {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+}
+html[data-desk="pixel"] .notch-pill:has(.nw-meter) .notch-pill-title {
+  max-width: 112px !important;
+}
+html[data-desk="jarvis"] .notch-pill:has(.nw-meter) .notch-pill-title {
+  max-width: 132px !important;
+}
+html[data-desk="pixel"] .notch-accent-line {
+  display: none;
+}
+html[data-desk="pixel"] .page-title {
+  font-family: "Jarvis Pixel", monospace;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+html[data-desk="pixel"] .notch-panel {
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 3px #2c8a72, 0 24px 64px rgb(0 0 0 / 0.55);
+  padding: 3px;
+}
+html[data-desk="pixel"] .notch-panel :is(button, input, select, textarea, .tt-card, .brain-card, .bg-thumb, .nw-switch, .nw-knob, .status-dot) {
+  border-radius: 0;
+}
+
+/* Shared: the page behind the cards shows the panel's own picture. */
+html:is([data-desk="jarvis"], [data-desk="orbita"], [data-desk="glass"], [data-desk="sumi"]):not([data-bg]) .notch-panel .main {
+  background: transparent;
+}
+
+/* ── Órbita: a window on space ─────────────────────────────────────────────── */
+html[data-desk="orbita"][data-scheme],
+html[data-desk="orbita"][data-scheme] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: dark;
+  --ink: 214 224 255;
+  --bg: #0f1230;
+  --sidebar: #0b0e26;
+  --card: #1b2050;
+  --card-2: #242a63;
+  --well: #0a0c22;
+  --text-strong: #ffffff;
+  --text: #e6ebff;
+  --text-2: #b9c3ec;
+  --text-3: #a0aad8;
+  --muted: #a0aad8;
+  --accent: #ffcfa3;
+  --accent-hover: #ffe0c2;
+  --accent-fg: #1a1233;
+  --accent-text: #ffcfa3;
+  --focus: #9fc6ff;
+  --border: rgb(190 205 255 / 0.16);
+  --border-hi: rgb(201 214 255 / 0.34);
+  --stars: radial-gradient(1.2px 1.2px at 22px 31px, #fff, transparent), radial-gradient(1px 1px at 91px 78px, #cfdcff, transparent), radial-gradient(1.4px 1.4px at 148px 22px, #ffe2c4, transparent), radial-gradient(1px 1px at 61px 124px, #fff9, transparent), radial-gradient(1px 1px at 176px 109px, #fff, transparent), radial-gradient(0.9px 0.9px at 118px 151px, #cfdcffaa, transparent);
+}
+html[data-desk="orbita"] :is(.notch-pill, .notch-voice-bar) {
+  background: var(--stars) 0 0 / 200px 170px, radial-gradient(70% 260% at 88% 130%, rgb(196 106 160 / 0.62), transparent 70%), radial-gradient(90% 260% at 12% -80%, #575bc0 0%, transparent 72%), #0d1029;
+  border: 1px solid rgb(201 214 255 / 0.34);
+  box-shadow: 0 8px 26px rgb(66 60 170 / 0.45), inset 0 -1px 10px rgb(143 159 255 / 0.22);
+}
+html[data-desk="orbita"]:not(.shape-isle, .edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar:not(.answer-card)) {
+  border-top: 0;
+  border-radius: 0 0 22px 22px;
+}
+html[data-desk="orbita"].shape-isle :is(.notch-pill, .notch-voice-bar:not(.answer-card)) {
+  border-radius: 24px;
+}
+html[data-desk="orbita"] .notch-pill:hover {
+  border-color: rgb(255 207 163 / 0.7);
+}
+/* The mascot is the planet: a ring turns around him. */
+html[data-desk="orbita"] :is(.notch-pill, .notch-voice-bar) .notch-mochi-slot,
+html[data-desk="orbita"] .rail .brand-mochi {
+  position: relative;
+  overflow: visible;
+}
+html[data-desk="orbita"] :is(.notch-pill, .notch-voice-bar) .notch-mochi-slot::after,
+html[data-desk="orbita"] .rail .brand-mochi::after {
+  content: "";
+  position: absolute;
+  inset: 28% -20%;
+  border: 2px solid #ffcfa3;
+  border-top-color: transparent;
+  border-radius: 50%;
+  transform: rotate(-17deg);
+  pointer-events: none;
+}
+/* A moon runs along the bottom edge in place of the line. */
+html[data-desk="orbita"] .notch-accent-line {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(201 214 255 / 0.55), transparent);
+  opacity: 1;
+}
+html[data-desk="orbita"] .notch-accent-line::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffcfa3;
+  box-shadow: 0 0 8px 1px #ffcfa3;
+  animation: desk-moon 26s ease-in-out infinite alternate;
+}
+@keyframes desk-moon {
+  to { left: calc(100% - 5px); }
+}
+html[data-desk="orbita"] .notch-panel {
+  border-radius: 0 0 28px 28px;
+  border-color: rgb(201 214 255 / 0.28);
+}
+html[data-desk="orbita"]:not([data-bg]) .notch-panel {
+  background:
+    var(--stars) 0 0 / 200px 170px,
+    radial-gradient(circle at calc(100% + 40px) calc(100% + 60px), #ffe0b8 0, #e39f7d 90px, #a45a86 170px, #5b2f73 239px, transparent 241px),
+    radial-gradient(circle at calc(100% + 40px) calc(100% + 60px), transparent 318px, rgb(255 207 163 / 0.3) 319px, transparent 321px, transparent 420px, rgb(201 214 255 / 0.2) 421px, transparent 423px, transparent 560px, rgb(201 214 255 / 0.13) 561px, transparent 563px),
+    radial-gradient(60% 80% at 100% 100%, rgb(196 106 160 / 0.35), transparent),
+    radial-gradient(70% 70% at 15% 0%, #37399a 0%, transparent 75%),
+    #0d1030;
+}
+html[data-desk="orbita"] .notch-panel :is(.card, .tt-card, .brain-card, .prompt-bar, .nw-setting, .bg-option, .home-head-text) {
+  background-color: rgb(30 35 88 / 0.8);
+  border-color: rgb(201 214 255 / 0.2);
+  border-radius: 20px;
+  box-shadow: inset 0 1px rgb(223 232 255 / 0.14);
+}
+html[data-desk="orbita"] .home-head-text::before {
+  background: #1b2052;
+}
+html[data-desk="orbita"] .notch-panel :is(.filter-chip, .icon-btn, .pill-btn, .primary, .link-btn) {
+  border-radius: 99px;
+}
+/* The tabs go round a curved orbit; the open one is the planet. */
+html[data-desk="orbita"] .notch-panel .sidebar.rail {
+  border-radius: 34px;
+  border-color: rgb(201 214 255 / 0.24);
+  background: linear-gradient(180deg, rgb(87 91 192 / 0.4), rgb(11 14 38 / 0.72));
+}
+html[data-desk="orbita"] .rail .nav-item {
+  border-radius: 50%;
+}
+html[data-desk="orbita"] .rail .nav-item.active {
+  width: 35px;
+  background: radial-gradient(circle at 34% 28%, #ffe9cf, #e39f7d 48%, #7c447a);
+  box-shadow: 0 0 18px rgb(227 159 125 / 0.55), 0 0 0 4px rgb(201 214 255 / 0.1);
+}
+html[data-desk="orbita"] .page-title {
+  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-weight: 300;
+  font-size: 24px;
+  letter-spacing: 0;
+}
+html[data-desk="orbita"] .page-title::after {
+  display: none;
+}
+
+/* ── Folha técnica: a drawing sheet ────────────────────────────────────────── */
+html[data-desk="jarvis"][data-scheme] {
+  --grid: rgb(var(--ink) / 0.045);
+  --grid-hi: rgb(var(--ink) / 0.07);
+}
+html[data-desk="jarvis"] :is(.notch-pill, .notch-voice-bar) {
+  --grid: rgb(var(--ink) / 0.05);
+  background: repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 8px), repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 8px), #0b0d10;
+  border: 1px solid rgb(var(--ink) / 0.26);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.4);
+}
+html[data-desk="jarvis"]:not(.shape-isle, .edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar) {
+  border-top: 0;
+}
+html[data-desk="jarvis"] :is(.notch-pill, .notch-voice-bar),
+html[data-desk="jarvis"].shape-isle :is(.notch-pill, .notch-voice-bar) {
+  border-radius: 0 !important;
+}
+/* Corner marks in the accent, as on a drawing. */
+html[data-desk="jarvis"] :is(.notch-pill, .notch-voice-bar)::before,
+html[data-desk="jarvis"] .notch-panel :is(.card, .tt-card, .brain-card, .home-head-text)::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--accent) 0 0) 0 100% / 10px 2px, linear-gradient(var(--accent) 0 0) 0 100% / 2px 10px,
+    linear-gradient(var(--accent) 0 0) 100% 100% / 10px 2px, linear-gradient(var(--accent) 0 0) 100% 100% / 2px 10px;
+  background-repeat: no-repeat;
+}
+/* The bottom edge is a ruler. */
+html[data-desk="jarvis"] .notch-accent-line {
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 5px;
+  border-radius: 0;
+  opacity: 0.9;
+  background:
+    repeating-linear-gradient(90deg, var(--accent) 0 1px, transparent 1px 40px) 0 100% / 100% 5px no-repeat,
+    repeating-linear-gradient(90deg, rgb(var(--ink) / 0.4) 0 1px, transparent 1px 8px) 0 100% / 100% 3px no-repeat;
+}
+html[data-desk="jarvis"] :is(.notch-pill, .notch-voice-bar) :is(.notch-pill-title, .notch-clock) {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+html[data-desk="jarvis"] .notch-clock {
+  padding-left: 10px;
+  border-left: 1px solid rgb(var(--ink) / 0.3);
+  color: var(--accent);
+}
+html[data-desk="jarvis"] .notch-panel {
+  border-radius: 0;
+  border-color: rgb(var(--ink) / 0.24);
+}
+html[data-desk="jarvis"]:not([data-bg]) .notch-panel {
+  background:
+    repeating-linear-gradient(90deg, rgb(var(--ink) / 0.3) 0 1px, transparent 1px 10px) 0 0 / 100% 4px no-repeat,
+    repeating-linear-gradient(90deg, rgb(var(--ink) / 0.4) 0 1px, transparent 1px 100px) 0 0 / 100% 9px no-repeat,
+    repeating-linear-gradient(90deg, var(--grid-hi) 0 1px, transparent 1px 100px),
+    repeating-linear-gradient(0deg, var(--grid-hi) 0 1px, transparent 1px 100px),
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 20px),
+    var(--bg);
+}
+html[data-desk="jarvis"] .notch-panel :is(button, input, select, textarea, .card, .tt-card, .brain-card, .prompt-bar, .nw-setting, .bg-option, .bg-thumb, .home-head-text, .spotify-cover) {
+  border-radius: 0;
+}
+html[data-desk="jarvis"] .notch-panel :is(.card, .tt-card, .brain-card, .home-head-text) {
+  position: relative;
+}
+html[data-desk="jarvis"] .notch-panel :is(.card, .tt-card, .brain-card, .prompt-bar, .nw-setting, .bg-option, .home-head-text) {
+  border: 1px solid rgb(var(--ink) / 0.2);
+}
+html[data-desk="jarvis"] .notch-panel :is(.sec-title, .tt-card-title, .filter-chip) {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0;
+}
+html[data-desk="jarvis"] .page-title {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-weight: 400;
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+html[data-desk="jarvis"] .notch-panel :is(.bg-option.on, .filter-chip.on) {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+/* The rail: a strip of instruments; the open tab is outlined, not filled. */
+html[data-desk="jarvis"] .notch-panel .sidebar.rail {
+  border-radius: 0;
+  border-color: rgb(var(--ink) / 0.24);
+  background: repeating-linear-gradient(0deg, rgb(var(--ink) / 0.3) 0 1px, transparent 1px 10px) 100% 0 / 4px 100% no-repeat, var(--sidebar);
+}
+html[data-desk="jarvis"] .rail .nav-item.active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent), inset 3px 0 0 var(--accent);
+  color: var(--accent-text);
+}
+html[data-desk="jarvis"] .rail .nav-item.active .nav-icon {
+  color: var(--accent-text);
+}
+html[data-desk="jarvis"] .rail .nav-badge {
+  border-radius: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+}
+html[data-desk="jarvis"] .rail .brand-mochi {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.2);
+}
+
+/* ── Liquid Glass: sheets of glass over the desktop's own silk ─────────────── */
+html[data-desk="glass"][data-scheme],
+html[data-desk="glass"][data-scheme] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: dark;
+  --ink: 255 255 255;
+  --bg: #0c1c42;
+  --sidebar: rgb(255 255 255 / 0.1);
+  --card: rgb(255 255 255 / 0.1);
+  --card-2: #1c3268;
+  --well: rgb(3 10 34 / 0.34);
+  --text-strong: #ffffff;
+  --text: #f3f7ff;
+  --text-2: #d3def6;
+  --text-3: #b7c6e8;
+  --muted: #b7c6e8;
+  --accent: #6fbcff;
+  --accent-hover: #93cdff;
+  --accent-fg: #04122e;
+  --accent-text: #9ad1ff;
+  --focus: #9ad1ff;
+  --border: rgb(255 255 255 / 0.16);
+  --border-hi: rgb(255 255 255 / 0.34);
+  --veil: rgb(4 11 36 / 0.42);
+  --pane: linear-gradient(150deg, rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.06) 46%, rgb(255 255 255 / 0.1));
+  /* Lit from the top left: the rim fades on the way and returns at the far corner. */
+  --rim: inset 1px 1px 0.5px rgb(255 255 255 / 0.5), inset -1px -1px 0.5px rgb(255 255 255 / 0.2), inset 0 0 14px rgb(255 255 255 / 0.07);
+  --lift: 0 10px 30px rgb(2 8 30 / 0.28);
+}
+html[data-desk="glass"][data-scheme="light"],
+html[data-desk="glass"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: light;
+  --ink: 14 26 62;
+  --bg: #e4f0ff;
+  --sidebar: rgb(255 255 255 / 0.4);
+  --card: rgb(255 255 255 / 0.42);
+  --card-2: #ffffff;
+  --well: rgb(255 255 255 / 0.5);
+  --text-strong: #081230;
+  --text: #131f47;
+  --text-2: #303d68;
+  --text-3: #435079;
+  --muted: #435079;
+  --accent: #0a63e0;
+  --accent-hover: #0954be;
+  --accent-fg: #ffffff;
+  --accent-text: #0a50b8;
+  --focus: #0a63e0;
+  --live: #047a55;
+  --ok: #047a55;
+  --border: rgb(14 26 62 / 0.12);
+  --border-hi: rgb(14 26 62 / 0.26);
+  --veil: rgb(240 247 255 / 0.36);
+  --pane: linear-gradient(150deg, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.34) 46%, rgb(255 255 255 / 0.46));
+  --rim: inset 1px 1px 0.5px #fff, inset -1px -1px 0.5px rgb(255 255 255 / 0.75), inset 0 0 14px rgb(255 255 255 / 0.4);
+  --lift: 0 10px 28px rgb(40 80 160 / 0.16);
+}
+/* The strip of silk that is really behind the notch, as on the desktop. */
+html[data-desk="glass"] :is(.notch-pill, .notch-voice-bar) {
+  background: var(--pane), linear-gradient(var(--veil), var(--veil)), var(--glass-wall, none) 50% 0 / 1920px 1080px, var(--bg);
+  border: 0;
+  box-shadow: var(--rim), 0 8px 26px rgb(2 8 30 / 0.34);
+}
+html[data-desk="glass"]:not(.shape-isle, .edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar:not(.answer-card)) {
+  border-radius: 0 0 20px 20px;
+}
+html[data-desk="glass"].shape-isle :is(.notch-pill, .notch-voice-bar:not(.answer-card)) {
+  border-radius: 24px;
+}
+html[data-desk="glass"] .notch-pill:hover {
+  filter: brightness(1.08);
+}
+html[data-desk="glass"] .notch-accent-line {
+  display: none;
+}
+html[data-desk="glass"] .notch-panel {
+  border: 0;
+  border-radius: 0 0 32px 32px;
+  background: linear-gradient(var(--veil), var(--veil)), var(--glass-wall, none) 50% 40% / cover, var(--bg);
+}
+html[data-desk="glass"] .notch-panel .main {
+  scrollbar-color: rgb(var(--ink) / 0.3) transparent;
+}
+html[data-desk="glass"] .notch-panel :is(.card, .tt-card, .brain-card, .prompt-bar, .nw-setting, .bg-option, .home-head-text, .sidebar.rail) {
+  background: var(--pane);
+  border-color: transparent;
+  box-shadow: var(--rim), var(--lift);
+  backdrop-filter: blur(16px) saturate(1.5);
+}
+html[data-desk="glass"] .notch-panel :is(.card, .tt-card, .brain-card, .nw-setting, .bg-option, .home-head-text) {
+  border-radius: 24px;
+}
+html[data-desk="glass"] .home-head-text::before {
+  display: none;
+}
+html[data-desk="glass"] .notch-panel .prompt-bar {
+  border-radius: 99px;
+}
+html[data-desk="glass"] .notch-panel .prompt-bar .circle-btn {
+  border-radius: 50%;
+}
+html[data-desk="glass"] .notch-panel .bg-option.on {
+  box-shadow: var(--rim), 0 0 0 2px var(--accent), var(--lift);
+}
+html[data-desk="glass"] .notch-panel .bg-thumb {
+  border-radius: 17px;
+}
+html[data-desk="glass"] .notch-panel :is(.filter-chip, .appearance-seg, .appearance-seg button) {
+  border-radius: 99px;
+}
+html[data-desk="glass"] .notch-panel :is(.filter-chip, .appearance-seg) {
+  background: var(--pane);
+  border-color: transparent;
+  box-shadow: var(--rim);
+}
+html[data-desk="glass"] .notch-panel .filter-chip.on {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+html[data-desk="glass"] .notch-panel .sidebar.rail {
+  border-radius: 34px;
+}
+html[data-desk="glass"] .rail .nav-item {
+  border-radius: 99px;
+}
+html[data-desk="glass"] .rail .nav-item.active {
+  background: linear-gradient(150deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.2));
+  box-shadow: var(--rim), 0 4px 14px rgb(2 8 30 / 0.24);
+  color: var(--text-strong);
+}
+html[data-desk="glass"][data-scheme="light"] .rail .nav-item.active {
+  background: #fff;
+  color: var(--accent);
+}
+html[data-desk="glass"] .rail .nav-item.active .nav-icon {
+  color: inherit;
+}
+html[data-desk="glass"] .rail :is(.nav-badge, .nav-item.active .nav-badge) {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: none;
+}
+html[data-desk="glass"] .rail .status-dot {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6);
+}
+html[data-desk="glass"] .page-title {
+  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-weight: 700;
+  font-size: 23px;
+}
+html[data-desk="glass"] .page-title::after,
+html[data-desk="glass"] .rail .brand::after {
+  display: none;
+}
+
+/* ── Nanquim: ink on paper ────────────────────────────────────────────────── */
+html[data-desk="sumi"][data-scheme],
+html[data-desk="sumi"][data-scheme] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: light;
+  --ink: 38 34 36;
+  --bg: #f1e9d8;
+  --sidebar: #ebe1cc;
+  --card: #f8f2e5;
+  --card-2: #fdf9f0;
+  --well: #e8dec8;
+  --text-strong: #171314;
+  --text: #262224;
+  --text-2: #4a4344;
+  --text-3: #655b59;
+  --muted: #655b59;
+  --accent: #b8321f;
+  --accent-hover: #97271a;
+  --accent-fg: #fdf6e8;
+  --accent-text: #a52c1b;
+  --focus: #b8321f;
+  --live: #2f6b4a;
+  --ok: #2f6b4a;
+  --warn: #8a5208;
+  --border: rgb(var(--stroke) / 0.3);
+  --border-hi: rgb(var(--stroke) / 0.6);
+  --font-ui: "Sitka Text", "Segoe UI", serif;
+  /* Drawn by hand: no two corners alike. */
+  --hand: 22px 9px 18px 7px / 9px 20px 8px 17px;
+  --hand-2: 8px 20px 9px 16px / 18px 8px 20px 9px;
+  --stroke: 38 34 36;
+  --paper-hi: #f5efe1;
+  --paper-lo: #ece2cd;
+  --sheet: rgb(252 247 236 / 0.8);
+  --sun: rgb(201 58 43 / 0.2);
+  --fibre: repeating-linear-gradient(12deg, rgb(120 96 66 / 0.035) 0 1px, transparent 1px 7px), repeating-linear-gradient(-9deg, rgb(120 96 66 / 0.03) 0 1px, transparent 1px 11px);
+}
+html[data-desk="sumi"][data-scheme="dark"],
+html[data-desk="sumi"][data-scheme="dark"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: dark;
+  --ink: 230 222 203;
+  --bg: #1b1b21;
+  --sidebar: #17171c;
+  --card: #24242b;
+  --card-2: #2c2c34;
+  --well: #121216;
+  --text-strong: #faf4e6;
+  --text: #ece4d2;
+  --text-2: #cbc2af;
+  --text-3: #aaa292;
+  --muted: #aaa292;
+  --accent: #d9472f;
+  --accent-hover: #ea6650;
+  --accent-fg: #fff8ea;
+  --accent-text: #f0806b;
+  --focus: #f0806b;
+  --live: #63c08f;
+  --ok: #63c08f;
+  --warn: #e5ab4c;
+  --border: rgb(230 222 203 / 0.24);
+  --border-hi: rgb(230 222 203 / 0.5);
+  --stroke: 214 206 190;
+  --paper-hi: #25252c;
+  --paper-lo: #17171c;
+  --sheet: rgb(44 44 52 / 0.72);
+  --sun: rgb(217 71 47 / 0.34);
+  --fibre: repeating-linear-gradient(12deg, rgb(230 222 203 / 0.02) 0 1px, transparent 1px 7px), repeating-linear-gradient(-9deg, rgb(230 222 203 / 0.018) 0 1px, transparent 1px 11px);
+}
+html[data-desk="sumi"] :is(.notch-pill, .notch-voice-bar) {
+  background: var(--fibre), radial-gradient(circle at calc(100% - 22px) 50%, var(--sun) 0 21px, transparent 22px), linear-gradient(180deg, var(--paper-hi), var(--paper-lo));
+  border: 1.6px solid rgb(var(--stroke));
+  box-shadow: 0 6px 16px rgb(var(--stroke) / 0.28);
+}
+html[data-desk="sumi"]:not(.shape-isle, .edge-left, .edge-right) :is(.notch-pill, .notch-voice-bar:not(.answer-card)) {
+  border-top: 0;
+  border-radius: 0 0 26px 14px / 0 0 14px 30px;
+}
+html[data-desk="sumi"].shape-isle :is(.notch-pill, .notch-voice-bar:not(.answer-card)) {
+  border-radius: 28px 16px 26px 14px / 16px 28px 14px 30px;
+}
+html[data-desk="sumi"] .notch-pill:hover {
+  border-color: var(--accent);
+}
+html[data-desk="sumi"] :is(.notch-pill, .notch-voice-bar) :is(.notch-pill-title, .notch-clock) {
+  font-family: "Sitka Text", Georgia, serif;
+}
+/* One stroke of a drying brush. */
+html[data-desk="sumi"] .notch-accent-line {
+  left: 18px;
+  right: 18px;
+  bottom: 1px;
+  height: 3px;
+  border-radius: 60% 20% 80% 10%;
+  background: linear-gradient(90deg, rgb(var(--stroke)) 0 34%, rgb(var(--stroke) / 0.72) 52%, rgb(var(--stroke) / 0.25) 78%, transparent);
+  clip-path: polygon(0 20%, 30% 0, 62% 30%, 100% 55%, 64% 70%, 28% 100%);
+  opacity: 1;
+}
+html[data-desk="sumi"] .notch-panel {
+  border: 2px solid rgb(var(--stroke));
+  border-top: 0;
+  border-radius: 0 0 34px 16px / 0 0 18px 38px;
+}
+html[data-desk="sumi"]:not([data-bg]) .notch-panel {
+  background:
+    var(--fibre),
+    radial-gradient(circle at calc(100% - 92px) 96px, var(--sun) 0 58px, transparent 59px),
+    radial-gradient(46% 26% at 84% 104%, rgb(var(--stroke) / 0.24), transparent 72%),
+    radial-gradient(40% 20% at 58% 104%, rgb(var(--stroke) / 0.14), transparent 74%),
+    linear-gradient(180deg, var(--paper-hi), var(--paper-lo));
+}
+html[data-desk="sumi"] .notch-panel :is(.card, .tt-card, .brain-card, .prompt-bar, .home-head-text, .bg-option) {
+  background-color: var(--sheet);
+  border: 1.5px solid rgb(var(--stroke) / 0.72);
+  border-radius: var(--hand);
+  box-shadow: none;
+}
+html[data-desk="sumi"] .notch-panel .nw-setting {
+  background-color: var(--sheet);
+  border: 1.5px solid rgb(var(--stroke) / 0.55);
+  border-radius: var(--hand-2);
+}
+html[data-desk="sumi"] .notch-panel .bg-option.on {
+  border: 2.5px solid var(--accent);
+}
+html[data-desk="sumi"] .notch-panel .bg-thumb {
+  border-radius: 6px 14px 8px 12px;
+}
+html[data-desk="sumi"] .notch-panel .filter-chip {
+  border: 1.4px solid rgb(var(--stroke) / 0.6);
+  border-radius: 14px 7px 12px 8px / 8px 14px 7px 12px;
+}
+html[data-desk="sumi"] .notch-panel .filter-chip.on {
+  background: rgb(var(--stroke));
+  color: var(--bg);
+}
+html[data-desk="sumi"] .notch-panel .sidebar.rail {
+  border: 0;
+  border-right: 2px solid rgb(var(--stroke) / 0.75);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* The open tab is stamped with a red seal. */
+html[data-desk="sumi"] .rail .nav-item.active {
+  width: 35px;
+  border-radius: 7px 5px 8px 4px;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 3px rgb(253 246 232 / 0.65);
+  transform: rotate(-2deg);
+}
+html[data-desk="sumi"] .rail .nav-badge {
+  background: rgb(var(--stroke));
+  color: var(--bg);
+  box-shadow: 0 0 0 2px var(--paper-lo);
+}
+html[data-desk="sumi"] .page-title {
+  font-family: "Sitka Display", Georgia, serif;
+  font-weight: 600;
+  font-size: 26px;
+  letter-spacing: 0;
+}
+html[data-desk="sumi"] .page-title::after {
+  height: 4px;
+  border: 0;
+  background: linear-gradient(90deg, rgb(var(--stroke)) 0 40%, rgb(var(--stroke) / 0.3) 80%, transparent);
+  clip-path: polygon(0 30%, 40% 0, 100% 50%, 45% 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-desk="orbita"] .notch-accent-line::after {
+    animation: none;
+  }
+}
+
+/* ── The light side of the themes born dark ───────────────────────────────── */
+html[data-desk="jarvis"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: light;
+  --ink: 17 21 26;
+  --card-2: #ffffff;
+  --text-strong: #06080a;
+  --text: #13171c;
+  --text-2: #3b434c;
+  --text-3: #5d6671;
+  --accent: var(--acc-l);
+  --accent-text: var(--acc-l-text);
+  --ok: #059669;
+  --live: #059669;
+}
+html[data-desk="jarvis"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar) {
+  background: repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 8px), repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 8px), #f8fafb;
+  box-shadow: 0 6px 18px rgb(17 21 26 / 0.2);
+}
+html[data-desk="orbita"][data-scheme="light"],
+html[data-desk="orbita"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: light;
+  --ink: 40 40 104;
+  --bg: #e6e2ff;
+  --sidebar: #dcdcff;
+  --card: #f7f4ff;
+  --card-2: #ffffff;
+  --well: #dad8f6;
+  --text-strong: #12143a;
+  --text: #1f2358;
+  --text-2: #3b3f78;
+  --text-3: #51558c;
+  --muted: #51558c;
+  --accent: #b1492d;
+  --accent-hover: #933a22;
+  --accent-fg: #ffffff;
+  --accent-text: #9c3e25;
+  --focus: #4a55c4;
+  --live: #0c7a58;
+  --ok: #0c7a58;
+  --border: rgb(74 78 160 / 0.2);
+  --border-hi: rgb(74 78 160 / 0.4);
+  --stars: radial-gradient(1.6px 1.6px at 22px 31px, #fff, transparent), radial-gradient(1.4px 1.4px at 91px 78px, #fff, transparent), radial-gradient(1.8px 1.8px at 148px 22px, #fff, transparent), radial-gradient(1.4px 1.4px at 176px 109px, #fff, transparent);
+}
+html[data-desk="orbita"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar) {
+  background: var(--stars) 0 0 / 200px 170px, radial-gradient(70% 260% at 88% 130%, #ffd0bd, transparent 70%), radial-gradient(90% 260% at 12% -80%, #a9c6ff 0%, transparent 72%), #e6e0ff;
+  border-color: rgb(74 78 160 / 0.36);
+  box-shadow: 0 8px 24px rgb(74 78 160 / 0.32);
+}
+html[data-desk="orbita"][data-scheme="light"] :is(.notch-mochi-slot, .brand-mochi)::after {
+  border-color: #c2573a;
+  border-top-color: transparent;
+}
+html[data-desk="orbita"][data-scheme="light"] .notch-accent-line {
+  background: linear-gradient(90deg, transparent, rgb(74 78 160 / 0.6), transparent);
+}
+html[data-desk="orbita"][data-scheme="light"] .notch-accent-line::after {
+  background: #c2573a;
+  box-shadow: 0 0 6px #e39f7d;
+}
+html[data-desk="orbita"][data-scheme="light"] .notch-panel {
+  background:
+    var(--stars) 0 0 / 200px 170px,
+    radial-gradient(circle at calc(100% + 40px) calc(100% + 60px), #fff1da 0, #f3bd98 90px, #dd8f92 170px, #b583b8 239px, transparent 241px),
+    radial-gradient(circle at calc(100% + 40px) calc(100% + 60px), transparent 318px, rgb(194 87 58 / 0.36) 319px, transparent 321px, transparent 420px, rgb(74 78 160 / 0.24) 421px, transparent 423px, transparent 560px, rgb(74 78 160 / 0.16) 561px, transparent 563px),
+    radial-gradient(60% 80% at 100% 100%, #ffd6c6, transparent),
+    radial-gradient(70% 70% at 15% 0%, #b3ccff 0%, transparent 75%),
+    #e4dfff;
+}
+html[data-desk="orbita"][data-scheme="light"] .notch-panel :is(.card, .tt-card, .brain-card, .prompt-bar, .nw-setting, .bg-option, .home-head-text) {
+  background-color: rgb(255 255 255 / 0.66);
+  border-color: rgb(74 78 160 / 0.2);
+  box-shadow: inset 0 1px #fff;
+}
+html[data-desk="orbita"][data-scheme="light"] .home-head-text::before {
+  background: #f2eeff;
+}
+html[data-desk="orbita"][data-scheme="light"] .notch-panel .sidebar.rail {
+  border-color: rgb(74 78 160 / 0.26);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.72), rgb(226 218 255 / 0.72));
+}
+html[data-desk="orbita"][data-scheme="light"] .rail .nav-item.active {
+  color: #33143a;
+  background: radial-gradient(circle at 34% 28%, #fff4e4, #f0b48c 55%, #cf8a92);
+}
+html[data-desk="orbita"][data-scheme="light"] .rail .nav-item.active .nav-icon {
+  color: #33143a;
+}
+html[data-desk="pixel"][data-scheme="light"],
+html[data-desk="pixel"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip, .wake-strip) {
+  color-scheme: light;
+  --ink: 22 48 47;
+  --bg: #eef5e2;
+  --sidebar: #dfedd4;
+  --card: #fbfdf3;
+  --card-2: #ffffff;
+  --well: #dbe8cf;
+  --text-strong: #0d2322;
+  --text: #16302f;
+  --text-2: #315250;
+  --text-3: #486562;
+  --muted: #486562;
+  --accent: #1f7560;
+  --accent-hover: #17594a;
+  --accent-fg: #ffffff;
+  --accent-text: #1a6655;
+  --focus: #1f7560;
+  --live: #1a7a50;
+  --ok: #1a7a50;
+  --border: rgb(31 117 96 / 0.28);
+  --border-hi: rgb(31 117 96 / 0.55);
+}
+html[data-desk="pixel"][data-scheme="light"] :is(.notch-pill, .notch-voice-bar) {
+  background: #f4f8e6 !important;
+}
+html[data-desk="pixel"][data-scheme="light"] .notch-pill:hover {
+  background: #ffffff !important;
+}
+
+/* The pill was always dark: in a light theme its colours turn to ink. */
+html[data-desk][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip) {
+  --pill-song: var(--text);
+  --warm: #8a4b00;
+  --hot: #b3201a;
+}
+html[data-desk][data-scheme="light"] :is(.notch-pill, .notch-voice-bar, .notch-tip) :is(.notch-pill-title, .notch-pill-right, .notch-clock, .nw-weather, .nw-meter-v) {
+  color: var(--text-strong);
+}
+html[data-desk][data-scheme="light"] :is(.notch-pill, .notch-voice-bar) :is(.notch-pill-sub, .nw-meter-k, .nw-net) {
+  color: var(--text-2);
+}
+html[data-desk][data-scheme="light"] .notch-pill :is(.nw-weather-ico, .nw-weather[data-kind] .nw-weather-ico) {
+  color: #a35a00;
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-rain {
+  color: #075a94;
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-meter-bar {
+  background: rgb(var(--ink) / 0.18);
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-meter-bar i {
+  background: var(--text-2);
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-meter[data-level="warm"] .nw-meter-bar i {
+  background: var(--warm);
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-meter[data-level="hot"] .nw-meter-bar i {
+  background: var(--hot);
+}
+html[data-desk][data-scheme="light"] .notch-pill :is(.nw-meter[data-level="warm"] .nw-meter-v, .nw-fps[data-level="warm"]) {
+  color: var(--warm);
+}
+html[data-desk][data-scheme="light"] .notch-pill :is(.nw-meter[data-level="hot"] .nw-meter-v, .nw-fps[data-level="hot"], .nw-net[data-state="off"]) {
+  color: var(--hot);
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-fps:not([data-level="warm"], [data-level="hot"]) {
+  color: #075c3c;
+}
+html[data-desk][data-scheme="light"] .notch-pill .nw-net-dot {
+  background: var(--ok);
+}
+html[data-desk][data-scheme="light"] .notch-widgets > :not(.nw-first)::before {
+  background: rgb(var(--ink) / 0.24);
+}
+html[data-desk][data-scheme="light"] .notch-voice-bar :is(.thinking-dots i, .status-dot.thinking) {
+  background: var(--text-2);
+}
+html[data-desk][data-scheme="light"] .notch-tip {
+  background: var(--card-2);
+  color: var(--text);
+  border-color: rgb(var(--ink) / 0.2);
+}
+html[data-desk][data-scheme="light"] .call-pill-btn:not(.decline, .hangup, .accept) {
+  color: var(--text);
+}
+
+/* ── The theme cards in Ajustes ───────────────────────────────────────────── */
+.desk-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.desk-mode .appearance-seg {
+  flex: none;
+}
+.desk-mode .tt-hint {
+  margin: 0;
+}
+.desk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.desk-card .bg-thumb {
+  height: 118px;
+}
+.desk-card .bg-thumb canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.desk-card .bg-thumb canvas.px {
+  image-rendering: pixelated;
+}
+.desk-card b {
+  font-size: 13px;
+  color: var(--text-strong);
+}
+.desk-card small {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.desk-win {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #1d5fb8, #0a2a63);
+}
+.desk-win::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 12px;
+  background: #202020;
+}

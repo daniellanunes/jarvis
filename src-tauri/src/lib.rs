@@ -12,6 +12,8 @@ mod claude;
 mod codex_plan;
 mod config_file;
 mod desktop;
+pub mod desk_start;
+pub mod desk_theme;
 mod dnd;
 mod edge_tts;
 mod file_search;
@@ -143,6 +145,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
     pc_monitor::configure(settings.jarvis_notch_pc, settings.jarvis_notch_fps, settings.jarvis_notch_net);
     pc_monitor::set_game_other_screen(settings.jarvis_game_other_screen);
     pc_monitor::set_suspend(settings.jarvis_suspend);
+    desk_theme::configure(&settings.jarvis_desk_theme, settings.jarvis_desk_widgets, settings.jarvis_desk_icons, settings.jarvis_desk_start);
     if let Err(err) = settings::save(&settings) {
         log::line(format!("could not save settings: {err}"));
     }
@@ -805,10 +808,14 @@ pub fn run() {
     let (loaded_pc, loaded_fps, loaded_net) = (loaded.jarvis_notch_pc, loaded.jarvis_notch_fps, loaded.jarvis_notch_net);
     pc_monitor::set_game_other_screen(loaded.jarvis_game_other_screen);
     pc_monitor::set_suspend(loaded.jarvis_suspend);
+    desk_theme::configure(&loaded.jarvis_desk_theme, loaded.jarvis_desk_widgets, loaded.jarvis_desk_icons, loaded.jarvis_desk_start);
     let loaded_autostart = loaded.autostart;
     let gate = Arc::new(PollGate::new());
 
     let mut builder = tauri::Builder::default()
+        // Without this Windows skips our keyboard hook (desk_start.rs) while one of
+        // our own windows has the keyboard: the key would not close the menu.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // `openjarvis --shortcut <action>`: what a desktop's own keyboard
             // settings run where we can't listen for keys ourselves (Wayland).
@@ -889,6 +896,14 @@ pub fn run() {
             recap::recap_clear,
             recap::recap_save_png,
             recap::recap_reveal_saved,
+            desk_theme::desk_state,
+            desk_theme::desk_alive,
+            desk_theme::desk_bar_state,
+            desk_theme::desk_bar_image,
+            desk_theme::desk_icon_image,
+            desk_start::desk_start_menu,
+            desk_start::desk_start_photo,
+            desk_start::desk_start_do,
             desktop::desktop_mochi_info,
             desktop::desktop_mochi_pick_up,
             desktop::desktop_mochi_carry,
@@ -1123,6 +1138,7 @@ pub fn run() {
             island::spawn_cursor_poll(handle.clone(), gate.clone());
             island::spawn_screen_follow(handle.clone(), gate.clone());
             pc_monitor::spawn(handle.clone());
+            desk_theme::spawn(handle.clone());
             // How late the main thread answers: a busy one is what makes the
             // notch slow to take the mouse and windows slow to open.
             {
@@ -1178,8 +1194,13 @@ pub fn run() {
             shortcuts::apply(&handle, &loaded.shortcuts);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running OpenJarvis");
+        .build(tauri::generate_context!())
+        .expect("error while running OpenJarvis")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                desk_theme::restore();
+            }
+        });
 }
 
 #[cfg(test)]

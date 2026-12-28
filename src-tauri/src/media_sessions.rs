@@ -200,6 +200,7 @@ pub fn spawn(app: AppHandle) {
         loop {
             let cur = now();
             if cur != last {
+                let _ = app.emit_to("desk", "media-now", cur.clone());
                 let _ = app.emit_to(crate::island::WINDOW_LABEL, "media-now", cur.clone());
                 last = cur;
             }
